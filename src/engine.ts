@@ -26,6 +26,22 @@ class Functions extends FunctionPlugin {
       ],
       sizeOfResultArrayMethod: "source",
     },
+    SORTBY: {
+      method: "sortBy",
+      parameters: [range, range, num],
+      repeatLastArgs: 2,
+      vectorizationForbidden: true,
+      sizeOfResultArrayMethod: "source",
+    },
+    VALUETOTEXT: {
+      method: "asText",
+      parameters: [{ argumentType: A.SCALAR }, { ...num, defaultValue: 0 }],
+    },
+    ARRAYTOTEXT: {
+      method: "asText",
+      parameters: [range, { ...num, defaultValue: 0 }],
+      vectorizationForbidden: true,
+    },
     SORT: {
       method: "sort",
       parameters: [range, num, num],
@@ -84,6 +100,101 @@ class Functions extends FunctionPlugin {
         return rows.length
           ? SimpleRangeValue.onlyValues(cols ? transpose(rows) : rows)
           : invalid();
+      },
+    );
+  }
+  asText(ast, state) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata(ast.procedureName),
+      (input, mode) => {
+        if (mode !== 0 && mode !== 1) return invalid();
+        const text = (v) => {
+          if (v === EmptyValue) return "";
+          if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
+          if (v instanceof CellError)
+            return (
+              {
+                NA: "#N/A",
+                VALUE: "#VALUE!",
+                DIV_BY_ZERO: "#DIV/0!",
+                REF: "#REF!",
+                NUM: "#NUM!",
+                NAME: "#NAME?",
+                SPILL: "#SPILL!",
+              }[v.type] ?? "#VALUE!"
+            );
+          if (typeof v === "string" && mode)
+            return '"' + v.replaceAll('"', '""') + '"';
+          return String(v);
+        };
+        if (!(input instanceof SimpleRangeValue)) return text(input);
+        if (input.width() * input.height() > 100000) return invalid();
+        let result = mode ? "{" : "";
+        for (let y = 0; y < input.height(); y++) {
+          for (let x = 0; x < input.width(); x++) {
+            if (y || x) result += mode ? (x ? "," : ";") : ", ";
+            result += text(input.data[y][x]);
+            if (result.length > 32767 - mode) return invalid();
+          }
+        }
+        return result + (mode ? "}" : "");
+      },
+    );
+  }
+  sortBy(ast, state) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata("SORTBY"),
+      (input, ...args) => {
+        if (input.width() * input.height() > 100000 || !args.length)
+          return invalid();
+        const horizontal = args[0].height() === 1 && args[0].width() > 1;
+        const length = horizontal ? input.width() : input.height();
+        const keys = [];
+        for (let i = 0; i < args.length; i += 2) {
+          const r = args[i],
+            order = args[i + 1] ?? 1;
+          if (
+            Math.abs(order) !== 1 ||
+            r.width() !== (horizontal ? length : 1) ||
+            r.height() !== (horizontal ? 1 : length)
+          )
+            return invalid();
+          const values = r.data.flat();
+          const error = values.find((v) => v instanceof CellError);
+          if (error) return error;
+          keys.push({ values, order });
+        }
+        const collator = new Intl.Collator(undefined, { sensitivity: "base" });
+        const indices = Array.from({ length }, (_, i) => i);
+        indices.sort((a, b) => {
+          for (const { values, order } of keys) {
+            const x = values[a],
+              y = values[b];
+            if (x === y) continue;
+            if (x === EmptyValue || y === EmptyValue)
+              return x === EmptyValue ? 1 : -1;
+            const rank = (v) =>
+              typeof v === "number" ? 0 : typeof v === "string" ? 1 : 2;
+            const diff =
+              rank(x) - rank(y) ||
+              (typeof x === "string"
+                ? collator.compare(x, y)
+                : Number(x) - Number(y));
+            if (diff) return order * diff;
+          }
+          return a - b;
+        });
+        const data = input.data;
+        const result = horizontal
+          ? data.map((row) => indices.map((i) => row[i]))
+          : indices.map((i) => data[i]);
+        return SimpleRangeValue.onlyValues(
+          result.map((row) => row.map((v) => (v === EmptyValue ? 0 : v))),
+        );
       },
     );
   }
@@ -163,12 +274,9 @@ class Functions extends FunctionPlugin {
   }
 }
 HF.registerFunctionPlugin(Functions, {
-  enGB: {
-    UNIQUE: "UNIQUE",
-    SEQUENCE: "SEQUENCE",
-    SORT: "SORT",
-    TEXTJOIN: "TEXTJOIN",
-  },
+  enGB: Object.fromEntries(
+    Object.keys(Functions.implementedFunctions).map((name) => [name, name]),
+  ),
 });
 export const formulaNames = HF.getRegisteredFunctionNames("enGB")
   .filter((n) => !n.startsWith("HF."))
@@ -237,7 +345,7 @@ export function calculator() {
         const { start: a, end: b } = range,
           key = letter(a.col) + (a.row + 1);
         if (
-          /^=(UNIQUE|FILTER|SORT|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i.test(
+          /^=(UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i.test(
             previous[a.sheet]?.cells[key] || "",
           ) &&
           (b.row - a.row + 1) * (b.col - a.col + 1) <= 100000

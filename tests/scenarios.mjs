@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import path from "node:path";
 import fs from "node:fs";
 import { PDFDocument } from "pdf-lib";
+import { fixture } from "./moduleFixture.mjs";
 import Excel from "exceljs";
 import { Document, Packer, Paragraph, Table, TableCell, TableRow } from "docx";
 export async function scenarios(p, dir, native = false) {
@@ -69,6 +70,14 @@ export async function scenarios(p, dir, native = false) {
         children: [
           new Table({ rows }),
           new Paragraph({ text: passage, widowControl: true }),
+          ...Array.from(
+            { length: 90 },
+            (_, i) =>
+              new Paragraph({
+                text: "Group " + Math.floor(i / 3) + " part " + (i % 3),
+                keepNext: i % 3 !== 2,
+              }),
+          ),
         ],
       },
     ],
@@ -100,9 +109,20 @@ export async function scenarios(p, dir, native = false) {
   for (const fragment of await fragments.all()) {
     assert.equal((await fragment.locator("tbody tr").count()) % 3, 0);
   }
+  const groups = await p.locator(".leaf").evaluateAll((pages) =>
+    pages.map((page) =>
+      Array.from(page.querySelectorAll(".typeset>p"))
+        .filter((p) => p.textContent.startsWith("Group "))
+        .map((p) => p.textContent),
+    ),
+  );
+  assert.equal(groups.flat().length, 90);
+  for (const g of groups)
+    assert.equal(g.length % 3, 0, "Keep-with-next chain split");
   await shot("Table");
   const fragmentsText = await p
     .locator(".leaf .typeset > p")
+    .filter({ hasNotText: /^Group / })
     .evaluateAll((nodes) =>
       nodes.map((n) => {
         const range = document.createRange();
@@ -145,7 +165,18 @@ export async function scenarios(p, dir, native = false) {
     ["B", "East"],
     ["C", "East"],
   ]);
+  book.addWorksheet("Tiers").addRows([
+    ["Spend", "Tier"],
+    [50, "Low"],
+    [100, "Low"],
+    [125, "Low"],
+    [225, "High"],
+    [300, "High"],
+  ]);
   const formulas = {
+    A16: "SORTBY(A2:C6,B2:B6,-1,C2:C6,1)",
+    E16: "ARRAYTOTEXT(A2:B3,1)",
+    E17: "VALUETOTEXT(A2,1)",
     A11: "WRAPROWS(B2:B6,3,-1)",
     E11: "WRAPCOLS(B2:B6,3,-2)",
     H11: "EXPAND(B2:C3,3,3,-3)",
@@ -180,6 +211,10 @@ export async function scenarios(p, dir, native = false) {
   await load("Metrics.xlsx");
   await p.locator(".sheetTabs").getByText("Sales").waitFor();
   for (const [k, v] of Object.entries({
+    B16: 500,
+    C18: 100,
+    C19: 125,
+    B20: 100,
     A11: 100,
     B12: 500,
     C12: -1,
@@ -212,6 +247,8 @@ export async function scenarios(p, dir, native = false) {
       k + " got " + actual + " expected " + v,
     );
   }
+  assert.equal(await label("E16").inputValue(), '{"A",100;"B",200}');
+  assert.equal(await label("E17").inputValue(), '"A"');
   await click("Formulas");
   await click("VBA worksheet macros");
   const editor = label("VBA source"),
@@ -284,6 +321,20 @@ Next i`);
     ["N6", "3"],
   ])
     assert.equal(await label(k).inputValue(), v);
+  const file = path.join(dir, "Standalone.xlsm");
+  await fixture(path.join(dir, "Metrics.xlsx"), file);
+  await label("Import VBA source").setInputFiles(file);
+  await p.waitForFunction(() =>
+    document
+      .querySelector('[aria-label="VBA source"]')
+      .value.includes("RecordNet"),
+  );
+  assert.equal(await label("N2").inputValue(), "1");
+  await click("Preview macro");
+  await p.getByText("5 cells targeted").waitFor();
+  await click("Apply macro");
+  assert.equal(await label("N2").inputValue(), "50");
+  assert.equal(await label("N6").inputValue(), "200");
   await editor.fill(example);
   await click("Preview macro");
   await p.getByText("7 cells targeted").waitFor();
@@ -377,6 +428,34 @@ Default = COALESCE(BLANK(), 42)`);
     ["I3", "42"],
   ])
     assert.equal(await label(k).inputValue(), v, k);
+  await click("Edit data model");
+  await label("Filter field").selectOption("-1");
+  await label("Second lookup").selectOption("Tiers");
+  await label("Second range").fill("A1:B6");
+  await label("Second many").selectOption("2");
+  await label("Report columns").selectOption("101");
+  await label("DAX measures").fill(`Middle = MEDIAN(Sales[Budget])
+West high = SUMX(Sales, IF(AND(RELATED(Customers[Area]) = "West", RELATED(Tiers[Tier]) = "High"), Sales[Budget], 0))
+Category = SWITCH(SELECTEDVALUE(Sales[Customer], "Multiple"), "A", 1, 0)`);
+  await p.getByText("Total · Middle", { exact: true }).waitFor();
+  await shot("Relationships");
+  p.once("dialog", (d) => d.accept());
+  await click("Refresh report");
+  await p.waitForFunction(
+    () => document.querySelector('[aria-label="I4"]')?.value === "500",
+  );
+  for (const [k, v] of [
+    ["B4", "200"],
+    ["E4", "400"],
+    ["H4", "200"],
+    ["F2", "500"],
+    ["J2", "1"],
+    ["J4", "0"],
+  ])
+    assert.equal(await label(k).inputValue(), v, k);
+  console.log(
+    "Standalone module import and procedure calls, two relationships, DAX, SORTBY, array text and keep chains passed",
+  );
   console.log(
     "Widow control, Select Case, WRAPROWS, WRAPCOLS, EXPAND, DAX filter removal and blanks passed",
   );

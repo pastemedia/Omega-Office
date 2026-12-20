@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { modules } from "./vbaSource";
 import { expression } from "./expressions";
 import { rectangle } from "./ranges";
 import { editing, each, setChecked } from "./workbookTools";
@@ -17,20 +18,76 @@ export function executeMacro(source, s, values) {
     throw Error("Run macros on source sheets only");
   if (!source.trim() || source.length > 16000)
     throw Error("Enter up to 16,000 characters");
-  const vars = new Map<string, any>(),
-    cells = { ...s.cells },
+  let vars = new Map<string, any>();
+  const cells = { ...s.cells },
     styles = { ...s.styles },
     formats = { ...s.formats },
     writes = new Set<string>();
   let budget = 25000;
-  const lines = source
+  let lines = source
     .split(/\r?\n/)
-    .map((t) => t.trim())
+    .map((t) => t.replace(/'(?=(?:[^"]*"[^"]*")*[^"]*$).*$/, "").trim())
     .filter((t) => t && !t.startsWith("'"));
   if (/^option explicit$/i.test(lines[0])) lines.shift();
-  if (/^sub\s+\w+\(\s*\)$/i.test(lines[0])) {
-    if (!/^end sub$/i.test(lines.pop())) throw Error("Missing End Sub");
-    lines.shift();
+  const procedures = new Map<
+    string,
+    { kind: string; params: string[]; body: string[] }
+  >();
+  let entry = "";
+  if (/^(?:(?:private|public)\s+)?(?:sub|function)\s/i.test(lines[0])) {
+    for (let i = 0; i < lines.length; i++) {
+      const head = lines[i].match(
+        /^(?:(?:private|public)\s+)?(sub|function)\s+(\w+)\s*\(([^()]*)\)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Boolean))?$/i,
+      );
+      if (!head) throw Error("Expected Sub or Function declaration");
+      const kind = head[1].toLowerCase(),
+        name = head[2].toLowerCase();
+      const params = head[3].trim()
+        ? head[3].split(",").map((p) => {
+            const m = p
+              .trim()
+              .match(
+                /^ByVal\s+(\w+)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Boolean))?$/i,
+              );
+            if (!m) throw Error("Use explicit ByVal parameters");
+            return m[1].toLowerCase();
+          })
+        : [];
+      if (procedures.has(name) || new Set(params).size !== params.length)
+        throw Error("Duplicate procedure or parameter");
+      const start = ++i;
+      while (i < lines.length && !/^end\s+(?:sub|function)$/i.test(lines[i]))
+        i++;
+      if (lines[i]?.toLowerCase().replace(/\s+/g, " ") !== "end " + kind)
+        throw Error("Missing End " + kind);
+      procedures.set(name, { kind, params, body: lines.slice(start, i) });
+      if (kind === "sub" && !params.length && (!entry || name === "main"))
+        entry = name;
+    }
+    if (!entry) throw Error("Include a parameterless Sub");
+  }
+  let calls = 0;
+  function invoke(id: string, args: any[], kind: string) {
+    spend();
+    const proc = procedures.get(id);
+    if (!proc || proc.kind !== kind || proc.params.length !== args.length)
+      throw Error("Check " + kind + " " + id + " and its arguments");
+    if (++calls > 16) throw Error("Procedure call depth exceeded");
+    const oldLines = lines,
+      oldVars = vars;
+    try {
+      lines = proc.body;
+      vars = new Map(proc.params.map((k, i) => [k, args[i]]));
+      const signal = run(0, lines.length, 0);
+      if (signal && signal !== kind) throw Error("Exit outside matching block");
+      if (kind === "function" && !vars.has(id))
+        throw Error("Function did not return a value");
+      return vars.get(id);
+    } finally {
+      lines = oldLines;
+      vars = oldVars;
+      calls--;
+    }
   }
   const spend = () => {
     if (--budget < 0) throw Error("Macro limit reached");
@@ -43,6 +100,7 @@ export function executeMacro(source, s, values) {
       ),
       (name, args) => {
         const id = name.toLowerCase();
+        if (args && procedures.has(id)) return invoke(id, args, "function");
         if (!args) {
           if (vars.has(id)) return vars.get(id);
           if (["true", "false"].includes(id)) return id === "true";
@@ -168,7 +226,33 @@ export function executeMacro(source, s, values) {
         i = j;
         continue;
       }
-      const exit = line.match(/^Exit\s+(Do|For)$/i);
+      const call = line.match(/^Call\s+(\w+)\s*(\(.*\))?$/i);
+      if (call) {
+        if (!call[2] || /^\(\s*\)$/.test(call[2]))
+          invoke(call[1].toLowerCase(), [], "sub");
+        else {
+          let nesting = 0,
+            quoted = false,
+            start = 1;
+          const args = [];
+          for (let k = 1; k < call[2].length; k++) {
+            const c = call[2][k];
+            if (c === '"') quoted = !quoted;
+            if (quoted) continue;
+            if (!nesting && (c === "," || c === ")")) {
+              args.push(value(call[2].slice(start, k)));
+              start = k + 1;
+              if (c === ")" && start !== call[2].length)
+                throw Error("Invalid Call");
+            } else if (c === "(") nesting++;
+            else if (c === ")") nesting--;
+          }
+          if (start !== call[2].length) throw Error("Invalid Call");
+          invoke(call[1].toLowerCase(), args, "sub");
+        }
+        continue;
+      }
+      const exit = line.match(/^Exit\s+(Do|For|Sub|Function)$/i);
       if (exit) return exit[1].toLowerCase();
       const loop = line.match(/^Do(?:\s+(While|Until)\s+(.+))?$/i);
       if (loop) {
@@ -316,7 +400,8 @@ export function executeMacro(source, s, values) {
       });
     }
   }
-  if (run(0, lines.length, 0)) throw Error("Exit outside matching loop");
+  if (entry) invoke(entry, [], "sub");
+  else if (run(0, lines.length, 0)) throw Error("Exit outside matching loop");
   if (!writes.size) throw Error("No changes requested");
   return {
     keys: [...writes],
@@ -326,6 +411,7 @@ export function executeMacro(source, s, values) {
 export function Macros({ s, values, change, notice }) {
   const [code, set] = useState(s.macroSource ?? example),
     [preview, show] = useState(null);
+  const [sources, loaded] = useState<{ name: string; text: string }[]>([]);
   const ready = preview?.sheet === s && preview.values === values;
   return (
     <details>
@@ -336,6 +422,48 @@ export function Macros({ s, values, change, notice }) {
         For…Next, If…Then…ElseIf…Else…End If, arithmetic, formulas and basic
         formatting. No automatic execution or external access.
       </p>
+      <label>
+        Import VBA source
+        <input
+          type="file"
+          accept=".bas,.xlsm"
+          aria-label="Import VBA source"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (!f) return;
+            show(null);
+            loaded([]);
+            try {
+              const list = await modules(f);
+              loaded(list);
+              set(list[0].text);
+              show(null);
+            } catch (err) {
+              notice(err.message);
+            }
+          }}
+        />
+      </label>
+      {sources.length > 1 && (
+        <select
+          aria-label="VBA module"
+          onChange={(e) => {
+            set(sources[+e.target.value].text);
+            show(null);
+          }}
+        >
+          {sources.map((s, i) => (
+            <option key={i} value={i}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      )}
+      <small>
+        Review the code first. Preview runs Main or the first parameterless Sub
+        on the active sheet. Use Call and ByVal for helper procedures.
+      </small>
       <textarea
         aria-label="VBA source"
         spellCheck={false}

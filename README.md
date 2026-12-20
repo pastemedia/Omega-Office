@@ -1,4 +1,4 @@
-# Omega Office 0.17.0
+# Omega Office 0.18.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,39 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.18
+
+These features run inside Omega without Microsoft Office. The Windows regression suite disables the Office launch command during the standalone scenarios.
+
+### Run a worksheet module
+
+In **Sheets → Formulas → VBA worksheet macros**, choose **Import VBA source**. Select a BAS text file or an XLSM workbook with a standard module. Select a module, review its source, choose **Preview macro**, inspect the edits and then choose **Apply macro**. The target is the active Omega worksheet. Loading a module never starts it or changes the original file.
+
+```vb
+Function Net(ByVal revenue As Double, ByVal cost As Double) As Double
+  Net = revenue - cost
+End Function
+
+Sub Main()
+  For i = 2 To 6
+    Cells(i, 4).Value = Net(Cells(i, 2).Value, Cells(i, 3).Value)
+  Next i
+End Sub
+```
+
+The interpreter starts at Main or the first parameterless Sub. It supports local variables, Call, explicit ByVal parameters, function return assignments, Exit Sub and Exit Function. All calls share the preview operation limit. The module limit is 16,000 characters and call depth is limited to 16. Only source from the selected module runs. It does not load compiled VBA, implement the entire Office object model, run workbook events or support COM, user forms, external access or ByRef parameters.
+
+### Analyze three tables
+
+In **Sheets → Data → Data model**, configure the first lookup for row groups. Select **Second lookup** and enter its range including headings. Select the source foreign key under **Second many** and the unique lookup key under **Second one**. Choose a second lookup field in **Columns** to build a matrix. RELATED can read from either lookup inside a row expression. The report stores both relationships in the Omega project and validates keys at refresh.
+
+Additional DAX functions include SWITCH, SELECTEDVALUE, MEDIAN, PRODUCT, TRUE and FALSE. For example, `Tier spend = SUMX(Sales, IF(RELATED(Tiers[Tier]) = "High", Sales[Spent], 0))` calculates spending for a linked tier. This model uses worksheet ranges. It cannot refresh Excel's embedded VertiPaq storage.
+
+### Calculate and paginate
+
+- SORTBY supports multiple sort keys and row or column vectors. ARRAYTOTEXT and VALUETOTEXT support concise and strict formats.
+- Book layout keeps consecutive paragraphs marked Keep with next together when the following paragraph or first table group moves to a fresh page. Heading page references update with moved headings. Chains larger than a page can still split. Font metrics, page settings and complex document structures can cause differences from Word.
 
 ## What's new in 0.17
 

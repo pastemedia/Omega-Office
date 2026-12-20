@@ -120,4 +120,20 @@ await run(async (p, app) => {
     "Native Office picker cancellation or missing installation handled",
   );
 });
-await run(async (p) => scenarios(p, profile, true));
+await run(async (p, app) => {
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler("officeOriginal");
+    ipcMain.handle("officeOriginal", () => {
+      globalThis.officeLaunchAttempted = true;
+      throw Error("Microsoft Office integration disabled for standalone tests");
+    });
+  });
+  await scenarios(p, profile, true);
+  assert.equal(
+    await app.evaluate(() => !!globalThis.officeLaunchAttempted),
+    false,
+  );
+  console.log(
+    "Standalone scenarios passed with Microsoft Office launch disabled",
+  );
+});

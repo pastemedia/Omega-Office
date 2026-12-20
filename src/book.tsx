@@ -180,6 +180,26 @@ export function Book({ data, update, close, name, notice }) {
             foot.scrollHeight < body.parentElement.clientHeight * 0.6
           );
         }
+        // Move a complete keep-with-next chain, including its page references.
+        // Never create an empty page when the chain itself fills the page.
+        function carry() {
+          const chain: HTMLElement[] = [];
+          let last = body.lastElementChild;
+          while (last?.style.breakAfter === "avoid") {
+            chain.unshift(last);
+            last = last.previousElementSibling;
+          }
+          if (!chain.length || !last) return false;
+          chain.forEach((el) => el.remove());
+          fits();
+          page();
+          body.append(...chain);
+          for (const el of chain)
+            if (el.dataset.headingNumber != null)
+              map[+el.dataset.headingNumber] = count;
+          fits();
+          return true;
+        }
         for (const source of Array.from(root.childNodes)) {
           let n: any = source.cloneNode(true);
           if (n.nodeType === 3) {
@@ -271,9 +291,17 @@ export function Book({ data, update, close, name, notice }) {
                 const cont = !!part.rows.length;
                 if (!cont) part.parentElement.remove();
                 fits();
-                if (body.childNodes.length) page();
+                const moved = !cont && carry();
+                if (!moved && body.childNodes.length) page();
                 part = fragment(cont);
                 part.append(...blockRows);
+                if (moved && !fits()) {
+                  part.parentElement.remove();
+                  fits();
+                  page();
+                  part = fragment(false);
+                  part.append(...blockRows);
+                }
                 if (!fits())
                   throw Error(
                     "Table row or merged group too large on page " +
@@ -293,18 +321,7 @@ export function Book({ data, update, close, name, notice }) {
             }
             n.remove();
             fits();
-            const prior = body.lastElementChild;
-            if (
-              prior?.style.breakAfter === "avoid" &&
-              prior.previousElementSibling
-            ) {
-              prior.remove();
-              fits();
-              page();
-              body.append(prior);
-              fits();
-              continue;
-            }
+            if (carry()) continue;
             if (
               (n.style.breakInside !== "avoid" || !body.childNodes.length) &&
               n.matches("p,div,pre,blockquote") &&

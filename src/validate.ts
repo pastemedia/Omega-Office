@@ -118,8 +118,17 @@ export function validate(p) {
                 m.filter >= -1 &&
                 m.filter < 100)) &&
             (m.match == null || typeof m.match === "string") &&
+            (!m.secondary ||
+              (typeof m.secondary === "string" &&
+                typeof m.secondaryRef === "string" &&
+                rectangle(m.secondaryRef)?.size <= 50000 &&
+                [m.one2, m.many2].every(
+                  (k) => Number.isInteger(k) && k >= 0 && k < 100,
+                ))) &&
             (m.split == null ||
-              (Number.isInteger(m.split) && m.split >= -1 && m.split < 100)) &&
+              (Number.isInteger(m.split) &&
+                m.split >= -1 &&
+                m.split < (m.secondary ? 200 : 100))) &&
             ["many", "one", "group"].every(
               (k) => Number.isInteger(m[k]) && m[k] >= 0 && m[k] < 100,
             ) &&

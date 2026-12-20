@@ -57,6 +57,29 @@ export function report(data, values, cfg) {
       lookup.set(k, row);
     }
   }
+  const second = cfg.secondary
+    ? table(data, values, cfg.secondary, cfg.secondaryRef)
+    : null;
+  const lookup2 = new Map();
+  if (second) {
+    if (
+      !linked ||
+      [cfg.source, cfg.related].includes(cfg.secondary) ||
+      !second.fields[cfg.one2] ||
+      !fact.fields[cfg.many2]
+    )
+      throw Error("Check second relationship keys");
+    for (const row of second.rows) {
+      const key = norm(row[cfg.one2]);
+      if (key == null || key === "" || lookup2.has(key))
+        throw Error("Second lookup requires unique nonblank keys");
+      lookup2.set(key, row);
+    }
+  }
+  const splitValue = (row) =>
+    cfg.split >= 100
+      ? lookup2.get(norm(row[cfg.many2]))?.[cfg.split - 100]
+      : row[cfg.split];
   const allRows = fact.rows;
   if (cfg.filter != null && cfg.filter >= 0) {
     if (!fact.fields[cfg.filter]) throw Error("Check filter field");
@@ -96,11 +119,17 @@ export function report(data, values, cfg) {
     throw Error("Enter 1–12 measures with unique names.");
   const programs = measures.map(([, formula]) => compileExpression(formula));
   const matrix = cfg.split != null && cfg.split !== -1;
-  if (matrix && !fact.fields[cfg.split]) throw Error("Check the column field");
+  if (
+    matrix &&
+    !(cfg.split >= 100
+      ? second?.fields[cfg.split - 100]
+      : fact.fields[cfg.split])
+  )
+    throw Error("Check the column field");
   const columns = new Map();
   if (matrix)
     for (const row of fact.rows) {
-      const val = row[cfg.split] ?? "(blank)";
+      const val = splitValue(row) ?? "(blank)";
       columns.set(norm(val), val);
     }
   if (
@@ -127,25 +156,52 @@ export function report(data, values, cfg) {
               );
             const ref = params[0]((name, args) => {
               const m = name.match(/^(.+?)\[([^\]]+)\]$/);
-              if (
-                args ||
-                !m ||
-                norm(m[1].replace(/^'|'$/g, "").replaceAll("''", "'")) !==
-                  norm(cfg.related)
-              )
-                throw Error("Use a column from " + cfg.related);
-              const col = dimension.fields.map(norm).indexOf(norm(m[2]));
+              if (args || !m) throw Error("Expected a related column");
+              const tableName = norm(
+                m[1].replace(/^'|'$/g, "").replaceAll("''", "'"),
+              );
+              const other = second && tableName === norm(cfg.secondary);
+              if (!other && tableName !== norm(cfg.related))
+                throw Error("Unknown related table " + m[1]);
+              const col = (other ? second : dimension).fields
+                .map(norm)
+                .indexOf(norm(m[2]));
               if (col < 0) throw Error("Unknown related column " + name);
-              return { col };
+              return { col, other };
             });
             if (!Number.isInteger(ref?.col))
               throw Error("Expected a lookup column");
-            return lookup.get(norm(row[cfg.many]))?.[ref.col] ?? null;
+            return (
+              (ref.other
+                ? lookup2.get(norm(row[cfg.many2]))
+                : lookup.get(norm(row[cfg.many])))?.[ref.col] ?? null
+            );
           }
           if (params && (fn === "ALL" || fn === "REMOVEFILTERS")) {
             if (row || params.length !== 1 || !params[0](resolve)?.rows)
               throw Error("Use " + fn + "(Source)");
             return { rows: allRows };
+          }
+          if (params && fn === "SWITCH") {
+            if (params.length < 3)
+              throw Error("SWITCH needs an expression, value and result");
+            const v = norm(params[0](resolve));
+            for (let i = 1; i + 1 < params.length; i += 2)
+              if (norm(params[i](resolve)) === v) return params[i + 1](resolve);
+            return params.length % 2 === 0 ? params.at(-1)(resolve) : null;
+          }
+          if (params && fn === "SELECTEDVALUE") {
+            if (row || params.length < 1 || params.length > 2)
+              throw Error("Use SELECTEDVALUE(Column, alternate)");
+            const col = params[0](resolve)?.col;
+            if (!Number.isInteger(col)) throw Error("Expected a column");
+            budget -= scope.length;
+            if (budget < 0) throw Error("Report limit reached");
+            const first = scope[0]?.[col];
+            return scope.length &&
+              scope.every((r) => norm(r[col]) === norm(first))
+              ? first
+              : (params[1]?.(resolve) ?? null);
           }
           if (params && fn === "COALESCE") {
             for (const p of params) {
@@ -242,6 +298,8 @@ export function report(data, values, cfg) {
             if (col < 0) throw Error("Unknown column or measure " + token);
             return row ? row[col] : { col };
           }
+          if (["TRUE", "FALSE"].includes(name) && !args.length)
+            return name === "TRUE";
           if (name === "BLANK" && !args.length) return null;
           if (name === "ISBLANK" && args.length === 1) return args[0] == null;
           if (["AND", "OR"].includes(name) && args.length === 2)
@@ -269,6 +327,16 @@ export function report(data, values, cfg) {
             return values.filter((v) => v == null || v === "").length;
           const nums = values.filter(Number.isFinite);
           if (name === "COUNT") return nums.length;
+          if (name === "MEDIAN") {
+            if (!nums.length) return null;
+            nums.sort((a, b) => a - b);
+            const mid = Math.floor(nums.length / 2);
+            return nums.length % 2
+              ? nums[mid]
+              : (nums[mid - 1] + nums[mid]) / 2;
+          }
+          if (name === "PRODUCT")
+            return nums.length ? nums.reduce((v, n) => v * n, 1) : null;
           if (!["SUM", "MIN", "MAX", "AVERAGE"].includes(name))
             throw Error("Unsupported function " + token);
           if (!nums.length) return null;
@@ -292,7 +360,7 @@ export function report(data, values, cfg) {
     const partitions = new Map();
     if (matrix)
       for (const row of rows) {
-        const key = norm(row[cfg.split] ?? "(blank)");
+        const key = norm(splitValue(row) ?? "(blank)");
         if (!partitions.has(key)) partitions.set(key, []);
         partitions.get(key).push(row);
       }
@@ -343,6 +411,7 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
   }
   const left = fields(cfg.source, cfg.ref),
     right = cfg.related ? fields(cfg.related, cfg.relatedRef) : left;
+  const extra = cfg.secondary ? fields(cfg.secondary, cfg.secondaryRef) : [];
   const choices = React.useMemo(() => {
     const entries = new Map<string, string>();
     if (cfg.filter >= 0) {
@@ -439,7 +508,13 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
               aria-label="Related table"
               value={cfg.related}
               onChange={(e) =>
-                patch({ related: e.target.value, group: 0, one: 0 })
+                patch({
+                  related: e.target.value,
+                  group: 0,
+                  one: 0,
+                  secondary: "",
+                  split: cfg.split >= 100 ? -1 : cfg.split,
+                })
               }
             >
               <option value="">None</option>
@@ -475,6 +550,11 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
               onChange={(e) => patch({ split: +e.target.value })}
             >
               <option value={-1}>No split</option>
+              {extra.map((field, i) => (
+                <option key={"other" + i} value={100 + i}>
+                  {cfg.secondary} · {field}
+                </option>
+              ))}
               {left.map((field, i) => (
                 <option key={i} value={i}>
                   {field}
@@ -482,6 +562,50 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
               ))}
             </select>
           </label>
+        </div>
+        <div className="line10">
+          {cfg.related && (
+            <label>
+              Second lookup
+              <select
+                aria-label="Second lookup"
+                value={cfg.secondary ?? ""}
+                onChange={(e) =>
+                  patch({
+                    secondary: e.target.value,
+                    secondaryRef: "A1:B10",
+                    one2: 0,
+                    many2: 0,
+                    split: cfg.split >= 100 ? -1 : cfg.split,
+                  })
+                }
+              >
+                <option value="">None</option>
+                {data
+                  .filter(
+                    (t) =>
+                      ![cfg.related, cfg.source].includes(t.name) &&
+                      !t.modelReport,
+                  )
+                  .map((t) => (
+                    <option key={t.name}>{t.name}</option>
+                  ))}
+              </select>
+            </label>
+          )}
+          {cfg.secondary && (
+            <>
+              <input
+                aria-label="Second range"
+                value={cfg.secondaryRef}
+                onChange={(e) =>
+                  patch({ secondaryRef: e.target.value.toUpperCase() })
+                }
+              />
+              {pick("Second many", "many2", left)} →{" "}
+              {pick("Second one", "one2", extra)}
+            </>
+          )}
         </div>
         <div className="line10">
           <label>
@@ -523,7 +647,8 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           earlier measures in brackets. For row calculations, use SUMX,
           AVERAGEX, COUNTX, MINX, MAXX, RELATED and IF. Use FILTER inside
           CALCULATE to narrow the current group. ALL(Source) restores every
-          source row.
+          source row. Use RELATED with either lookup, SELECTEDVALUE, SWITCH,
+          PRODUCT or MEDIAN.
         </small>
         <textarea
           style={{

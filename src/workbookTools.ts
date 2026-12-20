@@ -105,7 +105,8 @@ export function changeStructure(data, idx, action, cell, name = "") {
         data.some(
           (t) =>
             t.modelReport?.source === s.name ||
-            t.modelReport?.related === s.name,
+            t.modelReport?.related === s.name ||
+            t.modelReport?.secondary === s.name,
         ) ||
         s.query ||
         data.some(
@@ -142,7 +143,11 @@ export function changeStructure(data, idx, action, cell, name = "") {
       const out = { ...a };
       if (action === "Rename") {
         if (i === idx) out.name = name;
-        if (a.modelReport?.source === s.name)
+        if (
+          [a.modelReport?.source, a.modelReport?.secondary].includes(s.name) ||
+          (a.modelReport?.related === s.name &&
+            /RELATED\s*\(/i.test(a.modelReport.measures))
+        )
           throw Error("A data model depends on this sheet name.");
         if (a.modelReport?.related === s.name)
           out.modelReport = { ...a.modelReport, related: name };
