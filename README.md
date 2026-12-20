@@ -1,0 +1,153 @@
+# Omega Office 0.8.0
+
+Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
+
+**[Download the Windows x64 preview](https://github.com/pastemedia/Omega-Office/releases/tag/v0.8.0)** · [Build from source](#build-and-test) · [License](LICENSE)
+
+![Omega Office home with Writer, Sheets, Slides and Video](docs/home.png)
+
+| Tool | What you can do |
+| --- | --- |
+| Writer | Edit DOCX, review changes and create personalized letters from a spreadsheet. |
+| Sheets | Work with XLSX, formulas, charts, pivot summaries and business templates. |
+| Slides | Create presentations, open and save PPTX, and present offline. |
+| Video | Turn photos and slides into MP4 videos with adjustable Ken Burns motion and music. |
+
+## Windows 10 and 11
+
+For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.8
+
+In Writer, choose **Word tools** to open the advanced inspector. Use the regular inspector for page geometry, body text and default headers and footers. Heading styles now run from Heading 1 to Heading 6. The automatic contents list continues to use levels 1–3.
+
+### Review copies for Microsoft Word
+
+1. Choose **Revisions → Start tracking** before editing. You can also use **Review → Track changes** or open a DOCX containing tracked text changes.
+2. Change wording within existing paragraphs. To make a separate Word review copy, enter a reviewer name and choose **Export tracked DOCX**. This file contains deleted material. Inspect it before sharing.
+3. Reopen the copy and choose **Review** to inspect the differences, accept or reject individual changes, or restore the previous text. Regular DOCX export uses the current version and omits the comparison. Save an Omega project to keep the local review state.
+
+The review copy reconstructs insertions and deletions from two versions. A single reviewer and new timestamps apply to the exported edits. Original revision metadata, moves, formatting changes and structural edits are unsupported. Changed paragraphs retain paragraph formatting and use plain text runs. The export requires matching paragraph structure and may reject changes within rich content. Imported text insertions and deletions become a local comparison. Complex revisions may be simplified. Keep the original Word file.
+
+### Local mail merge
+
+Use **Mail merge** to select a CSV or XLSX file. The first row on the first sheet must contain unique column names. Use a flat list of values with up to 500 recipients. Click a position in the document and choose a field. Repeat for other fields. The preview shows the selected record as plain text. Save one personalized DOCX or create a ZIP with numbered files up to 200 MB in total. The app does not send letters. Check comments, footnotes and document content before distribution.
+
+The document stores field names. Recipient rows stay in memory while the panel is open. Reconnect the list when reopening a template. Regular DOCX export creates Word MERGEFIELD fields without a linked data source. Check numbers and dates in the preview, particularly when a spreadsheet depends on formula caches.
+
+### References and pagination
+
+Click a paragraph and add a named bookmark. Click a different paragraph and choose **Insert ref** beside the bookmark. To add a numbered caption below a paragraph, select Figure, Table or Equation and enter a description. Choose **Update references** after edits. Word receives bookmarks and REF and SEQ fields. In Word, Ctrl+A followed by F9 refreshes body fields. Partial bookmarks are expanded to paragraphs. Nested fields, special switches and multiple bookmarks in one paragraph may be simplified.
+
+**Pagination** sets Keep with next, Keep lines together and Page break before on the selected paragraph. Use different first-page headers and footers to omit the first page number. Include page count adds the total alongside the page number. Check print preview or PDF for final pagination. The continuous editor estimates page boundaries. Book layout uses its own print settings.
+
+Run `node tests/advanced.mjs` after building, with Chromium, Python, python-docx and openpyxl installed. The test generates DOCX and XLSX fixtures, verifies letter personalization, checks Word field and revision XML and rejects a change after reopening. These checks do not run Microsoft Word.
+
+## Sheets improvements in 0.7
+
+This release focuses on Omega Sheets. Choose Project Budget to explore the worksheet ribbon, or open a local file. Keep the original and save an Omega project before exchanging a workbook with another editor.
+
+- **Cells** supports drag selection, Shift-click, copying a rectangle, Ctrl+D, a corner fill handle and numeric series with Shift. Drag a row or column divider to resize. Right-click a cell for range tools, AutoFit, first-row and first-column freezing, borders, banded rows and basic Excel table formatting. A range lock helps prevent accidental edits. It provides no encryption or Excel password protection.
+- **Sheets** lets you rename, duplicate and reorder tabs. Duplicate copies formulas verbatim and omits table definitions, names and pivot links. Insert or delete a row or column on a simple sheet to adjust references. This resets the print area and auto-filter. For safety, structural operations are restricted on sheets with linked pivots, tables, names, locks, merges or charts.
+- **Formulas** includes a searchable function list, formula bar suggestions, direct reference hints, error listings and workbook names for single rectangular ranges. Try `=SEQUENCE(5,2)`, `=UNIQUE(A2:A15)`, `=SORT(A2:B15,2,-1)` and `=TEXTJOIN(", ",TRUE,A2:A15)`. Leave space for the results. SEQUENCE dimensions use numeric literals. Some array functions reserve space for the full input range. The incremental engine reuses the workbook across edits. Large edits, imports and exports can still pause the interface.
+- **Data** includes find and replace, text to columns, two-key sorting and duplicate removal within a rectangle. Select every related column. Use values for sorting and duplicate removal. Pivot summaries support a second grouping field, month, quarter or year grouping and percentages of the grand total. Dashboard adds a category selector, sort order and minimum and maximum metrics.
+- **Charts** adds 23 floating chart presets, including combination, waterfall, radar and heatmap. Select a heading row with a category column and up to eight series. Move cards by the handle and resize from the bottom right. Chart settings include secondary axes and trend lines for applicable types. These charts live in Omega projects and can be exported individually as PNG. For an editable Excel chart use the separate worksheet chart menu.
+- **Business** adds 12 editable sheets for invoices, quotations, purchases, sales, outstanding balances, inventory, profit and loss, cash flow, EMI, print costing, paper usage and financial years. Blue entries are examples. Check sample rates, assumptions, tax treatment and rounding before use. The GST worksheet illustrates calculations only.
+- **Language** provides character palettes and digit conversion for Meitei Mayek, Bengali, Assamese, Manipuri in Bengali script and Hindi. Regional digits are text. Use Latin digits in calculations.
+- **Print** supports a rectangular area, four paper sizes, orientation, repeat headings, page numbers, header, footer and fit-to-width. Preview estimates layout. Verify page breaks in the PDF. Printed tables are limited to 100,000 cells. Use an explicit area to include empty rows or columns. Floating charts are excluded.
+
+### File exchange
+
+XLSX is the primary exchange format. Supported additions include simple tables with distinct headings, workbook names, cached array results for selected functions, borders and print settings. Table creation replaces the current table definition on the active sheet. Basic imported tables are limited to 20,000 cells without totals. Structured references, advanced array expressions, external data, pivot caches, VBA and complex layouts may be omitted or give different results. Pivot summaries export as values. Save a separate copy and verify calculations in Excel before relying on them.
+
+Open XLS and ODS for basic conversion. Export ODS for simple data and formulas. Names, charts, validation and advanced formatting can be lost. JSON import accepts an array of flat records or rows. XLSM is opened as a macro-free copy. Macros are never executed or preserved. There is no XLSM export.
+
+After building, run `node tests/sheets.mjs` on Linux with Chromium, pdftotext, Python and openpyxl 3.1 or newer. This exercises XLS conversion, spill results, relative fill, recalculation, names, tables, print layout, a floating chart, template insertion, ODS exchange and XLSX reopening. It leaves a sample workbook and screenshots in its output directory.
+
+## Writer improvements in 0.6
+
+This build focuses on Writer. Import creates a local copy. Keep the original and save an Omega project before conversion. The Export menu offers DOCX, ODT, RTF, EPUB, TXT and PDF alongside the native project format.
+
+### Writing and review
+
+- Use the bottom bar for word count, character count, estimated reading time, rulers, zoom and Focus mode. Escape leaves Focus mode. The thumbnail rail renders up to five pages at a time. The continuous editor estimates page boundaries. Check Book layout or a PDF for the final page breaks.
+- Select text with the mouse for a floating formatting toolbar. Typography & styles includes superscript, subscript, small caps, first-line indent, paragraph spacing and reusable paragraph presets. Saved styles apply direct formatting in this document. Font-dependent hyphenation and widow control depend on the print engine.
+- Under Table tools, open Insert to choose up to 8 × 8 cells. Click a cell before editing. Merge right combines adjacent cells without discarding the text. Split cell creates blank cells beside the original. Repeat header marks the first row for printing. Sum above inserts a fixed total. It will not recalculate. Structural edits need a rectangular table.
+- Use Graphics to create a labelled shape or an inline text box. Click a picture for width, wrap, rotation and crop. Rotation and cropping replace the embedded pixels. Keep a native backup. Graphics export to Word as pictures and text boxes simplify to ordinary text.
+- Select text within one paragraph and open Review → Comments. You can add a comment, reply, resolve, reopen or delete. Word comments can attach to a shorter range on import. Review → Track changes compares text with a snapshot. Accept or reject one text difference or the whole comparison. Reject all restores the original content. Comparing another file uses its text as the baseline. Word exports contain the accepted or currently visible text and comments. Use the separate review export in version 0.8 for Word text revisions.
+- Language & input selects the document language and body font. Use the character buttons for Meitei Mayek, Bengali, Manipuri in Bengali script, Assamese and Hindi. Selected digits can convert among four scripts. Unicode normalization uses NFC. Windows keyboards are recommended for longer text. English spelling can remember exceptions per project. Indian-language dictionaries, full grammar analysis and automatic transliteration are not included.
+
+### Book production
+
+Choose Book layout and select Custom to enter trim dimensions from 100 to 450 mm. Click outside a dimension to apply it. Use top-level Heading 1 paragraphs for chapter navigation, reordering and running headers. Preflight checks for low-resolution pictures, missing bleed, long running text and booklet padding. It cannot certify printer readiness.
+
+Crop marks add a 6.35 mm strip around each page. Booklet order adds blank pages to a multiple of four and places two pages on each sheet side in folding order. Print the PDF at actual size on sufficiently large paper. Test the duplex direction on one sheet before printing the full run. Disable booklet order for single pages and for commercial printers handling imposition. Output uses RGB. Supply the PDF to your printer for colour conversion or PDF/X validation where required.
+
+### File exchange limits
+
+DOCX is the preferred editable interchange format. Check conversion warnings for mixed sections, comments, equations and embedded objects. A single document layout is applied. Native shapes, dates and authors of revisions, multilevel numbering, style inheritance and complex fields may change. ODT and RTF are basic text exchange options. They omit pictures and advanced formatting. Import of unencrypted Word 97–2003 DOC attempts to extract main story text only. A DOCX conversion is preferable. Reflowable EPUB uses headings for navigation and supports embedded PNG and JPEG. Proofread before distribution.
+
+For additional regression checks on Linux, install Pandoc as well as the dependencies listed below. After building, run `node tests/writer.mjs`. This exercises selected editing and conversion workflows, including a synthetic binary Word fixture. Run `node tests/long-writer.mjs` for a 1,000-paragraph save, reopen and recovery test. Native Windows and Microsoft Office application validation are still required.
+
+## Features introduced in 0.5
+
+### Writer and Word files
+
+Use Ctrl+F or Ctrl+H to find and replace text. Search can match words split across differently formatted runs in the same paragraph. Choose Match case for exact capitalization. Replacing text across runs may change the formatting of the replacement.
+
+Click a table cell and open Table tools to add or remove rows and columns in rectangular tables. Select text before applying a hyperlink. The toolbar also adds numbered lists, justified paragraphs, highlighting, strikethrough and manual page breaks. Page breaks appear as a dashed line in the continuous editor. Use the Orientation menu for landscape and portrait, then open Individual margins to set each side separately.
+
+DOCX import and export now handle common direct font formatting, paragraph alignment, links, ordinary footnote text, page breaks and page geometry. Update fields in Word to refresh automatic contents. Complex numbering, mixed page sections, theme inheritance, tracked Word revisions and footnote formatting can still change. Only A4 and Letter are supported by the standard Writer page controls.
+
+### Sheets and Excel files
+
+Choose Format range and enter a rectangle such as B2:D20. Apply bold, italics, underline, alignment, fills, text colours or numeric formats. Date entry accepts ISO dates such as 2026-04-30. Use Text for identifiers. Dates use Excel serial values for calculations. Rupees uses Indian digit grouping in the editor. Select a blank range or one with a value only in the top left to merge. Select a merged cell to unmerge. Use Cell note to inspect or change a classic Excel note. The corner marker identifies a note.
+
+Excel export retains common cell types, classic note text and authors, direct borders and alignment, hyperlinks, merge ranges, frozen panes, hidden column settings, row heights, filter ranges and basic print settings. Some settings are preserved for Excel only. In particular, hidden data can be visible inside Omega Office. The editing grid shows multi-row merges as a header with protected cells below it. Sorting is blocked on merged data rows. Range formatting supports up to 20,000 cells and new merges up to 10,000 cells.
+
+### Interoperability checks
+
+After building, run `node tests/interop.mjs` in the same Linux test environment used for the main suite. It makes independent DOCX and XLSX fixtures with python-docx and openpyxl, edits them through the production renderer, then reads the exports with the same independent libraries. This verifies specific features and does not establish full Microsoft Office compatibility. Keep originals and a native .omega backup.
+
+## Features introduced in 0.4
+
+- In Writer, open **Review** for the heading outline, automatic contents, footnote sources and offline English spelling. Track changes compares text with a starting snapshot. Accept all keeps the edits, and Reject all restores the starting document. DOCX includes the final text, a contents field and footnote references. Update fields in Word to refresh the contents. Word revision history and bibliography databases are outside this preview.
+- **Book layout** composes a single-column book with facing pages, mirrored margins, master headers, folios and page footnotes. Heading 1 starts a chapter. Choose a trim, bleed and paper colour, then inspect the PDF before printing. The desktop exporter sets TrimBox and BleedBox. This RGB PDF has no PDF/X certification, CMYK conversion or printer-specific output profile. Large unsplittable blocks may require resizing.
+- **Sheets** addresses 16,384 columns with a virtualized grid, editable Excel charts and sortable pivot summaries with totals. Try XFD1048576 in the address field. Memory use still depends on the number of stored cells, formulas and media.
+- **Slides** has a basic slide master for a shared background, footer, colour and numbering. Master details become ordinary objects and backgrounds in PPTX. Add an MP4 with Video, then use playback controls in Present. Static exports and Create Video use the poster. Presenter view opens a separate notes window on the other monitor when available. Put the main window on the audience display first. Use the arrows to advance or Escape to end.
+- **Video** supports draggable trim edges. Open Colour & keyframes for brightness, contrast and saturation. Move the playhead inside the scene, add a keyframe and adjust its position and zoom. Choosing another motion preset clears intermediate keyframes. Green screen removes dominant green from an overlay video. Adjust Threshold to control removal.
+- **Home** shows animated slide and movie previews on hover. Offline Noto fonts include Meitei Mayek, Bengali, Devanagari, Gujarati, Gurmukhi, Kannada, Malayalam, Odia, Tamil and Telugu. Use the appropriate Windows Unicode keyboard. For consistent appearance on a machine without those fonts, use PDF. Office recipients may need the same fonts installed.
+
+## Using Omega Office
+
+Before upgrading, export important projects as .omega files. This version adds a recovery store to the local database. Earlier versions may be unable to open the upgraded profile. Only open trusted files.
+
+The four projects on Home are editable examples. Choose an application card for a blank file or a template for a fresh copy. Click the project name at the top to rename it. The Home button returns to the library. Use the star on a project to add it to Favourites. Appearance follows Windows until you change it in Settings.
+
+Projects autosave in the current user's local Electron profile using IndexedDB. Opening an external file imports a copy. Closing a tab keeps that copy. Use **Ctrl+S** or **Export → Omega project** for portable .omega backups with embedded media. Keep backups outside the application folder. Deleting the app profile clears its library. The save status confirms when a local write completes. Before the first edit and again on the next edit after a minute, Omega Office saves a checkpoint of the preceding content. Recover opens that checkpoint as a new project. Deleting a project also deletes its checkpoint. If the editor process crashes, Omega Office tries to reopen Home. Changes still being written might be lost. Original Office files stay untouched unless you choose to overwrite one in the Save dialog.
+
+- **Writer** supports text, headings, lists, basic formatting, images and simple tables. Use the right panel for margins, colour and size. Export DOCX, plain text or PDF. Choose one, two or three columns. Add running headers and footers in the sidebar. Click an image to choose left, right or inline wrapping. Select A4 or US Letter, page margins, body font, point size, line spacing, tracking and page numbers. The page navigator approximates pagination. DOCX export includes basic tables, headings, common text styling and numbered footers.
+- **Sheets** supports formulas such as `=SUM(B2:B6)`, multiple sheets, row filters, sorting on the selected column with a fixed header, bold and cell fill. Paste tab-separated data. Choose Functions to insert a formula example in the selected cell, then adapt its ranges in the formula bar. Pivot table groups rows under row 1 headers. Set the last row to exclude any totals. Choose row and optional column groups, a measure and an aggregation. Refresh pivot rebuilds the generated sheet from the source and replaces any manual edits there. Choose Bar, Line or Pie to configure up to 1,000 rows of chart data. Bar and Line can compare a second series. Bar, line and pie charts export to XLSX as editable charts linked to sheet cells. Pivot results export as values. CSV exports the active sheet. Excel export preserves formulas, number formats, imported column widths, frozen view settings and selected cell styles. Sheets addresses A1 through XFD1048576. Enter a cell address above the worksheet and press Enter. The scrolling grid draws only a window of rows and columns. Sparse sheets store only populated cells. A dense million-row dataset has not been tested. Large imports, formula ranges, printing and exports still depend on available memory.
+- **Rules and dashboards** use row 1 as the heading. Select a cell and open Rules for a numeric range or allowed list and a conditional fill. XLSX export writes basic validations on populated cells and numeric conditional formatting for the column. Dashboard groups the filtered rows by a chosen label, computes total, average and count, and charts the ten largest group totals. Dashboard skips labels such as Total, Subtotal and Grand Total by default. Clear the checkbox to include them. Use the pivot range to exclude total rows separately.
+- **Slides** uses a 16:9 canvas. Drag items to position them and edit the selected text in the inspector. Drag slide thumbnails to reorder. Choose a slide transition, select an object, and choose its entrance, start delay and duration. Present plays the sequence. Duplicate a slide and reposition its objects to use Move. It matches objects by stacking order and type on the previous slide. To animate individual objects choose a different transition and use entrances including Arc or Spin. Speaker notes are editable and included in PPTX. Move exports as Fade. Navigate with the arrows, space or Escape. Fade, push, wipe, zoom and cut are mapped to PPTX transitions. Object animations are stored only in .omega. Export PNG for the current slide, PPTX or PDF for the deck. Create Video makes a separate movie with rendered copies of the slides.
+- **Video** accepts PNG, JPEG, WebP, PPTX and supported MP4 and WebM clips. Choose Add media. For video, set Trim in, Trim out, Speed and Clip audio. Scrub within a clip to Split at playhead. Add Overlay inserts another video above the main sequence at the current time. Select each overlay to adjust start, position, width, opacity, trim, speed and volume. Later overlays appear above earlier overlays. The main sequence determines the total length. Overlays and titles keep their absolute start times after a reorder. Drag the timeline thumbnails to reorder them. Motion presets include pans, zooms, a diagonal move and a static frame. Choose Edit frames, select Start or End, zoom and drag inside the corresponding frame. Drag the corner to adjust zoom. Choose Done to preview. Dissolve and slide transitions use up to the final 0.6 seconds of a scene. Add a looping MP3 or WAV soundtrack and a separate, non-looping narration track. Adjust their levels independently and set the narration start in seconds. Add multiple timed text overlays with + Title, then choose the title to adjust its position, size, colour and timing. Projects embed media, so short clips work best. Unsupported clip audio can be silent. Full-length productions can exceed local storage or memory, especially during the audio mix. Choose 720p, 1080p or 4K UHD and Export MP4. 4K uses 3840 × 2160 landscape, 2160 × 3840 portrait or 2160 × 2160 square. The export uses 30 fps H.264 and optional AAC. Leave the app open until it finishes.
+
+## Compatibility
+
+This is an early preview with a subset of Office formats. Keep original documents. Complex layouts, embedded objects, advanced styling, charts, slide masters, animations, macros and some formula types do not round-trip. The importer simplifies complex tables, automatic numbering, themes and typography. Excel pivot caches are not imported. Chart import supports one basic bar, line or pie chart per sheet with simple cell ranges. Native Omega projects retain the editor state. Slides use fixed layouts and require manual line breaks. Very large media projects can exhaust memory or local storage. The Windows install, native file dialogs, printing and interoperability with Microsoft Office need testing on Windows.
+
+## Build and test
+
+Use Node.js 24 and npm. Run `npm ci`, then `node prepare.mjs` to fetch and checksum the Windows encoder and generate third-party notices. Run `npm start` for Electron or `npm run win` on Windows to produce an NSIS setup. Building requires network access for dependencies. The installed app works offline. On Linux the desktop runtime uses FFmpeg from PATH.
+
+Run `npm run build` for TypeScript checking and the production renderer. Run `npm test` on Linux with Chromium, ffmpeg and ffprobe installed. The 4K media test needs enough memory for full UHD frames. Set CHROME to override /usr/bin/chromium. The integration test hosts the renderer locally, exercises the editors with Playwright and uses a test dialog adapter to run the desktop encoding handlers. It leaves screenshots and sample exports in a temporary directory. The test does not launch Windows. On Windows, build with npm run win and run node tests/windows.mjs to check startup, forced renderer crash recovery and persistence with a temporary profile. The included manual Windows workflow runs this smoke test on a Windows runner. It has not been run in the Linux build environment.
+ 
+For independent Office checks, use Python with python-docx, python-pptx and openpyxl installed. Run `python tests/office.py <directory>` with the output directory shown by the integration test.
+
+For the cross-built installer use the checked Electron 42.11.18 win32-x64 archive matching node_modules/electron/checksums.json. Extract to a clean directory and run `npx electron-builder --win --x64 --dir -c.electronDist=/absolute/path/to/electron --publish never` after the preparation and build steps. Set MAKENSIS to the NSIS 3 compiler and NSISDIR to its distribution root. Run `node installer.mjs` to wrap release/win-unpacked. The custom installer creates per-user shortcuts and an uninstall entry. Uninstall preserves the profile.
+
+## Artwork and licensing
+
+Run `node icons.mjs` to regenerate the original SVG, PNG and ICO icon families. All sample illustrations are generated locally. No Microsoft Office installation, cloud account, telemetry service or remote fonts are required.
+
+Omega Office source is licensed under GPL-3.0-or-later. See LICENSE and THIRD-PARTY.txt. HyperFormula 3.1.0 uses its GPLv3 option. Electron includes its own Chromium notices. FFmpeg is a separate executable from ffmpeg-static b6.0. Review the third-party licenses, collect and provide the exact corresponding third-party sources and build scripts, and check applicable codec distribution requirements before public binary redistribution. The preview is unsigned. The release includes source archives for [HyperFormula 3.1.0](https://github.com/handsontable/hyperformula/tree/3.1.0) and [FFmpeg 6.0](https://github.com/FFmpeg/FFmpeg/tree/ea3d24bbe3c58b171e55fe2151fc7ffaca3ab3d2). See the [FFmpeg Windows configuration](docs/FFmpeg-build.txt) and [upstream distribution](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.0). The combined app uses GPLv3 because HyperFormula uses GPL-3.0-only. Component licenses are listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).

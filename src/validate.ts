@@ -1,0 +1,249 @@
+import { rectangle } from "./ranges";
+import {
+  letter,
+  prefix,
+  column as colNum,
+  rowNum,
+  sheetColumns,
+  COLUMNS,
+} from "./coordinates";
+import { clean } from "./model";
+function valid(ok: any) {
+  if (!ok) throw Error("Invalid or unsupported Omega project");
+}
+function picture(a) {
+  return (
+    typeof a === "string" && /^data:image\/(png|jpeg|webp);base64,/i.test(a)
+  );
+}
+function color(a) {
+  return typeof a === "string" && /^(white|#[a-f0-9]{6})$/i.test(a);
+}
+export function validate(p) {
+  let d = p?.data;
+  valid([0, 1, 2, 3].includes(p?.type) && d);
+  if (!p.type) {
+    valid(typeof d.html === "string");
+    d.html = clean(d.html);
+    if (d.lang)
+      valid(
+        typeof d.lang === "string" &&
+          Intl.getCanonicalLocales(d.lang).length === 1,
+      );
+    if (d.warnings)
+      valid(
+        Array.isArray(d.warnings) &&
+          d.warnings.every((k) => typeof k === "string"),
+      );
+    if (d.book?.trim === "Custom")
+      valid(
+        [d.book.customWidth, d.book.customHeight].every(
+          (n) => Number.isFinite(n) && n >= 100 && n <= 450,
+        ),
+      );
+    if (d.customStyles)
+      for (const o of Object.values<any>(d.customStyles))
+        valid(
+          Object.keys(o).every(
+            (k) =>
+              [
+                "fontWeight",
+                "fontSize",
+                "fontFamily",
+                "fontStyle",
+                "fontVariant",
+                "marginLeft",
+                "marginBottom",
+                "textIndent",
+                "textAlign",
+                "color",
+                "lineHeight",
+              ].includes(k) && typeof o[k] === "string",
+          ),
+        );
+    if (d.baseline != null) d.baseline = clean(String(d.baseline));
+    if (d.book)
+      valid(
+        ["bleed", "inside", "outside", "top"].every(
+          (k) =>
+            Number.isFinite(d.book[k]) && d.book[k] >= 0 && d.book[k] <= 40,
+        ) && color(d.book.paper),
+      );
+    d.margin = Number(d.margin) || 70;
+  }
+  if (p.type === 1) {
+    valid(
+      Array.isArray(d) &&
+        d.length &&
+        new Set(d.map((s) => s.name.toLowerCase())).size === d.length,
+    );
+    for (const s of d) {
+      valid(
+        s.name &&
+          typeof s.name === "string" &&
+          s.cells &&
+          s.styles &&
+          ["", "Line", "Bar", "Pie"].includes(s.chart),
+      );
+      for (const list of [s.locked, s.visuals, s.tables])
+        if (list)
+          valid(
+            Array.isArray(list) &&
+              list.every(
+                (v) =>
+                  rectangle(typeof v === "string" ? v : v.ref)?.size <= 20000,
+              ),
+          );
+      if (s.names)
+        valid(
+          Object.values(s.names).every(
+            (ref: any) => rectangle(ref)?.size <= 20000,
+          ),
+        );
+      if (s.printSettings?.printArea)
+        valid(typeof s.printSettings.printArea === "string");
+      if (s.merges)
+        valid(
+          Array.isArray(s.merges) &&
+            s.merges.every((m) => rectangle(m)?.size <= 1000000),
+        );
+      for (const field of [s.styles, s.formats, s.extras])
+        for (const key in field || {})
+          valid(
+            !!rectangle(key) && !key.includes(":") && key === key.toUpperCase(),
+          );
+      for (const [key, v] of Object.entries(s.cells))
+        valid(
+          /^[A-Z]{1,3}[1-9]\d{0,6}$/.test(key) &&
+            colNum(key) < COLUMNS &&
+            rowNum(key) <= 1048576 &&
+            (v == null || ["string", "number", "boolean"].includes(typeof v)),
+        );
+      for (const st of Object.values<any>(s.styles))
+        valid(
+          st &&
+            Object.keys(st).every(
+              (k) =>
+                (k === "border" &&
+                  /^(none|1px solid #[a-f0-9]{6})$/i.test(st[k])) ||
+                k === "fontStyle" ||
+                k === "textAlign" ||
+                k === "textDecoration" ||
+                (k === "color" && (st[k] == null || color(st[k]))) ||
+                k === "fontWeight" ||
+                (k === "background" && (st[k] == null || color(st[k]))),
+            ),
+        );
+    }
+  }
+  if (p.type === 2) {
+    valid(Array.isArray(d) && d.length);
+    for (let slide of d) {
+      valid(
+        (color(slide.bg) || picture(slide.bg)) && Array.isArray(slide.items),
+      );
+      if (slide.master)
+        valid(
+          (!slide.master.background ||
+            picture(slide.master.background) ||
+            color(slide.master.background)) &&
+            color(slide.master.color) &&
+            typeof slide.master.footer === "string" &&
+            Number.isFinite(slide.master.number),
+        );
+      for (let it of slide.items)
+        valid(
+          (!it.video || /^data:video\/mp4;base64,/i.test(it.video)) &&
+            [it.x, it.y, it.w, it.h].every(Number.isFinite) &&
+            (it.src
+              ? picture(it.src)
+              : color(it.color) &&
+                typeof it.text === "string" &&
+                Number.isFinite(it.size)),
+        );
+    }
+  }
+  if (p.type === 3) {
+    d.volume = Number.isFinite(d.volume)
+      ? Math.max(0, Math.min(1, d.volume))
+      : 1;
+    valid(
+      Array.isArray(d.scenes) &&
+        ["16:9", "9:16", "1:1"].includes(d.ratio) &&
+        (!d.music ||
+          (typeof d.track === "string" && /^data:audio\//.test(d.music))),
+    );
+    if (d.narration)
+      valid(
+        typeof d.voiceName === "string" &&
+          /^data:audio\//.test(d.narration) &&
+          Number.isFinite(d.offset),
+      );
+    d.gain = Number.isFinite(d.gain) ? Math.min(1, Math.max(0, d.gain)) : 1;
+    if (d.titles)
+      valid(
+        Array.isArray(d.titles) &&
+          d.titles.every(
+            (t) =>
+              typeof t.text === "string" &&
+              color(t.color) &&
+              [t.start, t.duration, t.y, t.size].every(Number.isFinite),
+          ),
+      );
+    if (d.overlays)
+      valid(
+        Array.isArray(d.overlays) &&
+          d.overlays.every(
+            (a) =>
+              a.video &&
+              [a.start, a.x, a.y, a.scale, a.opacity].every(Number.isFinite) &&
+              a.opacity >= 0 &&
+              a.opacity <= 1,
+          ),
+      );
+    for (let s of [...d.scenes, ...(d.overlays ?? [])])
+      valid(
+        (!s.keys ||
+          (Array.isArray(s.keys) &&
+            s.keys.every(
+              (k, i) =>
+                Number.isFinite(k.time) &&
+                k.time > (i ? s.keys[i - 1].time : 0) &&
+                k.time < 1 &&
+                Array.isArray(k.frame) &&
+                k.frame.length === 3 &&
+                k.frame.every(Number.isFinite) &&
+                k.frame[2] >= 1,
+            ))) &&
+          ["brightness", "contrast", "saturation", "threshold"].every(
+            (k) =>
+              s[k] == null ||
+              (Number.isFinite(s[k]) && s[k] >= 0 && s[k] <= 200),
+          ) &&
+          picture(s.src) &&
+          typeof s.caption === "string" &&
+          Number.isFinite(s.duration) &&
+          (s.video
+            ? /^data:video\/(mp4|webm);base64,/.test(s.video) &&
+              typeof s.id === "string" &&
+              typeof s.name === "string" &&
+              s.duration >= 0.099 &&
+              [s.sourceDuration, s.trim, s.rate, s.level].every(
+                Number.isFinite,
+              ) &&
+              s.rate > 0 &&
+              s.level >= 0 &&
+              s.level <= 1
+            : s.duration >= 1 && s.duration <= 120) &&
+          Array.isArray(s.frames) &&
+          s.frames.length === 2 &&
+          s.frames.every(
+            (f) =>
+              Array.isArray(f) &&
+              f.length === 3 &&
+              f.every(Number.isFinite) &&
+              f[2] >= 1,
+          ),
+      );
+  }
+}

@@ -1,0 +1,2077 @@
+import { calculator, formulaNames } from "./engine";
+import { region, extend, each, editing, keyAt } from "./workbookTools";
+import { Ribbon, Desk } from "./sheetDesk";
+import { Visual } from "./visuals";
+import { Paper } from "./sheetPrint";
+import { WordTools } from "./wordTools";
+import { Stats, Studio, Rail, Rulers } from "./studio";
+import { rectangle, inside, FormatRange, parseCell } from "./ranges";
+import { Writing } from "./writing";
+import { decoration } from "./model";
+import { importClip } from "./clips";
+import { Book } from "./book";
+import { Review, scripts, fallbacks, manuscript, notes } from "./review";
+import {
+  letter,
+  prefix,
+  column as colNum,
+  rowNum,
+  sheetColumns,
+  COLUMNS,
+} from "./coordinates";
+import { flushSync } from "react-dom";
+import { MAX, InputCell, Inspector, paint, accepts } from "./rules";
+import { Range, series, Chart } from "./charts";
+import { Analysis, display } from "./analysis";
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useRef,
+  useMemo,
+} from "react";
+import {
+  Bold,
+  Italic,
+  Underline,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  List,
+  Table,
+  ImagePlus,
+  Plus,
+  PanelRight,
+  Play,
+  Trash2,
+  Copy,
+  Type,
+  Square,
+  ArrowDownAZ,
+  ArrowUpAZ,
+  X,
+} from "lucide-react";
+import { dataURL, slide, sheet, textBox, bitmap, clean } from "./model";
+import { grid, calculate, addr } from "./files";
+export function Pick({
+  children,
+  accept = "image/png,image/jpeg,image/webp",
+  onFiles,
+  multiple = false,
+}) {
+  return (
+    <label className="pick">
+      {children}
+      <input
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        onChange={async (e) => {
+          let f = Array.from(e.target.files!);
+          e.target.value = "";
+          if (f.length) await onFiles(f);
+        }}
+      />
+    </label>
+  );
+}
+const cssString = (s) =>
+  Array.from(String(s || ""))
+    .map((v) => String.fromCharCode(92) + v.codePointAt(0).toString(16) + " ")
+    .join("");
+export function Writer({ data, update, name, notice }) {
+  const [zoom, setZoom] = useState(1),
+    [focus, setFocus] = useState(false),
+    [ruler, setRuler] = useState(true);
+  useEffect(() => {
+    const escape = (e) => {
+      if (e.key === "Escape") setFocus(false);
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, []);
+  const [advanced, advancedMode] = useState(false);
+  const [review, reviewMode] = useState(false),
+    [book, bookMode] = useState(false);
+  const deferredHtml = React.useDeferredValue(data.html);
+  const content = useMemo(
+    () => manuscript({ ...data, html: deferredHtml }),
+    [deferredHtml, data.toc],
+  );
+  const annotations = useMemo(() => notes(content), [content]);
+
+  const dimensions = data.paper === "Letter" ? [816, 1056] : [794, 1123];
+  const [width, height] = data.landscape ? dimensions.reverse() : dimensions;
+  const inset = ["top", "right", "bottom", "left"]
+    .map((k) => Number(data.insets?.[k] ?? data.margin) + "px")
+    .join(" ");
+  const layout: any = {
+    width,
+    minHeight: height,
+    columnCount: data.columns || 1,
+    columnGap: 26,
+    fontFamily: (data.font ?? "Arial") + "," + fallbacks,
+    fontSize: data.points ? data.points + "pt" : "12pt",
+    lineHeight: data.spacing ?? 1.55,
+    padding: inset,
+    hyphens: data.hyphens ? "auto" : "manual",
+    widows: data.widows ? 2 : 1,
+    orphans: data.widows ? 2 : 1,
+    letterSpacing: (data.tracking ?? 0) + "px",
+  };
+  const [picture, choose] = useState<HTMLImageElement | null>(null);
+  function wrap(side) {
+    if (!picture || !el.current.contains(picture)) return;
+    picture.style.cssFloat = side;
+    picture.style.width = side === "none" ? "100%" : "43%";
+    picture.style.margin =
+      side === "none"
+        ? "0"
+        : side === "left"
+          ? "6px 16px 6px 0"
+          : "6px 0 6px 16px";
+    sync();
+  }
+  const el = useRef<HTMLDivElement>(null),
+    [panel, toggle] = useState(true),
+    [pages, count] = useState(1),
+    range = useRef<Range>(null);
+  useLayoutEffect(() => {
+    if (el.current!.innerHTML !== data.html) el.current!.innerHTML = data.html;
+    const measure = () => {
+      if (el.current)
+        count(Math.max(1, Math.ceil(el.current.scrollHeight / height)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el.current);
+    return () => observer.disconnect();
+  }, [data, height]);
+  function sync() {
+    el.current.querySelectorAll("sup[data-note]").forEach((el, i) => {
+      if (el.textContent !== String(i + 1)) el.textContent = String(i + 1);
+    });
+    update({ ...data, html: el.current!.innerHTML });
+  }
+  const [bar, setBar] = useState(null);
+  function remember() {
+    setBar(null);
+    let s = getSelection();
+    if (s?.rangeCount && el.current!.contains(s.anchorNode))
+      range.current = s.getRangeAt(0).cloneRange();
+  }
+  function cmd(key, value?) {
+    el.current!.focus();
+    if (range.current && el.current!.contains(range.current.startContainer)) {
+      let s = getSelection()!;
+      s.removeAllRanges();
+      s.addRange(range.current);
+    }
+    document.execCommand(key, false, value);
+    remember();
+  }
+  return (
+    <>
+      {book && (
+        <Book
+          {...{ data, update, name, notice }}
+          close={() => bookMode(false)}
+        />
+      )}
+      <div className={"tools writerTools" + (focus ? " quiet" : "")}>
+        <select
+          aria-label="Text style"
+          onChange={(e) => cmd("formatBlock", e.target.value)}
+        >
+          {["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"].map(
+            (v, i) => (
+              <option value={v} key={v}>
+                {
+                  [
+                    "Paragraph",
+                    "Heading 1",
+                    "Heading 2",
+                    "Heading 3",
+                    "Heading 4",
+                    "Heading 5",
+                    "Heading 6",
+                    "Quote",
+                  ][i]
+                }
+              </option>
+            ),
+          )}
+        </select>
+        <select
+          aria-label="Font family"
+          onChange={(e) => cmd("fontName", e.target.value)}
+        >
+          {[
+            "Arial",
+            "Georgia",
+            "Calibri",
+            "Times New Roman",
+            "Courier New",
+            ...scripts,
+          ].map((v) => (
+            <option style={{ fontFamily: v }} key={v}>
+              {v}
+            </option>
+          ))}
+        </select>
+        {[
+          Bold,
+          Italic,
+          Underline,
+          AlignLeft,
+          AlignCenter,
+          AlignRight,
+          List,
+          Table,
+        ].map((I, i) => {
+          let key = [
+            "bold",
+            "italic",
+            "underline",
+            "justifyLeft",
+            "justifyCenter",
+            "justifyRight",
+            "insertUnorderedList",
+            "insertHTML",
+          ][i];
+          return (
+            <button
+              key={key}
+              title={i === 7 ? "Insert table" : key}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() =>
+                cmd(
+                  key,
+                  i === 7
+                    ? '<table border="1" width="100%">' +
+                        "<tr><td>Cell</td><td>Cell</td><td>Cell</td></tr>".repeat(
+                          3,
+                        ) +
+                        "</table><p><br></p>"
+                    : undefined,
+                )
+              }
+            >
+              <I />
+            </button>
+          );
+        })}
+        <Writing {...{ el, cmd, sync, range, notice }} />
+        <Pick onFiles={async ([f]) => cmd("insertImage", await dataURL(f))}>
+          <ImagePlus />
+          Image
+        </Pick>
+        <div className="grow" />
+        <button
+          className={advanced && panel ? "chosen" : ""}
+          onClick={() => {
+            advancedMode(!advanced || !panel);
+            reviewMode(false);
+            toggle(true);
+          }}
+        >
+          Word tools
+        </button>
+        <button
+          className={review ? "chosen" : ""}
+          onClick={() => {
+            advancedMode(false);
+            reviewMode(!review);
+            toggle(true);
+          }}
+        >
+          Review
+        </button>
+        <button className="chosen" onClick={() => bookMode(true)}>
+          Book layout
+        </button>
+        <button title="Inspector" onClick={() => toggle(!panel)}>
+          <PanelRight />
+        </button>
+      </div>
+      {data.warnings?.length > 0 && !focus && (
+        <div className="warnings">
+          {data.warnings.join(" ")}{" "}
+          <button onClick={() => update({ ...data, warnings: [] })}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      <div className="studio writerStudio">
+        {!focus && <Rail {...{ pages, data, layout, height, el, zoom }} />}
+        {!book && (
+          <style>
+            {"@media print{@page {size:" +
+              (data.paper === "Letter" ? "Letter" : "A4") +
+              (data.landscape ? " landscape" : "") +
+              ";margin:" +
+              inset +
+              '; @top-left {content:"' +
+              cssString(data.header) +
+              '"} @bottom-left {content:"' +
+              cssString(data.footer) +
+              '"} @bottom-right {content:' +
+              (data.numbers
+                ? data.pageCount
+                  ? 'counter(page) " / " counter(pages)'
+                  : "counter(page)"
+                : "none") +
+              "}}" +
+              (data.titlePage
+                ? '@page :first{@top-left{content:"' +
+                  cssString(data.firstHeader) +
+                  '"}@bottom-left{content:"' +
+                  cssString(data.firstFooter) +
+                  '"}@bottom-right{content:none}}'
+                : "") +
+              " .page{width:auto!important;min-height:0!important}}"}
+          </style>
+        )}
+        {bar && !focus && (
+          <div
+            className="floatTools"
+            style={bar}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {[Bold, Italic, Underline].map((Icon, i) => (
+              <button
+                key={i}
+                title={
+                  ["Bold selection", "Italic selection", "Underline selection"][
+                    i
+                  ]
+                }
+                onClick={() => cmd(["bold", "italic", "underline"][i])}
+              >
+                <Icon />
+              </button>
+            ))}
+            <button
+              onClick={() => {
+                setBar(null);
+                advancedMode(false);
+                reviewMode(true);
+                toggle(true);
+              }}
+            >
+              Review
+            </button>
+            <button title="Dismiss formatting" onClick={() => setBar(null)}>
+              <X />
+            </button>
+          </div>
+        )}
+        <div
+          className="stage manuscriptStage"
+          onScroll={() => setBar(null)}
+          onMouseDown={() => setBar(null)}
+        >
+          {ruler && !focus && <Rulers {...{ width, height, zoom }} />}
+          {data.toc && (
+            <div
+              className="pageextras"
+              dangerouslySetInnerHTML={{
+                __html:
+                  content.querySelector("[data-contents]")?.innerHTML ?? "",
+              }}
+            />
+          )}
+          <div
+            className="page"
+            lang={data.lang || "en"}
+            data-heading={data.header || ""}
+            data-footer={data.footer || ""}
+            onClick={(e) => {
+              if (e.target instanceof HTMLImageElement) {
+                advancedMode(false);
+                reviewMode(false);
+                choose(e.target);
+                toggle(true);
+              }
+            }}
+            contentEditable
+            suppressContentEditableWarning
+            onPaste={(e) => {
+              e.preventDefault();
+              let h = e.clipboardData.getData("text/html");
+              cmd(
+                h ? "insertHTML" : "insertText",
+                h ? clean(h) : e.clipboardData.getData("text/plain"),
+              );
+            }}
+            onDrop={(e) => e.preventDefault()}
+            ref={el}
+            onKeyUp={remember}
+            onMouseUp={() => {
+              remember();
+              const selection = getSelection();
+              if (!selection.isCollapsed && selection.rangeCount) {
+                const rect = selection.getRangeAt(0).getBoundingClientRect();
+                setBar({
+                  left: Math.max(8, Math.min(innerWidth - 210, rect.left)),
+                  top: rect.top > 52 ? rect.top - 46 : rect.bottom + 8,
+                });
+              }
+            }}
+            onInput={sync}
+            style={{ ...layout, zoom }}
+            spellCheck
+          />
+          {!!annotations.children.length && (
+            <div
+              className="pageextras"
+              dangerouslySetInnerHTML={{ __html: annotations.innerHTML }}
+            />
+          )}
+        </div>
+        {!focus && panel && review && (
+          <Review {...{ data, update, el, cmd, notice, range }} />
+        )}
+        {!focus && panel && advanced && (
+          <WordTools
+            {...{ el, data, update, cmd, range, sync, notice, name }}
+            close={() => advancedMode(false)}
+          />
+        )}
+        {!focus && panel && !review && !advanced && (
+          <aside className="panel">
+            <Studio
+              {...{
+                data,
+                update,
+                el,
+                range,
+                cmd,
+                sync,
+                notice,
+                picture,
+                choose,
+              }}
+            />
+            <h3>Page & typography</h3>
+            <label>
+              Columns
+              <select
+                value={data.columns ?? 1}
+                onChange={(e) => update({ ...data, columns: +e.target.value })}
+              >
+                {[1, 2, 3].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+            <input
+              aria-label="Header"
+              placeholder="Header"
+              value={data.header ?? ""}
+              onChange={(e) => update({ ...data, header: e.target.value })}
+            />
+            <input
+              aria-label="Footer"
+              placeholder="Footer"
+              value={data.footer ?? ""}
+              onChange={(e) => update({ ...data, footer: e.target.value })}
+            />
+            {picture && (
+              <>
+                <b>Wrap selected image</b>
+                <div className="row">
+                  {["left", "none", "right"].map((v) => (
+                    <button key={v} onClick={() => wrap(v)}>
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <label>
+              Paper
+              <select
+                value={data.paper ?? "A4"}
+                onChange={(e) => update({ ...data, paper: e.target.value })}
+              >
+                <option>A4</option>
+                <option>Letter</option>
+              </select>
+            </label>
+            <label>
+              Orientation
+              <select
+                value={data.landscape ? "Landscape" : "Portrait"}
+                onChange={(e) =>
+                  update({ ...data, landscape: e.target.value === "Landscape" })
+                }
+              >
+                <option>Portrait</option>
+                <option>Landscape</option>
+              </select>
+            </label>
+            <label>
+              Body font
+              <select
+                value={data.font ?? "Arial"}
+                onChange={(e) => update({ ...data, font: e.target.value })}
+              >
+                {[
+                  "Arial",
+                  "Georgia",
+                  "Calibri",
+                  "Times New Roman",
+                  "Cambria",
+                  "Verdana",
+                  ...scripts,
+                ].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+            {["points", "spacing", "tracking"].map((k, i) => (
+              <label key={k}>
+                {["Body size (pt)", "Line spacing", "Tracking (px)"][i]}
+                <input
+                  type="number"
+                  step={[1, 0.05, 0.1][i]}
+                  min={[6, 1, -1][i]}
+                  max={[72, 3, 6][i]}
+                  value={data[k] ?? [12, 1.55, 0][i]}
+                  onChange={(e) => update({ ...data, [k]: +e.target.value })}
+                />
+              </label>
+            ))}
+            <label>
+              Page numbers
+              <input
+                type="checkbox"
+                checked={!!data.numbers}
+                onChange={(e) => update({ ...data, numbers: e.target.checked })}
+              />
+            </label>
+            <h3>Selection</h3>
+            <label>
+              Text size
+              <select
+                defaultValue="3"
+                onChange={(e) => cmd("fontSize", e.target.value)}
+              >
+                {[10, 13, 16, 18, 24, 32, 48].map((v, i) => (
+                  <option key={v} value={i + 1}>
+                    {v} px
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Text colour
+              <input
+                type="color"
+                onChange={(e) => cmd("foreColor", e.target.value)}
+              />
+            </label>
+            <label>
+              Page margins
+              <input
+                type="range"
+                min="24"
+                max="120"
+                value={data.margin}
+                onChange={(e) =>
+                  update({
+                    ...data,
+                    insets: undefined,
+                    margin: +e.target.value,
+                  })
+                }
+              />
+            </label>
+            <details>
+              <summary>Individual margins</summary>
+              {["left", "right", "top", "bottom"].map((side) => (
+                <label key={side}>
+                  {side} (px)
+                  <input
+                    type="number"
+                    min="0"
+                    max="240"
+                    value={data.insets?.[side] ?? data.margin}
+                    onChange={(e) =>
+                      update({
+                        ...data,
+                        insets: {
+                          ...data.insets,
+                          [side]: Math.min(240, Math.max(0, +e.target.value)),
+                        },
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </details>
+            <small>
+              {data.paper ?? "A4"} · {pages} {pages === 1 ? "page" : "pages"}
+            </small>
+          </aside>
+        )}
+      </div>
+      <Stats
+        {...{
+          data,
+          root: content,
+          zoom,
+          setZoom,
+          focus,
+          setFocus,
+          ruler,
+          setRuler,
+        }}
+      />
+    </>
+  );
+}
+export function Sheets({ data, update, idx, index, notice }) {
+  const s = data[idx],
+    [cell, focus] = useState("A1"),
+    [filter, search] = useState(""),
+    [top, scroll] = useState(0),
+    [mode, inspect] = useState(""),
+    [address, setAddress] = useState("A1"),
+    box = useRef<HTMLDivElement>(null),
+    [left, setLeft] = useState(0);
+  const [printing, printMode] = useState(false);
+  useEffect(() => {
+    const before = () => flushSync(() => printMode(true)),
+      after = () => printMode(false);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, []);
+  const engine = useMemo(() => calculator(), []);
+  useEffect(() => () => engine.dispose(), [engine]);
+  const [tool, setTool] = useState(""),
+    [end, setEnd] = useState("A1"),
+    [zoom, magnify] = useState(1),
+    [focusMode, quiet] = useState(false),
+    [preview, printPreview] = useState(false),
+    [suggest, showSuggestions] = useState(false);
+  const drag = useRef<any>(null);
+  const selected = region(cell, end);
+  const values = useMemo(() => engine.run(data)[idx] || [], [data, idx]),
+    raw = useMemo(() => grid(s), [s]);
+  const change = (o) =>
+    update(data.map((a, i) => (i === idx ? { ...s, ...o } : a)));
+  const validation = (k) =>
+    rowNum(k) > 1 && s.rules?.[prefix(k)]?.check
+      ? s.rules[prefix(k)]
+      : s.validations?.[k];
+  const populated = useMemo(
+    () =>
+      [...new Set([...Object.keys(raw), ...Object.keys(values)])]
+        .map(Number)
+        .sort((a, b) => a - b),
+    [raw, values],
+  );
+  const locks = useMemo(() => (s.locked || []).map(rectangle), [s.locked]);
+  const locked = (k) => locks.some((r) => inside(r, colNum(k), rowNum(k) - 1));
+  const spill = (k) =>
+    s.cells[k] == null && values[rowNum(k) - 1]?.[colNum(k)] != null;
+  const width = (x) =>
+    Math.max(54, Math.min(520, Math.round((s.widths?.[x] || 16) * 7 + 5)));
+  const rowHeight = (y) =>
+    Math.max(
+      28,
+      Math.min(
+        150,
+        Math.round(((s.rowSettings?.[y + 1]?.height || 21) * 4) / 3),
+      ),
+    );
+  function resizeColumn(x, w) {
+    const widths = [...(s.widths || [])];
+    widths[x] = (Math.max(54, Math.min(520, w)) - 5) / 7;
+    change({ widths });
+  }
+  function resizeRow(y, h) {
+    change({
+      rowSettings: {
+        ...s.rowSettings,
+        [y + 1]: {
+          ...s.rowSettings?.[y + 1],
+          height: Math.max(28, Math.min(150, h)) * 0.75,
+        },
+      },
+    });
+  }
+  function sizing(e, i, horizontal) {
+    e.preventDefault();
+    const initial = horizontal ? e.clientX : e.clientY;
+    window.addEventListener(
+      "pointerup",
+      (a) =>
+        horizontal
+          ? resizeColumn(i, width(i) + (a.clientX - initial) / zoom)
+          : resizeRow(i, rowHeight(i) + (a.clientY - initial) / zoom),
+      { once: true },
+    );
+  }
+  useEffect(() => {
+    setEnd(cell);
+  }, [cell, idx]);
+  useEffect(() => {
+    const release = () => {
+      const d = drag.current;
+      drag.current = null;
+      if (
+        d?.fill &&
+        d.to &&
+        colNum(d.to) >= d.r.right &&
+        rowNum(d.to) - 1 >= d.r.bottom &&
+        d.to !== d.r.b
+      ) {
+        try {
+          change(extend(data, idx, d.r, d.to, d.series));
+          setEnd(d.to);
+        } catch (e) {
+          notice(e.message);
+        }
+      }
+    };
+    const escape = (e) => {
+      if (e.key === "Escape") {
+        quiet(false);
+        setTool("");
+        setEnd(cell);
+        showSuggestions(false);
+        printPreview(false);
+      }
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [cell, data, idx]);
+  const offsets = useMemo(() => {
+    const xs = [0],
+      ys = Object.keys(s.rowSettings || {})
+        .map(Number)
+        .sort((a, b) => a - b);
+    for (let x = 0; x < COLUMNS; x++) xs.push(xs[x] + width(x));
+    const yPos = (y) =>
+      y * 28 + ys.reduce((a, n) => a + (n <= y ? rowHeight(n - 1) - 28 : 0), 0);
+    function lookup(pos, max, fn) {
+      let a = 0,
+        b = max;
+      while (a < b) {
+        const mid = Math.ceil((a + b) / 2);
+        if (fn(mid) <= pos) a = mid;
+        else b = mid - 1;
+      }
+      return a;
+    }
+    return { xs, yPos, lookup };
+  }, [s.widths, s.rowSettings]);
+  const { xs, yPos, lookup } = offsets;
+
+  const matches = useMemo(
+    () =>
+      filter
+        ? populated.filter(
+            (y) =>
+              !y ||
+              values[y]?.some((v) =>
+                String(v).toLowerCase().includes(filter.toLowerCase()),
+              ),
+          )
+        : null,
+    [values, filter, populated],
+  );
+  const [viewport, resize] = useState([innerWidth, innerHeight]);
+  useEffect(() => {
+    const measure = () => resize([innerWidth, innerHeight]);
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  const rows = Math.ceil(viewport[1] / (28 * zoom)) + 16,
+    cols = Math.ceil(viewport[0] / (90 * zoom)) + 10;
+  const length = matches?.length ?? MAX,
+    first = Math.min(Math.max(0, length - rows), Math.max(0, top - 7));
+  useEffect(() => {
+    box.current.scrollTop = 0;
+    scroll(0);
+  }, [idx, filter]);
+  useEffect(
+    () => setAddress(selected.size > 1 ? selected.ref : cell),
+    [cell, end],
+  );
+  useEffect(() => {
+    if (box.current) {
+      box.current.scrollLeft = 0;
+      setLeft(0);
+    }
+    focus("A1");
+    setEnd("A1");
+    search("");
+    inspect("");
+  }, [idx]);
+  function go(k) {
+    k = k.trim().toUpperCase();
+    const range = rectangle(k);
+    if (range) k = range.a;
+    if (
+      !/^[A-Z]{1,3}[1-9]\d{0,6}$/.test(k) ||
+      colNum(k) >= COLUMNS ||
+      rowNum(k) > MAX
+    )
+      return notice("Choose a cell from A1 to XFD1048576");
+    const y = rowNum(k) - 1;
+    search("");
+
+    focus(k);
+    setEnd(k);
+    requestAnimationFrame(() => {
+      box.current.scrollTop = yPos(Math.max(0, y - 3));
+      box.current.scrollLeft = xs[Math.max(0, colNum(k) - 3)];
+      setLeft(lookup(box.current.scrollLeft, COLUMNS, (x) => xs[x]));
+      scroll(lookup(box.current.scrollTop, MAX, yPos));
+      requestAnimationFrame(() => {
+        const input = box.current?.querySelector<HTMLInputElement>(
+          '[aria-label="' + k + '"]',
+        );
+        input?.focus();
+        if (range) setEnd(range.b);
+        input?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      });
+    });
+  }
+  const merges = useMemo(
+    () => (s.merges || []).map(rectangle).filter(Boolean),
+    [s.merges],
+  );
+  const parent = (k) =>
+    merges.find((r) => inside(r, colNum(k), rowNum(k) - 1))?.a || k;
+  function write(key, v) {
+    if (locked(key) || spill(key))
+      return notice("This cell is locked or generated by a formula");
+
+    if (parent(key) !== key)
+      return notice("Edit the top left cell of the merged range");
+
+    if (!accepts(validation(key), v))
+      return notice("This column has a validation rule");
+    const parsed = parseCell(v, s.formats?.[key]);
+    change({
+      ...(typeof parsed === "number" &&
+      /^\d{4}-/.test(v) &&
+      (!s.formats?.[key] || s.formats[key] === "General")
+        ? { formats: { ...s.formats, [key]: "yyyy-mm-dd" } }
+        : {}),
+      cells: {
+        ...s.cells,
+        [key]: parsed,
+      },
+    });
+  }
+  function style(o) {
+    change({ styles: { ...s.styles, [cell]: { ...s.styles[cell], ...o } } });
+  }
+  function sort(dir) {
+    if (locks.length) return notice("Unlock ranges before sorting");
+    if (merges.some((r) => r.bottom > 0))
+      return notice("Unmerge data rows before sorting");
+
+    let cells = { ...s.cells },
+      column = colNum(cell);
+    let order = populated
+      .slice(1)
+      .filter((i) => raw[i].some((v) => v != null && v !== ""))
+      .sort(
+        (a, b) =>
+          dir *
+          String(values[a]?.[column] ?? "").localeCompare(
+            String(values[b]?.[column] ?? ""),
+            undefined,
+            { numeric: true },
+          ),
+      );
+    let dest = [...order].sort((a, b) => a - b);
+    const used = sheetColumns(s);
+    order.forEach((y, i) =>
+      used.forEach((x) => {
+        let key = addr(x, dest[i]);
+        if (raw[y][x] == null) delete cells[key];
+        else cells[key] = raw[y][x];
+      }),
+    );
+    const moved = {};
+    for (const field of ["extras", "styles", "formats", "validations"]) {
+      const old = s[field] || {},
+        next = { ...old };
+      order.forEach((y, i) =>
+        used.forEach((x) => {
+          const from = addr(x, y),
+            to = addr(x, dest[i]);
+          if (old[from]) next[to] = old[from];
+          else delete next[to];
+        }),
+      );
+      moved[field] = next;
+    }
+    change({ cells, ...moved });
+  }
+  const start = Math.max(0, Math.min(COLUMNS - cols, left - 4));
+  const headers = Array.from(
+    { length: Math.min(COLUMNS - start, cols) },
+    (_, i) => letter(start + i),
+  );
+  const pad = (n: number) =>
+    n > 0 ? (
+      <td style={{ minWidth: n, width: n, border: 0 }} aria-hidden="true" />
+    ) : null;
+  const freezeX = !!s.freeze?.xSplit,
+    freezeY = !!s.freeze?.ySplit;
+  const before = pad(xs[start] - (freezeX && start ? width(0) : 0)),
+    after = pad(xs[COLUMNS] - xs[start + headers.length]);
+  const visible = freezeX && start ? ["A", ...headers] : headers;
+  const firstVisible =
+    freezeY && first
+      ? [
+          0,
+          ...Array.from(
+            { length: Math.min(rows, length - first) },
+            (_, i) => first + i,
+          ),
+        ]
+      : Array.from(
+          { length: Math.min(rows, length - first) },
+          (_, i) => first + i,
+        );
+  const query = String(s.cells[cell] || "")
+    .match(/^=([A-Za-z]+)$/)?.[1]
+    ?.toUpperCase();
+
+  return (
+    <>
+      <Ribbon
+        {...{
+          tool,
+          setTool,
+          zoom,
+          magnify,
+          focusMode,
+          quiet,
+          selected,
+          values,
+        }}
+      />
+      {s.warning && (
+        <div className="warnings">
+          {s.warning}
+          <button onClick={() => change({ warning: null })}>Dismiss</button>
+        </div>
+      )}
+      <div className={"tools sheetCommands" + (focusMode ? " quietSheet" : "")}>
+        <button onClick={() => inspect(mode === "Format" ? "" : "Format")}>
+          Format range
+        </button>
+        <button
+          title="Bold"
+          onClick={() =>
+            style({
+              fontWeight:
+                s.styles[cell]?.fontWeight === "bold" ? "normal" : "bold",
+            })
+          }
+        >
+          <Bold />
+        </button>
+        Fill
+        <input
+          title="Cell background"
+          type="color"
+          value={s.styles[cell]?.background || "#ffffff"}
+          onChange={(e) => style({ background: e.target.value })}
+        />
+        <button title="Sort ascending, keep header" onClick={() => sort(1)}>
+          <ArrowDownAZ />
+        </button>
+        <button title="Sort descending, keep header" onClick={() => sort(-1)}>
+          <ArrowUpAZ />
+        </button>
+        <input
+          placeholder="Filter rows"
+          value={filter}
+          onChange={(e) => search(e.target.value)}
+        />
+        <select
+          title="Chart type"
+          value={s.chart}
+          onChange={(e) => change({ chart: e.target.value })}
+        >
+          <option value="">No chart</option>
+          {["Bar", "Line", "Pie"].map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+        <button onClick={() => go("XFD" + rowNum(cell))} title="Last column">
+          XFD →
+        </button>
+        <button onClick={() => inspect(mode === "Note" ? "" : "Note")}>
+          Cell note
+        </button>
+        <button onClick={() => inspect("Rules")}>Rules</button>
+        <button onClick={() => inspect("Dashboard")}>Dashboard</button>
+      </div>
+      {mode === "Note" ? (
+        <div className="tools rangeTools">
+          <b>{cell}</b>
+          <input
+            className="grow"
+            aria-label="Cell note text"
+            placeholder="Add a note to this cell"
+            value={s.extras?.[cell]?.note || ""}
+            onChange={(e) =>
+              change({
+                extras: {
+                  ...s.extras,
+                  [cell]: {
+                    ...s.extras?.[cell],
+                    note: e.target.value,
+                    author: "Omega Office",
+                  },
+                },
+              })
+            }
+          />
+          <small>{s.extras?.[cell]?.author}</small>
+          <button onClick={() => inspect("")}>Done</button>
+        </div>
+      ) : mode === "Format" ? (
+        <FormatRange
+          key={idx + selected.ref}
+          {...{ s, cell: selected.ref, change, notice }}
+          close={() => inspect("")}
+        />
+      ) : (
+        mode && (
+          <Inspector
+            {...{
+              s,
+              cell,
+              change,
+              values,
+              shown: matches ?? populated,
+              mode,
+              notice,
+            }}
+            close={() => inspect("")}
+          />
+        )
+      )}
+      <div className="tools">
+        <input
+          aria-label="Go to cell"
+          title="Enter an address and press Enter"
+          style={{ width: 98 }}
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") go(address);
+          }}
+        />
+        <i>ƒx</i>
+        <input
+          className="grow"
+          aria-label="Formula"
+          onFocus={() => showSuggestions(true)}
+          onBlur={() => showSuggestions(false)}
+          value={String(s.cells[cell] ?? "")}
+          onChange={(e) => write(cell, e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+        />
+        {suggest && query && (
+          <div className="formulaSuggest">
+            {formulaNames
+              .filter((n) => n.startsWith(query))
+              .slice(0, 7)
+              .map((n) => (
+                <button
+                  key={n}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    write(cell, "=" + n + "(");
+                  }}
+                >
+                  {n}
+                </button>
+              ))}
+          </div>
+        )}
+        <Analysis
+          {...{ s, cell, write, change, data, idx, index, update, notice }}
+        />
+        <span>{values[rowNum(cell) - 1]?.[colNum(cell)]}</span>
+      </div>
+      <div className="sheetBody">
+        {tool && (
+          <Desk
+            key={tool + idx}
+            {...{
+              tool,
+              setTool,
+              cell,
+              selected,
+              s,
+              change,
+              data,
+              update,
+              index,
+              idx,
+              values,
+              notice,
+              write,
+              resizeColumn,
+              resizeRow,
+              printPreview,
+            }}
+          />
+        )}
+        <div
+          className="gridwrap"
+          style={{ zoom }}
+          ref={box}
+          onScroll={(e) => {
+            scroll(
+              lookup(
+                e.currentTarget.scrollTop,
+                MAX,
+                matches ? (y) => y * 28 : yPos,
+              ),
+            );
+            setLeft(lookup(e.currentTarget.scrollLeft, COLUMNS, (x) => xs[x]));
+          }}
+        >
+          <table
+            className={"grid sheetGrid" + (freezeX ? " pinnedX" : "")}
+            onCopy={(e) => {
+              if (selected.size <= 1 || selected.size > 20000) return;
+              const cells = [];
+              each(selected, (k, x, y) => {
+                if (x === selected.x) cells.push([]);
+                cells.at(-1).push(values[y]?.[x] ?? "");
+              });
+              e.preventDefault();
+              e.clipboardData.setData(
+                "text/plain",
+                cells.map((row) => row.join("\t")).join("\n"),
+              );
+            }}
+            onPointerMove={(e) => {
+              if (!drag.current || !e.buttons) return;
+              const node = document
+                .elementFromPoint(e.clientX, e.clientY)
+                ?.closest("td[data-cell]") as HTMLElement;
+              if (node) {
+                drag.current.to = node.dataset.cell;
+                setEnd(node.dataset.cell);
+              }
+            }}
+          >
+            <thead>
+              <tr>
+                <th />
+                {visible.map((c) => (
+                  <React.Fragment key={c}>
+                    {c === headers[0] && before}
+                    <th
+                      style={{
+                        width: width(colNum(c)),
+                        minWidth: width(colNum(c)),
+                      }}
+                    >
+                      {c}
+                      <i
+                        className="colGrip"
+                        title={"Resize " + c}
+                        onPointerDown={(e) => sizing(e, colNum(c), true)}
+                      />
+                    </th>
+                  </React.Fragment>
+                ))}
+                {after}
+              </tr>
+            </thead>
+            <tbody>
+              {firstVisible.map((n, i) => {
+                const y = matches ? matches[n] : n;
+                const frozen = freezeY && n === 0;
+                return (
+                  <React.Fragment key={y}>
+                    {first > 0 && n === first && (
+                      <tr
+                        aria-hidden="true"
+                        style={{
+                          height:
+                            (matches ? first * 28 : yPos(first)) -
+                            (freezeY ? rowHeight(0) : 0),
+                        }}
+                      >
+                        <td
+                          colSpan={
+                            visible.length +
+                            1 +
+                            Number(!!before) +
+                            Number(!!after)
+                          }
+                        />
+                      </tr>
+                    )}
+                    <tr
+                      className={frozen ? "frozen" : ""}
+                      style={{ height: rowHeight(y) }}
+                    >
+                      <th>
+                        {y + 1}
+                        <i
+                          title={"Resize row " + (y + 1)}
+                          className="rowGrip"
+                          onPointerDown={(e) => sizing(e, y, false)}
+                        />
+                      </th>
+                      {visible.map((c, i) => {
+                        const x = colNum(c);
+                        let k = addr(x, y);
+                        const merged = merges.find((r) => inside(r, x, y));
+                        const span =
+                          merged && x === merged.x && y === merged.y
+                            ? Math.min(
+                                merged.right + 1,
+                                start + headers.length,
+                              ) - x
+                            : 1;
+                        if (
+                          merged &&
+                          x > merged.x &&
+                          merged.x >= start &&
+                          y === merged.y
+                        )
+                          return null;
+                        const secondary = merged && merged.a !== k;
+                        return (
+                          <React.Fragment key={c}>
+                            {c === headers[0] && before}
+                            <td
+                              data-cell={k}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                focus(k);
+                                setEnd(k);
+                                setTool("Cells");
+                              }}
+                              onPointerDown={(e) => {
+                                if (e.button !== 0) return;
+                                if (e.shiftKey) {
+                                  e.preventDefault();
+                                  setEnd(k);
+                                  return;
+                                }
+                                drag.current = { fill: false };
+                                setEnd(k);
+                              }}
+                              colSpan={span}
+                              className={
+                                (s.extras?.[k]?.note ? "hasNote " : "") +
+                                (inside(selected, x, y) ? "inRange " : "") +
+                                (cell === k ? "activeCell " : "") +
+                                (locked(k) ? "locked " : "") +
+                                (spill(k) ? "spilled" : "")
+                              }
+                              style={{
+                                ...s.styles[secondary ? merged.a : k],
+                                ...paint(
+                                  y ? s.rules?.[c] : null,
+                                  values[y]?.[x],
+                                ),
+                              }}
+                            >
+                              <InputCell
+                                readOnly={!!secondary || locked(k) || spill(k)}
+                                title={
+                                  secondary
+                                    ? "Merged with " + merged.a
+                                    : s.extras?.[k]?.note || s.extras?.[k]?.link
+                                }
+                                rule={validation(k)}
+                                notice={notice}
+                                onWrite={(v) => write(k, v)}
+                                aria-label={k}
+                                style={{
+                                  width: xs[x + span] - xs[x] - 1,
+                                  height: rowHeight(y) - 1,
+                                  textAlign: "inherit",
+                                  textDecoration: "inherit",
+                                }}
+                                onFocus={(e) => {
+                                  focus(k);
+                                  setEnd(k);
+                                  e.target.select();
+                                }}
+                                onKeyDown={(e) => {
+                                  if (
+                                    e.ctrlKey &&
+                                    e.key.toLowerCase() === "d" &&
+                                    selected.size > 1
+                                  ) {
+                                    e.preventDefault();
+                                    try {
+                                      change(
+                                        extend(
+                                          data,
+                                          idx,
+                                          region(
+                                            selected.a,
+                                            keyAt(selected.right, selected.y),
+                                          ),
+                                          selected.b,
+                                          false,
+                                        ),
+                                      );
+                                    } catch (err) {
+                                      notice(err.message);
+                                    }
+                                    return;
+                                  }
+                                  if (e.key === "Delete" && selected.size > 1) {
+                                    e.preventDefault();
+                                    try {
+                                      editing(s, selected);
+                                      const cells = { ...s.cells };
+                                      each(selected, (k) => delete cells[k]);
+                                      change({ cells });
+                                    } catch (err) {
+                                      notice(err.message);
+                                    }
+                                    return;
+                                  }
+                                  const delta = {
+                                    Enter: [0, 1],
+                                    Tab: [1, 0],
+                                    ArrowDown: [0, 1],
+                                    ArrowUp: [0, -1],
+                                    ArrowLeft: [-1, 0],
+                                    ArrowRight: [1, 0],
+                                  }[e.key];
+                                  if (delta && !e.altKey) {
+                                    e.preventDefault();
+                                    const dx = delta[0],
+                                      dy = delta[1],
+                                      back =
+                                        e.shiftKey && !e.key.startsWith("Arrow")
+                                          ? -1
+                                          : 1;
+                                    const stretch =
+                                      e.shiftKey && e.key.startsWith("Arrow");
+                                    const nx =
+                                        (stretch ? colNum(end) : x) + dx * back,
+                                      ny =
+                                        (stretch ? rowNum(end) - 1 : y) +
+                                        dy * back;
+                                    if (
+                                      nx >= 0 &&
+                                      nx < COLUMNS &&
+                                      ny >= 0 &&
+                                      ny < MAX
+                                    ) {
+                                      const next = keyAt(nx, ny);
+                                      if (stretch) setEnd(next);
+                                      else {
+                                        const target =
+                                          box.current.querySelector<HTMLInputElement>(
+                                            '[aria-label="' + next + '"]',
+                                          );
+                                        if (target) target.focus();
+                                        else if (!matches) go(next);
+                                      }
+                                    }
+                                  }
+                                }}
+                                value={
+                                  cell === k && !spill(k)
+                                    ? String(s.cells[k] ?? "")
+                                    : display(values[y]?.[x], s.formats?.[k])
+                                }
+
+                                onPaste={(e) => {
+                                  let str = e.clipboardData.getData("text");
+                                  if (!/[\t\n]/.test(str)) return;
+                                  e.preventDefault();
+                                  let cells = { ...s.cells },
+                                    rejected = false;
+                                  str
+                                    .trimEnd()
+                                    .split(/\r?\n/)
+                                    .forEach((r, j) =>
+                                      r.split("\t").forEach((v, i) => {
+                                        if (
+                                          x + i < COLUMNS &&
+                                          y + j < MAX &&
+                                          !locked(addr(x + i, y + j)) &&
+                                          !spill(addr(x + i, y + j)) &&
+                                          parent(addr(x + i, y + j)) ===
+                                            addr(x + i, y + j) &&
+                                          accepts(
+                                            validation(addr(x + i, y + j)),
+                                            v,
+                                          )
+                                        )
+                                          cells[addr(x + i, y + j)] = parseCell(
+                                            v,
+                                            s.formats?.[addr(x + i, y + j)],
+                                          );
+                                        else rejected = true;
+                                      }),
+                                    );
+                                  if (rejected)
+                                    return notice(
+                                      "Paste cancelled. Check column rules and sheet boundaries.",
+                                    );
+                                  change({ cells });
+                                }}
+                              />
+                              {k === selected.b && (
+                                <i
+                                  className="fillHandle"
+                                  title="Drag to fill · Shift for series"
+                                  onPointerDown={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    drag.current = {
+                                      fill: true,
+                                      r: selected,
+                                      series: e.shiftKey,
+                                    };
+                                  }}
+                                />
+                              )}
+                            </td>
+                          </React.Fragment>
+                        );
+                      })}
+                      {after}
+                    </tr>
+                  </React.Fragment>
+                );
+              })}
+              {length > first + rows && (
+                <tr
+                  aria-hidden="true"
+                  style={{
+                    height: matches
+                      ? (length - first - rows) * 28
+                      : yPos(length) - yPos(first + rows),
+                  }}
+                >
+                  <td
+                    colSpan={
+                      visible.length + 1 + Number(!!before) + Number(!!after)
+                    }
+                  />
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <Paper
+          {...{ s, values, printing, preview }}
+          shown={matches ?? populated}
+          close={() => printPreview(false)}
+        />
+      </div>
+      {(s.visuals || []).map((v, i) => (
+        <Visual
+          key={i}
+          v={v}
+          values={values}
+          notice={notice}
+          change={(o) =>
+            change({
+              visuals: s.visuals.map((a, j) => (i === j ? { ...a, ...o } : a)),
+            })
+          }
+          remove={() =>
+            change({ visuals: s.visuals.filter((_, j) => i !== j) })
+          }
+        />
+      ))}
+      {s.chart && !tool && !focusMode && (
+        <div className="chart">
+          <b>{s.chart} chart</b>
+          <button onClick={() => change({ chart: "" })}>
+            <X />
+          </button>
+          <Range {...{ s, change, values }} />
+          <Chart rows={series(s, values)} kind={s.chart} />
+        </div>
+      )}
+      <div className="tools sheetTabs">
+        {data.map((a, i) => (
+          <button
+            className={idx === i ? "chosen" : ""}
+            key={i}
+            onClick={() => {
+              index(i);
+              focus("A1");
+              search("");
+            }}
+          >
+            {a.name}
+          </button>
+        ))}
+        <button
+          title="New sheet"
+          onClick={() => {
+            let n = data.length + 1;
+            while (data.some((a) => a.name === "Sheet " + n)) n++;
+            update([...data, sheet("Sheet " + n)]);
+            index(data.length);
+          }}
+        >
+          <Plus />
+        </button>
+      </div>
+    </>
+  );
+}
+export function SlideView({
+  s,
+  select = null,
+  motion = false,
+  previous = null,
+  selected = -1,
+  move = null,
+}: any) {
+  const drag = useRef<any>(null),
+    stage = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (
+      !motion ||
+      s.transition !== "Move" ||
+      !previous ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const root = stage.current,
+      scale = root.clientWidth / 960;
+    root.querySelectorAll<HTMLElement>(".item").forEach((element, i) => {
+      const a = previous.items[i],
+        b = s.items[i];
+      const matched = a && !!a.src === !!b.src && !!a.shape === !!b.shape;
+      const start = matched
+        ? {
+            transform:
+              "translate(" +
+              (a.x - b.x) * scale +
+              "px," +
+              (a.y - b.y) * scale +
+              "px) scale(" +
+              a.w / Math.max(1, b.w) +
+              "," +
+              a.h / Math.max(1, b.h) +
+              ")",
+            color: a.color,
+            backgroundColor: a.shape ? a.color : "transparent",
+          }
+        : { opacity: 0 };
+      element.animate([start, { transform: "none", opacity: 1 }], {
+        duration: 1000 * (s.speed ?? 0.8),
+        easing: "cubic-bezier(.3,0,.2,1)",
+        fill: "backwards",
+      });
+    });
+  }, [motion, s, previous]);
+  return (
+    <div
+      className="slide"
+      ref={stage}
+      data-transition={motion ? s.transition : undefined}
+      style={{
+        animationDuration: motion ? (s.speed ?? 0.55) + "s" : undefined,
+        backgroundColor: s.bg.startsWith("data:") ? "white" : s.bg,
+      }}
+      onPointerDown={() => select?.(-1)}
+    >
+      {s.bg.startsWith("data:") && <img className="back" src={s.bg} />}
+      {decoration(s).map((it) => (
+        <span
+          key={it.x}
+          style={{
+            position: "absolute",
+            pointerEvents: "none",
+            left: it.x / 9.6 + "%",
+            top: it.y / 5.4 + "%",
+            width: it.w / 9.6 + "%",
+            fontSize: "1.6667cqw",
+            fontWeight: 700,
+            color: it.color,
+          }}
+        >
+          {it.text}
+        </span>
+      ))}
+      {s.items.map((it, i) => (
+        <div
+          key={i}
+          data-enter={motion && s.transition !== "Move" ? it.enter : undefined}
+          className={selected === i ? "item marked" : "item"}
+          onPointerDown={(e) => {
+            if (!move) return;
+            e.stopPropagation();
+            select(i);
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = [e.clientX, e.clientY, it.x, it.y];
+          }}
+          onPointerUp={() => (drag.current = null)}
+          onPointerMove={(e) => {
+            if (!drag.current || !e.buttons) return;
+            let [a, b, x, y] = drag.current,
+              k = 960 / e.currentTarget.parentElement!.clientWidth;
+            move(i, {
+              x: Math.round(x + (e.clientX - a) * k),
+              y: Math.round(y + (e.clientY - b) * k),
+            });
+          }}
+          style={{
+            animationDelay: motion ? (it.delay ?? 0) + "s" : undefined,
+            animationDuration: motion ? (it.duration ?? 0.65) + "s" : undefined,
+            color: it.color,
+            background: it.shape ? it.color : undefined,
+            fontSize: it.size / 9.6 + "cqw",
+            left: it.x / 9.6 + "%",
+            top: it.y / 5.4 + "%",
+            width: it.w / 9.6 + "%",
+            height: it.h / 5.4 + "%",
+          }}
+        >
+          {motion && it.video ? (
+            <video
+              style={{ width: "100%", height: "100%" }}
+              onClick={(e) => e.stopPropagation()}
+              controls
+              poster={it.src}
+              src={it.video}
+            />
+          ) : it.src ? (
+            <img draggable={false} src={it.src} />
+          ) : (
+            it.text
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+export function Slides({ data, update: commit, idx, index }) {
+  const [speaker, setSpeaker] = useState(false);
+  const update = (slides) =>
+    commit(
+      slides.map((a, i) => {
+        const m = a.master || data[0].master;
+        return m ? { ...a, master: { ...m, number: m.number ? i + 1 : 0 } } : a;
+      }),
+    );
+  const master = { color: "#6781ab", footer: "", number: 0, ...data[0].master };
+  const apply = (patch) =>
+    update(data.map((a) => ({ ...a, master: { ...master, ...patch } })));
+  let s = data[idx];
+  const [n, sel] = useState(-1),
+    [show, play] = useState(false),
+    [panel, toggle] = useState(true);
+  const item = s.items[n];
+  useEffect(() => {
+    if (show && speaker) {
+      const snapshot = (a) =>
+        a && { ...a, items: a.items.map(({ video, ...item }) => item) };
+      window.office?.presenter?.({
+        idx,
+        total: data.length,
+        current: snapshot(s),
+        next: snapshot(data[idx + 1]),
+      });
+    }
+  }, [show, speaker, idx]);
+  useEffect(() => {
+    if (show && speaker)
+      return () => {
+        window.office?.presenter?.(null);
+        setSpeaker(false);
+      };
+  }, [show, speaker]);
+  useEffect(() => {
+    if (!show && document.fullscreenElement) document.exitFullscreen();
+  }, [show]);
+  const change = (o) =>
+    update(data.map((a, i) => (i === idx ? { ...a, ...o } : a)));
+  const edit = (i, o) =>
+    change({ items: s.items.map((a, k) => (k === i ? { ...a, ...o } : a)) });
+  function add(o) {
+    change({ items: [...s.items, o] });
+    sel(s.items.length);
+    toggle(true);
+  }
+  function jump(i) {
+    index(i);
+    sel(-1);
+  }
+  function insert(a) {
+    let copy = [...data];
+    copy.splice(idx + 1, 0, a);
+    update(copy);
+    jump(idx + 1);
+  }
+  useEffect(() => {
+    if (!show) return;
+    function key(e) {
+      if (e.key === "Escape") play(false);
+      else if (["ArrowRight", " ", "Enter"].includes(e.key))
+        idx === data.length - 1 ? play(false) : jump(idx + 1);
+      else if (e.key === "ArrowLeft") jump(Math.max(0, idx - 1));
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [show, idx]);
+  return (
+    <>
+      <div className="tools">
+        <button
+          onClick={() =>
+            insert({ ...slide(), bg: master.background || "#ffffff" })
+          }
+        >
+          <Plus />
+          Slide
+        </button>
+        <button
+          title="Duplicate slide"
+          onClick={() => insert({ ...structuredClone(s), transition: "Move" })}
+        >
+          <Copy />
+        </button>
+        <button
+          title="Delete slide"
+          disabled={data.length === 1}
+          onClick={() => {
+            update(data.filter((a, i) => i !== idx));
+            jump(Math.max(0, idx - 1));
+          }}
+        >
+          <Trash2 />
+        </button>
+        <button onClick={() => add(textBox())}>
+          <Type />
+          Text
+        </button>
+        <button
+          onClick={() =>
+            add({
+              ...textBox("", 120, 90, 0, "#5388f5"),
+              shape: true,
+              w: 200,
+              h: 150,
+            })
+          }
+        >
+          <Square />
+          Shape
+        </button>
+        <Pick
+          onFiles={async ([f]) => {
+            let src = await dataURL(f),
+              img = await bitmap(src),
+              k = Math.min(480 / img.width, 360 / img.height);
+            add({ src, w: img.width * k, h: img.height * k, x: 80, y: 80 });
+          }}
+        >
+          <ImagePlus />
+          Image
+        </Pick>
+        <div className="grow" />
+        <Pick
+          accept=".mp4"
+          onFiles={async ([file]) => {
+            try {
+              const { src, video } = await importClip(file, true);
+              const pic = await bitmap(src);
+              const w = Math.min(420, (360 * pic.width) / pic.height);
+              add({
+                src,
+                video,
+                x: 960 - w - 24,
+                y: 90,
+                w,
+                h: (w * pic.height) / pic.width,
+              });
+            } catch (e) {
+              alert(e.message);
+            }
+          }}
+        >
+          Video
+        </Pick>
+        {window.office?.presenter && (
+          <button
+            onClick={() => {
+              setSpeaker(true);
+              play(true);
+            }}
+          >
+            Presenter view
+          </button>
+        )}
+        <button
+          onClick={() => {
+            play(true);
+            document.documentElement.requestFullscreen?.().catch(() => {});
+          }}
+        >
+          <Play />
+          Present
+        </button>
+        <button title="Inspector" onClick={() => toggle(!panel)}>
+          <PanelRight />
+        </button>
+      </div>
+      <div className="studio">
+        <aside className="rail">
+          {data.map((a, i) => (
+            <button
+              key={i}
+              className={i === idx ? "chosen" : ""}
+              draggable
+              onDragStart={(e) =>
+                e.dataTransfer.setData("application/omega-slide", String(i))
+              }
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                let key = e.dataTransfer.getData("application/omega-slide");
+                if (!key) return;
+                let copy = [...data];
+                copy.splice(i, 0, ...copy.splice(+key, 1));
+                update(copy);
+                jump(i);
+              }}
+              onClick={() => jump(i)}
+            >
+              <SlideView s={a} />
+              {i + 1}
+            </button>
+          ))}
+        </aside>
+        <div className="stage slides">
+          <SlideView s={s} selected={n} select={sel} move={edit} />
+        </div>
+        {panel && (
+          <aside className="panel">
+            <h3>Design</h3>
+            <label>
+              Transition
+              <select
+                aria-label="Transition"
+                value={s.transition ?? "Fade"}
+                onChange={(e) => change({ transition: e.target.value })}
+              >
+                {["None", "Fade", "Push", "Wipe", "Zoom", "Move"].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Seconds
+              <input
+                aria-label="Transition seconds"
+                type="number"
+                min=".1"
+                max="10"
+                step=".1"
+                value={s.speed ?? 0.8}
+                onChange={(e) =>
+                  change({
+                    speed: Math.min(10, Math.max(0.1, +e.target.value)),
+                  })
+                }
+              />
+            </label>
+            <textarea
+              aria-label="Speaker notes"
+              placeholder="Speaker notes"
+              value={s.notes ?? ""}
+              onChange={(e) => change({ notes: e.target.value })}
+            />
+            <label>
+              Background
+              <input
+                type="color"
+                value={s.bg.startsWith("#") ? s.bg : "#ffffff"}
+                onChange={(e) => change({ bg: e.target.value })}
+              />
+            </label>
+            <Pick onFiles={async ([f]) => change({ bg: await dataURL(f) })}>
+              <ImagePlus />
+              Set background
+            </Pick>
+            <details>
+              <summary>Slide master</summary>
+              <label>
+                Deck footer
+                <input
+                  value={master.footer}
+                  onChange={(e) => apply({ footer: e.target.value })}
+                />
+              </label>
+              <label>
+                Footer colour
+                <input
+                  type="color"
+                  value={master.color}
+                  onChange={(e) => apply({ color: e.target.value })}
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!master.number}
+                  onChange={(e) => apply({ number: +e.target.checked })}
+                />
+                Slide numbers
+              </label>
+              <button
+                onClick={() =>
+                  update(
+                    data.map((a) => ({
+                      ...a,
+                      bg: s.bg,
+                      master: { ...master, background: s.bg },
+                    })),
+                  )
+                }
+              >
+                Use this background on all slides
+              </button>
+            </details>
+            {item && (
+              <>
+                <h3>Animation</h3>
+                <label>
+                  Entrance
+                  <select
+                    value={item.enter ?? "None"}
+                    onChange={(e) => edit(n, { enter: e.target.value })}
+                  >
+                    {[
+                      "None",
+                      "Fade",
+                      "Rise",
+                      "Glide",
+                      "Scale",
+                      "Reveal",
+                      "Arc",
+                      "Spin",
+                    ].map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+                {["delay", "duration"].map((k, i) => (
+                  <label key={k}>
+                    {i ? "Duration (s)" : "Delay (s)"}
+                    <input
+                      type="number"
+                      min="0"
+                      step=".1"
+                      value={item[k] ?? (i ? 0.65 : 0)}
+                      onChange={(e) =>
+                        edit(n, { [k]: Math.max(0, +e.target.value) })
+                      }
+                    />
+                  </label>
+                ))}
+                <h3>Selection</h3>
+                {!item.src && !item.shape && (
+                  <textarea
+                    aria-label="Slide text"
+                    value={item.text}
+                    onChange={(e) => edit(n, { text: e.target.value })}
+                  />
+                )}
+                {!item.src && (
+                  <label>
+                    Colour
+                    <input
+                      type="color"
+                      value={item.color === "white" ? "#ffffff" : item.color}
+                      onChange={(e) => edit(n, { color: e.target.value })}
+                    />
+                  </label>
+                )}
+                {["size", "w", "h", "x", "y"].map(
+                  (k, i) =>
+                    item[k] != null &&
+                    (k !== "size" || !item.shape) && (
+                      <label key={k}>
+                        {["Font size", "Width", "Height", "Left", "Top"][i]}
+                        <input
+                          type="number"
+                          value={Math.round(item[k])}
+                          onChange={(e) => edit(n, { [k]: +e.target.value })}
+                        />
+                      </label>
+                    ),
+                )}
+                <button
+                  onClick={() => {
+                    change({ items: s.items.filter((_, i) => i !== n) });
+                    sel(-1);
+                  }}
+                >
+                  <Trash2 />
+                  Remove object
+                </button>
+              </>
+            )}
+          </aside>
+        )}
+      </div>
+      <div className="printdeck">
+        {data.map((a, i) => (
+          <SlideView key={i} s={a} />
+        ))}
+      </div>
+      {show && (
+        <div
+          className="present"
+          onClick={() =>
+            idx === data.length - 1 ? play(false) : jump(idx + 1)
+          }
+        >
+          <SlideView key={idx} s={s} motion previous={data[idx - 1]} />
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              play(false);
+              if (document.fullscreenElement) document.exitFullscreen();
+            }}
+          >
+            <X />
+          </button>
+        </div>
+      )}
+    </>
+  );
+}

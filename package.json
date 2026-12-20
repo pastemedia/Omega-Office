@@ -1,0 +1,87 @@
+{
+  "name": "omega-office",
+  "productName": "Omega Office",
+  "version": "0.8.0",
+  "license": "GPL-3.0-or-later",
+  "description": "Offline documents, worksheets, slides and movies",
+  "author": "Omega Office contributors",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "build": "tsc && vite build --base=./",
+    "start": "npm run build && electron .",
+    "dev": "vite",
+    "win": "node prepare.mjs && npm run build && electron-builder --win nsis --x64 --publish never",
+    "test": "node tests/check.mjs"
+  },
+  "build": {
+    "appId": "org.omegaoffice.desktop",
+    "files": [
+      "dist/**",
+      "desktop/**"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/ffmpeg.exe",
+        "to": "ffmpeg.exe"
+      },
+      {
+        "from": "THIRD-PARTY.txt",
+        "to": "THIRD-PARTY.txt"
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "README.md",
+        "to": "README.md"
+      }
+    ],
+    "win": {
+      "icon": "public/icons/Office.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "artifactName": "OmegaOffice-Setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "directories": {
+      "output": "release"
+    },
+    "afterPack": "./after.cjs",
+    "compression": "normal"
+  },
+  "devDependencies": {
+    "@e965/xlsx": "^0.20.3",
+    "@types/papaparse": "^5.5.3",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "cfb": "^1.2.2",
+    "dictionary-en": "^4.0.0",
+    "diff": "^9.0.0",
+    "docx": "^9.18.0",
+    "dompurify": "^3.5.2",
+    "echarts": "^6.1.0",
+    "electron": "^42.11.18",
+    "electron-builder": "^26.18.0",
+    "exceljs": "^4.4.0",
+    "html-to-image": "^1.11.13",
+    "hyperformula": "3.1.0",
+    "jszip": "^3.10.2",
+    "lucide-react": "^1.94.0",
+    "mammoth": "^1.13.1",
+    "nspell": "^2.1.5",
+    "papaparse": "^5.7.2",
+    "pdf-lib": "^1.17.1",
+    "playwright-core": "^1.66.1",
+    "pptxgenjs": "^4.0.1",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "resedit": "^3.1.1",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^7.3.8"
+  }
+}

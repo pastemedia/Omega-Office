@@ -1,0 +1,854 @@
+import { Chart, series } from "./charts";
+import { grid } from "./files";
+import React, { useEffect, useState, useRef, useMemo } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  House,
+  Clock3,
+  Star,
+  PanelsTopLeft,
+  Settings2,
+  Search,
+  LayoutGrid,
+  List,
+  Plus,
+  FolderOpen,
+  ArrowLeft,
+  Download,
+  Undo2,
+  Redo2,
+  Trash2,
+  X,
+  Check,
+  Monitor,
+  Sun,
+  Moon,
+  ChevronRight,
+  Play,
+  Files,
+  HardDrive,
+  Copy,
+} from "lucide-react";
+import {
+  apps,
+  nouns,
+  colors,
+  project,
+  examples,
+  library,
+  uid,
+  scene,
+  renderSlide,
+  textBox,
+  landscape,
+  sheet,
+  clean,
+} from "./model";
+import { openFile, output } from "./files";
+import { Writer, Sheets, Slides, SlideView } from "./editors";
+import Video from "./video";
+import "./style.css";
+const Icon = ({ i = -1, size = 24 }) => (
+  <img
+    width={size}
+    height={size}
+    className="icon"
+    src={"./icons/" + (apps[i] || "Office") + ".svg"}
+  />
+);
+const sample = examples();
+const templates = [
+  ...["Letter", "Report", "Résumé", "Certificate", "Newsletter"].map(
+    (title, i) =>
+      project(0, title, {
+        margin: 70,
+        html:
+          '<div style="color:#306a9b;letter-spacing:4px">STUDIO &nbsp;  / &nbsp; 0' +
+          (i + 1) +
+          '</div><h1 style="font:54px Georgia">' +
+          title +
+          "</h1><hr><h2>" +
+          [
+            "Dear colleague,",
+            "Executive summary",
+            "Experience",
+            "Presented to",
+            "This month",
+          ][i] +
+          "</h2><p>Start writing here.</p>",
+      }),
+  ),
+  ...["Invoice", "Budget", "Attendance", "Inventory", "Expenses"].map(
+    (title, i) =>
+      project(1, title, [
+        {
+          ...sheet(),
+          cells: {
+            A1: ["Item", "Category", "Name", "Product", "Category"][i],
+            B1: ["Quantity", "Planned", "Present", "Stock", "Amount"][i],
+            C1: ["Rate", "Actual", "Date", "Price", "Date"][i],
+            A2: "First entry",
+            B2: 1,
+            C2: 10,
+          },
+        },
+      ]),
+  ),
+  ...["Business", "Education", "Portfolio", "Product", "Marketing"].map(
+    (title, i) =>
+      project(2, title, [
+        {
+          bg: ["#1b3756", "#e8a740", "#136856", "#84395f", "#5152ba"][i],
+          items: [
+            textBox("0" + (i + 1) + "   /   PRESENTATION", 55, 57, 18, "white"),
+            textBox(title, 50, 205, 86, "white"),
+          ],
+        },
+      ]),
+  ),
+  ...["Wedding", "Travel", "Birthday", "Memories", "Promotional"].map(
+    (title, i) =>
+      project(3, title, {
+        ratio: "16:9",
+        scenes: [
+          { ...scene(landscape(i % 3)), caption: title },
+          scene(landscape((i + 1) % 3), "Pan right"),
+        ],
+      }),
+  ),
+];
+function Preview({ p }) {
+  const d = p.data;
+  const [hover, setHover] = useState(false),
+    [page, flip] = useState(0);
+  const count = p.type === 2 ? d.length : p.type === 3 ? d.scenes.length : 0;
+  useEffect(() => {
+    if (!hover || count < 2) return;
+    const timer = setInterval(() => flip((i) => (i + 1) % count), 2200);
+    return () => clearInterval(timer);
+  }, [hover, count]);
+  const current = hover && page < count ? page : 0;
+  return (
+    <div
+      className="preview"
+      onMouseEnter={() =>
+        setHover(!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      }
+      onMouseLeave={() => {
+        setHover(false);
+        flip(0);
+      }}
+    >
+      {!p.type ? (
+        <div
+          className="paperpreview"
+          dangerouslySetInnerHTML={{ __html: clean(d.html) }}
+        />
+      ) : p.type === 1 ? (
+        <div className="sheetpreview">
+          <h3>{p.name}</h3>
+          <table>
+            <tbody>
+              {Array.from({ length: 6 }, (_, r) => (
+                <tr key={r}>
+                  {["A", "B", "C"].map((c) => (
+                    <td key={c}>{d[0].cells[c + (r + 1)]}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {d[0].chart && (
+            <Chart kind={d[0].chart} rows={series(d[0], grid(d[0]))} />
+          )}
+        </div>
+      ) : p.type === 2 ? (
+        <SlideView key={current} s={d[current]} />
+      ) : (
+        <>
+          {d.scenes[0] ? (
+            <>
+              <img
+                className="cover"
+                key={current}
+                src={d.scenes[current].src}
+              />
+              <strong>{d.scenes[current].caption}</strong>
+              <span className="duration">
+                <Play size={10} fill="white" />{" "}
+                {d.scenes.reduce((a, s) => a + s.duration, 0)}s
+              </span>
+            </>
+          ) : (
+            <Icon i={3} size={52} />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+class Guard extends React.Component<any, any> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <div className="empty">Could not display this project.</div>
+    ) : (
+      this.props.children
+    );
+  }
+}
+function App() {
+  const [docs, setDocs] = useState<any[]>([]),
+    [tabs, setTabs] = useState<string[]>([]),
+    [active, activate] = useState(""),
+    [section, nav] = useState("Home"),
+    [q, query] = useState(""),
+    [layout, view] = useState(false),
+    [settings, show] = useState(false),
+    [theme, mode] = useState(localStorage.theme || "system"),
+    [size, resize] = useState(224),
+    [idx, index] = useState(0),
+    [msg, notice] = useState(""),
+    [exporting, menu] = useState(false);
+  const past = useRef<any[]>([]),
+    future = useRef<any[]>([]),
+    file = useRef<HTMLInputElement>(null);
+  const p = docs.find((d) => d.id === active);
+  useEffect(() => {
+    library("getAll")
+      .then((all) => {
+        if (!all.length && !localStorage.initialized) {
+          all = sample;
+          all.forEach((d) => save(d));
+          localStorage.initialized = "1";
+        }
+        setDocs(all);
+      })
+      .catch((e) => notice(String(e)));
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.theme = theme;
+  }, [theme]);
+  useEffect(() => {
+    if (msg) {
+      const timer = setTimeout(() => notice(""), 6000);
+      return () => clearTimeout(timer);
+    }
+  }, [msg]);
+  const savedAt = useRef(new Map<string, number>());
+  const [state, status] = useState("Autosave");
+  const seq = useRef(0);
+  async function restore() {
+    try {
+      const old = await library("recover", p.id);
+      if (!old) return notice("No previous checkpoint for this project");
+      open({
+        ...old,
+        id: uid(),
+        time: Date.now(),
+        name: old.name + " recovered",
+      });
+    } catch (e) {
+      notice(String(e));
+    }
+  }
+  function save(d) {
+    const id = ++seq.current;
+    status("Saving…");
+    library("put", d)
+      .then(() => {
+        if (id === seq.current) status("Saved locally");
+      })
+      .catch(() => {
+        status("Save failed");
+        notice(
+          "Local save failed. Export an Omega project to keep your changes.",
+        );
+      });
+  }
+  function put(d) {
+    setDocs((old) => [d, ...old.filter((a) => a.id !== d.id)]);
+    save(d);
+  }
+  function select(id = "") {
+    activate(id);
+    index(0);
+    menu(false);
+    past.current = [];
+    future.current = [];
+    if (id) setTabs((t) => (t.includes(id) ? t : [...t, id]));
+  }
+  function open(d) {
+    put({ ...d, time: Date.now() });
+    select(d.id);
+  }
+  function change(data, history = true) {
+    if (Date.now() - (savedAt.current.get(p.id) ?? 0) > 60000) {
+      savedAt.current.set(p.id, Date.now());
+      library("snapshot", p).catch(() =>
+        notice("Could not create a recovery checkpoint"),
+      );
+    }
+    if (history) {
+      past.current = [...past.current.slice(-39), p.data];
+      future.current = [];
+    }
+    put({ ...p, data, time: Date.now() });
+  }
+  function step(back = true) {
+    let [a, b] = back
+      ? [past.current, future.current]
+      : [future.current, past.current];
+    if (a.length) {
+      b.push(p.data);
+      change(a.pop(), false);
+      index(0);
+    }
+  }
+  async function load(files) {
+    try {
+      for (const f of files) open(await openFile(f));
+    } catch (e) {
+      notice(String(e));
+    }
+  }
+  function go(name) {
+    nav(name);
+    select();
+    query("");
+  }
+  async function send(ext) {
+    menu(false);
+    if (p?.type === 0 && ["docx", "odt", "rtf", "epub"].includes(ext)) {
+      const risks = [...(p.data.warnings || [])];
+      if (ext === "rtf" || ext === "odt")
+        risks.push(
+          "Only basic text and structure will be exported. Pictures and advanced formatting will be omitted.",
+        );
+      if (ext === "epub")
+        risks.push(
+          "Reflowable book export changes page layout. Use PNG or JPEG images.",
+        );
+      if (p.data.baseline != null)
+        risks.push(
+          "Review history will be omitted. The current text will be exported.",
+        );
+      if (ext !== "docx" && p.data.html.includes("data-comment"))
+        risks.push("Review comments will be omitted.");
+      if (
+        risks.length &&
+        !window.confirm(risks.join("\n") + "\n\nExport a copy?")
+      )
+        return;
+    }
+    try {
+      if (
+        p.type === 1 &&
+        ["xlsx", "ods"].includes(ext) &&
+        p.data.some((s) => s.visuals?.length) &&
+        !window.confirm(
+          "Floating charts are saved in Omega projects only. Export a workbook copy without them?",
+        )
+      )
+        return;
+      await output(p, ext, idx);
+    } catch (e) {
+      notice(String(e));
+    }
+  }
+  useEffect(() => {
+    function keys(e) {
+      if (e.key === "Escape") {
+        show(false);
+        menu(false);
+      }
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === "o") {
+          e.preventDefault();
+          file.current?.click();
+        }
+        if (!p) return;
+        if (e.key === "s") {
+          e.preventDefault();
+          send("omega");
+        }
+        if (
+          ["z", "y"].includes(e.key) &&
+          !e.target.closest("input,textarea,[contenteditable]")
+        ) {
+          e.preventDefault();
+          step(e.key === "z" && !e.shiftKey);
+        }
+      }
+    }
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  });
+  const isTemplate = section === "Templates",
+    kind = apps.indexOf(section);
+  const list = (
+    isTemplate
+      ? templates
+      : docs
+          .filter((d) =>
+            kind >= 0 ? kind === d.type : section !== "Favourites" || d.star,
+          )
+          .sort((a, b) => b.time - a.time)
+  ).filter((d) =>
+    (d.name + " " + apps[d.type]).toLowerCase().includes(q.toLowerCase()),
+  );
+  function cards(items, temp = false) {
+    return (
+      <div
+        className={"cards " + (layout ? "list" : "")}
+        style={{ "--size": size + "px" } as any}
+      >
+        {items.map((d) => (
+          <article key={d.id}>
+            <button
+              className="card"
+              onClick={() =>
+                open(
+                  temp ? project(d.type, d.name, structuredClone(d.data)) : d,
+                )
+              }
+            >
+              <Guard>
+                <Preview p={d} />
+              </Guard>
+              <div className="meta">
+                <Icon i={d.type} size={30} />
+                <div>
+                  <b>{d.name || "Untitled"}</b>
+                  <small>
+                    {apps[d.type]}
+                    {!temp &&
+                      " · " +
+                        (Date.now() - d.time < 60000
+                          ? "Just now"
+                          : new Date(d.time).toLocaleDateString())}
+                  </small>
+                </div>
+              </div>
+            </button>
+            {!temp && (
+              <div className="actions">
+                <button
+                  title="Favourite"
+                  className={d.star ? "liked" : ""}
+                  onClick={() => put({ ...d, star: !d.star })}
+                >
+                  <Star size={16} fill={d.star ? "currentColor" : "none"} />
+                </button>
+                <button
+                  title="Duplicate"
+                  onClick={() =>
+                    put({
+                      ...d,
+                      id: uid(),
+                      name: d.name + " copy",
+                      time: Date.now(),
+                    })
+                  }
+                >
+                  <Copy size={16} />
+                </button>
+                <button
+                  title="Delete"
+                  onClick={() => {
+                    if (confirm("Delete " + d.name + " from this device?")) {
+                      library("delete", d.id);
+                      setDocs(docs.filter((x) => x.id !== d.id));
+                      setTabs(tabs.filter((id) => id !== d.id));
+                    }
+                  }}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    );
+  }
+  const Editor: any = p && [Writer, Sheets, Slides, Video][p.type];
+  return (
+    <main
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (e.dataTransfer.files.length) load(e.dataTransfer.files);
+      }}
+    >
+      <input
+        type="file"
+        hidden
+        multiple
+        ref={file}
+        accept=".omega,.docx,.odt,.rtf,.doc,.xlsx,.xls,.xlsm,.ods,.json,.pptx,.csv,.txt,image/*"
+        onChange={(e) => {
+          load([...e.target.files!]);
+          e.target.value = "";
+        }}
+      />
+      {!p && (
+        <aside className="sidebar">
+          <h2>
+            <Icon size={39} />
+            Omega Office
+          </h2>
+          {["Home", "Recent", "Favourites", "Templates"].map((n, i) => {
+            const I = [House, Clock3, Star, PanelsTopLeft][i];
+            return (
+              <button
+                key={n}
+                className={section === n ? "chosen" : ""}
+                onClick={() => go(n)}
+              >
+                <I />
+                {n}
+              </button>
+            );
+          })}
+          <label>Applications</label>
+          {apps.map((n, i) => (
+            <button
+              key={n}
+              className={section === n ? "chosen" : ""}
+              onClick={() => go(n)}
+            >
+              <Icon i={i} />
+              {n}
+            </button>
+          ))}
+          <div style={{ flex: 1 }} />
+          <button onClick={() => show(true)}>
+            <Settings2 />
+            Settings
+          </button>
+          <small>
+            <HardDrive size={17} />
+            Stored on this device
+          </small>
+        </aside>
+      )}
+      <section className="workspace">
+        {tabs.length > 0 && (
+          <div className="tabs">
+            <button onClick={() => go("Home")} title="Home">
+              <House />
+            </button>
+            {tabs.map((id) => {
+              let t = docs.find((d) => d.id === id);
+              return (
+                t && (
+                  <div key={id} className={active === id ? "current" : ""}>
+                    <button onClick={() => select(id)}>
+                      <Icon size={19} i={t.type} />
+                      {t.name || "Untitled"}
+                    </button>
+                    <button
+                      title="Close tab"
+                      onClick={() => {
+                        setTabs(tabs.filter((x) => x !== id));
+                        if (active === id) select();
+                      }}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                )
+              );
+            })}
+          </div>
+        )}
+        {!p ? (
+          <div className="home">
+            <header>
+              <h1>{section}</h1>
+              <div className="search">
+                <Search />
+                <input
+                  placeholder="Search projects"
+                  value={q}
+                  onChange={(e) => query(e.target.value)}
+                />
+              </div>
+              <button className="primary" onClick={() => file.current?.click()}>
+                <FolderOpen />
+                Open file
+              </button>
+            </header>
+            {section === "Home" && !q && (
+              <>
+                <h2>Create new</h2>
+                <div className="launch">
+                  {apps.map((n, i) => (
+                    <button
+                      key={n}
+                      style={{ "--accent": colors[i] } as any}
+                      onClick={() => open(project(i))}
+                    >
+                      <Icon i={i} size={62} />
+                      <div>
+                        <b>{n}</b>
+                        <small>{nouns[i]}</small>
+                      </div>
+                      <Plus size={17} />
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <div className="row heading">
+              <h2>
+                {q
+                  ? "Search results"
+                  : section === "Home"
+                    ? "Recent projects"
+                    : isTemplate
+                      ? "Choose a template"
+                      : "Projects"}
+              </h2>
+              {kind >= 0 && (
+                <button className="primary" onClick={() => open(project(kind))}>
+                  <Plus />
+                  New {nouns[kind]}
+                </button>
+              )}
+              <div className="grow" />
+              {!layout && (
+                <input
+                  type="range"
+                  title="Thumbnail size"
+                  min="180"
+                  max="340"
+                  value={size}
+                  onChange={(e) => resize(+e.target.value)}
+                />
+              )}
+              <div className="segment">
+                <button
+                  title="Grid"
+                  className={!layout ? "selected" : ""}
+                  onClick={() => view(false)}
+                >
+                  <LayoutGrid />
+                </button>
+                <button
+                  title="List"
+                  className={layout ? "selected" : ""}
+                  onClick={() => view(true)}
+                >
+                  <List />
+                </button>
+              </div>
+            </div>
+            {list.length ? (
+              cards(
+                section === "Home" && !q ? list.slice(0, 8) : list,
+                isTemplate,
+              )
+            ) : (
+              <div className="empty">No matching projects</div>
+            )}
+            {section === "Home" && !q && (
+              <>
+                <div className="row heading">
+                  <h2>Templates</h2>
+                  <div className="grow" />
+                  <button className="link" onClick={() => go("Templates")}>
+                    View all <ChevronRight />
+                  </button>
+                </div>
+                {cards(
+                  [templates[1], templates[5], templates[12], templates[16]],
+                  true,
+                )}
+              </>
+            )}
+          </div>
+        ) : (
+          <>
+            <header className="dochead">
+              <Icon i={p.type} size={31} />
+              <input
+                aria-label="Project name"
+                value={p.name}
+                onChange={(e) => put({ ...p, name: e.target.value })}
+              />
+              <small>
+                <Check size={15} />
+                {state}
+              </small>
+              <div className="grow" />
+              <button
+                title="Open previous checkpoint as a copy"
+                onClick={restore}
+              >
+                Recover
+              </button>
+              <button
+                title="Undo"
+                onClick={() => step()}
+                disabled={!past.current.length}
+              >
+                <Undo2 />
+              </button>
+              <button
+                title="Redo"
+                onClick={() => step(false)}
+                disabled={!future.current.length}
+              >
+                <Redo2 />
+              </button>
+              {p.type === 2 && (
+                <button
+                  onClick={async () => {
+                    try {
+                      open(
+                        project(3, p.name + " Movie", {
+                          ratio: "16:9",
+                          scenes: await Promise.all(
+                            p.data.map(async (s) =>
+                              scene(await renderSlide(s), "Static"),
+                            ),
+                          ),
+                        }),
+                      );
+                    } catch (e) {
+                      notice(String(e));
+                    }
+                  }}
+                >
+                  <Play />
+                  Create Video
+                </button>
+              )}
+              <button onClick={() => file.current?.click()}>
+                <FolderOpen />
+                Open
+              </button>
+              <button className="primary" onClick={() => menu(!exporting)}>
+                <Download />
+                Export
+              </button>
+              {exporting && (
+                <div className="menu">
+                  {[
+                    "omega",
+                    ...[
+                      ["docx", "odt", "rtf", "epub", "txt", "pdf"],
+                      ["xlsx", "ods", "csv", "pdf"],
+                      ["pptx", "png", "pdf"],
+                      [],
+                    ][p.type],
+                  ].map((ext) => (
+                    <button key={ext} onClick={() => send(ext)}>
+                      {ext === "omega" ? "Omega project" : ext.toUpperCase()}
+                    </button>
+                  ))}
+                  {p.type < 3 && (
+                    <button
+                      onClick={() => {
+                        menu(false);
+                        window.print();
+                      }}
+                    >
+                      Print
+                    </button>
+                  )}
+                </div>
+              )}
+            </header>
+            <Guard key={p.id}>
+              <Editor
+                key={p.id}
+                data={p.data}
+                update={change}
+                idx={idx}
+                index={index}
+                notice={notice}
+                name={p.name}
+              />
+            </Guard>
+          </>
+        )}
+      </section>
+      {settings && (
+        <div className="shade" onClick={() => show(false)}>
+          <div className="dialog" onClick={(e) => e.stopPropagation()}>
+            <h2>Appearance</h2>
+            <div className="row">
+              {["system", "light", "dark"].map((n, i) => {
+                const I = [Monitor, Sun, Moon][i];
+                return (
+                  <button
+                    key={n}
+                    className={theme === n ? "primary" : ""}
+                    onClick={() => mode(n)}
+                  >
+                    <I />
+                    {n}
+                  </button>
+                );
+              })}
+            </div>
+            <p>Omega Office 0.8 · GPL v3 or later</p>
+            <button onClick={() => show(false)}>Done</button>
+          </div>
+        </div>
+      )}
+      {msg && (
+        <button className="toast" onClick={() => notice("")}>
+          {msg}
+          <X />
+        </button>
+      )}
+    </main>
+  );
+}
+function Notes() {
+  const [state, show] = useState<any>();
+  const bridge = (window as any).notes;
+  useEffect(() => {
+    bridge.listen(show);
+    window.onkeydown = (e) => {
+      if (["Escape", "ArrowLeft", "ArrowRight"].includes(e.key))
+        bridge.send(e.key);
+    };
+  }, []);
+  if (!state) return null;
+  const { current, next, idx, total } = state;
+  return (
+    <main className="speaker">
+      <h2>
+        Presenter view · {idx + 1} / {total}
+      </h2>
+      <div style={{ display: "grid", gridTemplateColumns: "3fr 2fr", gap: 24 }}>
+        <div>
+          Now
+          <SlideView s={current} />
+        </div>
+        <div>Next{next ? <SlideView s={next} /> : " · End"}</div>
+      </div>
+      <p>{current.notes || "No speaker notes"}</p>
+      {["Previous", "Next slide", "End show"].map((label, i) => (
+        <button
+          key={i}
+          onClick={() => bridge.send(["ArrowLeft", "ArrowRight", "Escape"][i])}
+        >
+          {label}
+        </button>
+      ))}
+    </main>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  location.search === "?presenter=1" ? <Notes /> : <App />,
+);

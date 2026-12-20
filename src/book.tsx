@@ -1,0 +1,530 @@
+import React, { useEffect, useRef, useState } from "react";
+import { manuscript, fallbacks, parse } from "./review";
+import { download } from "./model";
+const trims = {
+  A5: [148, 210],
+  A4: [210, 297],
+  "6 × 9 in": [152.4, 228.6],
+  B5: [176, 250],
+  Letter: [215.9, 279.4],
+};
+const mm = (v) => v + "mm";
+function divide(node, n) {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let point;
+  while ((point = w.nextNode())) {
+    if (n <= point.length) break;
+    n -= point.length;
+  }
+  const part = (first) => {
+    if (first) range.setEnd(point, n);
+    else {
+      range.selectNodeContents(node);
+      range.setStart(point, n);
+    }
+    const el = node.cloneNode(false);
+    el.append(range.cloneContents());
+    return el;
+  };
+  return [part(true), part(false)];
+}
+export function Book({ data, update, close, name, notice }) {
+  const opts = {
+    trim: "A5",
+    customWidth: 148,
+    customHeight: 210,
+    marks: false,
+    booklet: false,
+    running: false,
+    bleed: 3,
+    inside: 21,
+    outside: 15,
+    top: 19,
+    master: "Classic",
+    left: data.header || name,
+    right: data.header || name,
+    paper: "#ffffff",
+    ...data.book,
+  };
+  const [width, height] =
+    opts.trim === "Custom"
+      ? [opts.customWidth, opts.customHeight]
+      : trims[opts.trim] || trims.A5;
+  const [checks, check] = useState([]),
+    [chapters, list] = useState([]);
+  function move(index, dir) {
+    const root = parse(data.html),
+      titles = Array.from(root.children).filter((n) => n.tagName === "H1");
+    const from = titles[index],
+      stop = titles[index + 1],
+      before = dir === 1 ? titles[index + 2] : titles[index - 1];
+    if (!from || !titles[index + dir]) return;
+    const range = document.createRange();
+    range.setStartBefore(from);
+    if (stop) range.setEndBefore(stop);
+    else range.setEnd(root, root.childNodes.length);
+    root.insertBefore(range.extractContents(), before || null);
+    update({ ...data, html: root.innerHTML });
+  }
+  const w = width + 2 * opts.bleed,
+    h = height + 2 * opts.bleed;
+  const surface = useRef<HTMLDivElement>(null);
+  const [status, set] = useState("Composing pages…"),
+    [ready, enable] = useState(false);
+  const patch = (o) => update({ ...data, book: { ...opts, ...o } });
+  useEffect(() => {
+    let active = true;
+    const host = surface.current;
+    enable(false);
+    async function compose() {
+      const root = manuscript(data);
+      list(
+        Array.from(root.children)
+          .filter((n) => n.tagName === "H1")
+          .map((n) => n.textContent),
+      );
+      const hooks = Array.from(root.querySelectorAll("sup[data-note]"));
+      hooks.forEach((a, i) => (a.textContent = String(i + 1)));
+      const temp = document.createElement("div");
+      temp.className = "bookprobe";
+      temp.style.fontFamily = (data.font ?? "Georgia") + "," + fallbacks;
+      temp.innerHTML = root.innerHTML;
+      host.replaceChildren(temp);
+      await Promise.all(
+        Array.from(temp.querySelectorAll("img")).map((img) => img.decode()),
+      );
+      await document.fonts.ready;
+      if (!active) return;
+      const map = [];
+      function layout() {
+        host.replaceChildren();
+        let body,
+          foot,
+          count = 0,
+          chapter = "";
+        const page = () => {
+          const even = ++count % 2 === 0,
+            block = document.createElement("section");
+          block.className = "leaf " + opts.master;
+          Object.assign(block.style, {
+            width: mm(w),
+            height: mm(h),
+            background: opts.paper,
+            padding: [
+              opts.top + opts.bleed,
+              (even ? opts.inside : opts.outside) + opts.bleed,
+              opts.top + opts.bleed,
+              (even ? opts.outside : opts.inside) + opts.bleed,
+            ]
+              .map(mm)
+              .join(" "),
+          });
+          const head = document.createElement("div");
+          head.className = "running";
+          head.style.top = mm(opts.bleed + 7);
+          head.style.textAlign = even ? "left" : "right";
+          head.textContent =
+            opts.master === "Minimal"
+              ? ""
+              : even
+                ? opts.left
+                : opts.running && chapter
+                  ? chapter
+                  : opts.right;
+          body = document.createElement("div");
+          body.className = "typeset";
+          Object.assign(body.style, {
+            fontFamily: (data.font || "Georgia") + "," + fallbacks,
+            fontSize: (data.points || 11) + "pt",
+            lineHeight: data.spacing ?? 1.5,
+            letterSpacing: (data.tracking ?? 0) + "px",
+          });
+          foot = document.createElement("div");
+          foot.className = "footnotes";
+          const folio = document.createElement("div");
+          folio.className = "folio";
+          folio.style.bottom = mm(opts.bleed + 6);
+          folio.style.textAlign = even ? "left" : "right";
+          folio.textContent = [data.footer, count]
+            .filter(Boolean)
+            .join("   ·   ");
+          block.append(head, body, foot, folio);
+          host.append(block);
+        };
+        page();
+        function fits() {
+          foot.replaceChildren();
+          body.querySelectorAll("sup[data-note]").forEach((el) => {
+            const n = document.createElement("div");
+            n.textContent = el.textContent + ". " + el.dataset.note;
+            foot.append(n);
+          });
+          return (
+            body.scrollHeight <= body.clientHeight + 1 &&
+            body.scrollWidth <= body.clientWidth + 1 &&
+            foot.scrollHeight < body.parentElement.clientHeight * 0.6
+          );
+        }
+        for (const source of Array.from(root.childNodes)) {
+          let n: any = source.cloneNode(true);
+          if (n.nodeType === 3) {
+            if (!n.textContent.trim()) continue;
+            const p = document.createElement("p");
+            p.append(n);
+            n = p;
+          }
+          if (n.nodeType !== 1) continue;
+          if (n.tagName === "H1") {
+            chapter = n.textContent;
+            if (
+              !body.childNodes.length &&
+              opts.running &&
+              count % 2 &&
+              opts.master !== "Minimal"
+            )
+              body.previousElementSibling.textContent = chapter;
+          }
+          if (
+            body.childNodes.length &&
+            (n.tagName === "H1" || n.hasAttribute("data-break"))
+          )
+            page();
+          if (n.hasAttribute("data-break")) continue;
+          for (let turn = 0; turn < 2000; turn++) {
+            body.append(n);
+            if (fits()) {
+              if (n.dataset.headingNumber != null)
+                map[+n.dataset.headingNumber] = count;
+              break;
+            }
+            n.remove();
+            fits();
+            if (
+              n.matches("p,div,pre,blockquote") &&
+              !n.querySelector("img,table,sup") &&
+              n.textContent.length > 40
+            ) {
+              const cuts = Array.from(
+                new Intl.Segmenter(undefined, { granularity: "word" }).segment(
+                  n.textContent,
+                ),
+                (v) => v.index,
+              ).filter((v) => v > 0);
+              let lo = 0,
+                hi = cuts.length - 1,
+                best = -1;
+              while (lo <= hi) {
+                const mid = (lo + hi) >> 1;
+                const a = divide(n, cuts[mid])[0];
+                body.append(a);
+                const ok = fits();
+                a.remove();
+                if (ok) {
+                  best = mid;
+                  lo = mid + 1;
+                } else hi = mid - 1;
+              }
+              if (best >= 0) {
+                const [a, b] = divide(n, cuts[best]);
+                body.append(a);
+                fits();
+                n = b;
+                page();
+                continue;
+              }
+            }
+            if (!body.childNodes.length)
+              throw Error(
+                "Oversized block on page " +
+                  count +
+                  ". Reduce its size or split the text.",
+              );
+            page();
+            if (turn === 1999) throw Error("Pagination limit reached");
+          }
+        }
+        return count;
+      }
+      if (data.toc) {
+        layout();
+        root.querySelectorAll("[data-entry]").forEach((a: HTMLElement) => {
+          const page = document.createElement("span");
+          page.textContent = String(map[+a.dataset.entry] ?? "");
+          page.style.float = "right";
+          a.prepend(page);
+        });
+      }
+      const count = layout();
+      set(count + " pages · " + width + " × " + height + " mm");
+      const issues = [];
+      const low = Array.from(host.querySelectorAll("img")).filter(
+        (img) =>
+          img.clientWidth && (img.naturalWidth * 96) / img.clientWidth < 250,
+      ).length;
+      if (low) issues.push(low + " image(s) below 250 ppi at layout size");
+      if (!opts.bleed) issues.push("No bleed");
+      if (
+        host.querySelectorAll(".running,.folio").length &&
+        Array.from(host.querySelectorAll(".running,.folio")).some(
+          (n) => n.scrollWidth > n.clientWidth + 1,
+        )
+      )
+        issues.push("Check long running text");
+      if (opts.booklet && count % 4)
+        issues.push(4 - (count % 4) + " blank page(s) added for folding");
+      check(issues);
+      enable(true);
+    }
+    compose().catch((err) => {
+      if (active) set(String(err));
+    });
+    return () => {
+      active = false;
+    };
+  }, [data]);
+  async function exportBook() {
+    try {
+      if (!window.office?.printBytes) {
+        window.print();
+        return;
+      }
+      const { PDFDocument } = await import("pdf-lib");
+      const pdf = await PDFDocument.load(await window.office.printBytes());
+      const unit = 72 / 25.4;
+      if (pdf.getPageCount() !== surface.current.children.length)
+        throw Error("PDF page count differs from the preview");
+      for (const page of pdf.getPages()) {
+        const size = page.getSize();
+        if (
+          Math.abs(size.width - w * unit) > 2 ||
+          Math.abs(size.height - h * unit) > 2
+        )
+          throw Error(
+            "Print dimensions differ from the selected trim and bleed",
+          );
+        page.setTrimBox(
+          (size.width - width * unit) / 2,
+          (size.height - height * unit) / 2,
+          width * unit,
+          height * unit,
+        );
+        page.setBleedBox(0, 0, size.width, size.height);
+      }
+      let output = pdf;
+      if (opts.marks || opts.booklet) {
+        output = await PDFDocument.create();
+        const pages = await output.embedPages(pdf.getPages());
+        const pad = opts.marks ? 18 : 0,
+          sw = w * unit + pad * 2,
+          sh = h * unit + pad * 2;
+        const sheets = [];
+        if (opts.booklet) {
+          const count = Math.ceil(pages.length / 4) * 4;
+          for (let i = 0; i < count / 2; i++)
+            sheets.push(i % 2 ? [i, count - 1 - i] : [count - 1 - i, i]);
+        } else pages.forEach((_, i) => sheets.push([i]));
+        for (const sides of sheets) {
+          const leaf = output.addPage([sw * sides.length, sh]);
+          if (!opts.booklet) {
+            leaf.setTrimBox(
+              pad + opts.bleed * unit,
+              pad + opts.bleed * unit,
+              width * unit,
+              height * unit,
+            );
+            leaf.setBleedBox(pad, pad, w * unit, h * unit);
+          }
+          sides.forEach((index, col) => {
+            const x = col * sw;
+            if (pages[index])
+              leaf.drawPage(pages[index], {
+                x: x + pad,
+                y: pad,
+                width: w * unit,
+                height: h * unit,
+              });
+            if (opts.marks)
+              for (const a of [0, 1])
+                for (const b of [0, 1]) {
+                  const tx =
+                      x +
+                      (a
+                        ? sw - pad - opts.bleed * unit
+                        : pad + opts.bleed * unit),
+                    ty = b
+                      ? sh - pad - opts.bleed * unit
+                      : pad + opts.bleed * unit;
+                  leaf.drawLine({
+                    start: { x: tx, y: b ? sh - 3 : 3 },
+                    end: { x: tx, y: b ? sh - 15 : 15 },
+                    thickness: 0.35,
+                  });
+                  leaf.drawLine({
+                    start: { x: x + (a ? sw - 3 : 3), y: ty },
+                    end: { x: x + (a ? sw - 15 : 15), y: ty },
+                    thickness: 0.35,
+                  });
+                }
+          });
+        }
+      }
+      await download(
+        name + (opts.booklet ? " - Booklet.pdf" : " - Book.pdf"),
+        new Blob([new Uint8Array(await output.save())]),
+      );
+    } catch (e) {
+      notice(String(e));
+    }
+  }
+  return (
+    <div className="book">
+      <style>
+        {"@media print{@page{size:" +
+          w +
+          "mm " +
+          h +
+          "mm;margin:0; @top-left{content:none}@bottom-left{content:none}@bottom-right{content:none}}}"}
+      </style>
+      <div className="tools">
+        <button onClick={close}>← Editor</button>
+        <b>Book layout</b>
+        <small>{status}</small>
+        <div className="grow" />
+        <button className="primary" disabled={!ready} onClick={exportBook}>
+          Export book PDF
+        </button>
+      </div>
+      <div className="studio">
+        <div className="spread">
+          <div className="leaves" ref={surface} />
+        </div>
+        <aside className="panel">
+          <h3>Facing pages</h3>
+          <label>
+            Trim
+            <select
+              value={opts.trim}
+              onChange={(e) => patch({ trim: e.target.value })}
+            >
+              {[...Object.keys(trims), "Custom"].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </label>
+          {opts.trim === "Custom" &&
+            ["customWidth", "customHeight"].map((k, i) => (
+              <label key={k}>
+                {i ? "Height" : "Width"} (mm)
+                <input
+                  type="number"
+                  min="100"
+                  max="450"
+                  defaultValue={opts[k]}
+                  onBlur={(e) => {
+                    const v = Math.max(100, Math.min(450, +e.target.value));
+                    e.target.value = String(v);
+                    patch({ [k]: v });
+                  }}
+                />
+              </label>
+            ))}
+          {["running", "marks", "booklet"].map((k, i) => (
+            <label key={k}>
+              <input
+                type="checkbox"
+                checked={opts[k]}
+                onChange={(e) => patch({ [k]: e.target.checked })}
+              />
+              {["Chapter headers", "Crop marks", "Booklet order"][i]}
+            </label>
+          ))}
+          <details>
+            <summary>Preflight ({checks.length})</summary>
+            {checks.length ? (
+              checks.map((k) => <p key={k}>{k}</p>)
+            ) : (
+              <p>No size or resolution warnings.</p>
+            )}
+            <small>
+              RGB output. Check paper size and colour with your printer.
+            </small>
+          </details>
+          <details>
+            <summary>Chapters ({chapters.length})</summary>
+            {chapters.map((title, i) => (
+              <div className="row" key={i}>
+                <button
+                  onClick={() =>
+                    surface.current.querySelectorAll("h1")[i]?.scrollIntoView()
+                  }
+                >
+                  {title.slice(0, 17)}
+                </button>
+                <button disabled={!i} onClick={() => move(i, -1)}>
+                  ↑
+                </button>
+                <button
+                  disabled={i === chapters.length - 1}
+                  onClick={() => move(i, 1)}
+                >
+                  ↓
+                </button>
+              </div>
+            ))}
+          </details>
+          {["bleed", "inside", "outside", "top"].map((k, i) => (
+            <label key={k}>
+              {["Bleed", "Inside", "Outside", "Top / bottom"][i]} (mm)
+              <input
+                type="number"
+                value={opts[k]}
+                onChange={(e) =>
+                  patch({
+                    [k]: Math.min(
+                      i ? 40 : 10,
+                      Math.max(i ? 12 : 0, +e.target.value),
+                    ),
+                  })
+                }
+              />
+            </label>
+          ))}
+          <h3>Master pages</h3>
+          <select
+            aria-label="Master"
+            value={opts.master}
+            onChange={(e) => patch({ master: e.target.value })}
+          >
+            <option>Classic</option>
+            <option>Modern</option>
+            <option>Minimal</option>
+          </select>
+          <label>
+            Background
+            <input
+              type="color"
+              value={opts.paper}
+              onChange={(e) => patch({ paper: e.target.value })}
+            />
+          </label>
+          <input
+            aria-label="Left header"
+            value={opts.left}
+            onChange={(e) => patch({ left: e.target.value })}
+          />
+          <input
+            aria-label="Right header"
+            value={opts.right}
+            onChange={(e) => patch({ right: e.target.value })}
+          />
+          <small>
+            Heading 1 starts a chapter. Check the facing pages before printing.
+            Background colour extends into the bleed.
+          </small>
+        </aside>
+      </div>
+    </div>
+  );
+}

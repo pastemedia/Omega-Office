@@ -1,0 +1,361 @@
+import { parse } from "./review";
+const all = (node, name): Element[] =>
+  Array.from(node?.getElementsByTagNameNS("*", name) ?? []);
+const value = (node, name) => all(node, name)[0]?.getAttribute("w:val");
+const rgb = (s) => (/^[a-f\d]{6}$/i.test(s) ? "#" + s : undefined);
+// Temporary tokens carry Word run metadata through Mammoth's structural conversion.
+export async function richWord(zip, xml, m, layout) {
+  const marks = [],
+    token = "OO" + crypto.randomUUID().replaceAll("-", "");
+  const mark = (entry) => token + marks.push(entry) + "Z";
+  const warnings = [];
+  if (all(xml, "sectPr").length > 1)
+    warnings.push("Multiple Word sections use one page layout.");
+  if (all(xml, "ins").length || all(xml, "del").length)
+    warnings.push("Word revision history is flattened.");
+  if (
+    ["object", "txbxContent", "oMath", "chart", "pict"].some(
+      (k) => all(xml, k).length,
+    )
+  )
+    warnings.push("Some objects, equations or graphics may be omitted.");
+  const annotations = new Map(),
+    cf = zip.file("word/comments.xml");
+  if (cf) {
+    const doc = new DOMParser().parseFromString(
+      await cf.async("string"),
+      "text/xml",
+    );
+    const authors = new Map(),
+      byPara = new Map();
+    for (const c of all(doc, "comment")) {
+      const info = {
+        posts: [
+          {
+            author: c.getAttribute("w:author") || "Editor",
+            text: all(c, "t")
+              .map((n) => n.textContent)
+              .join(""),
+          },
+        ],
+        resolved: false,
+      };
+      authors.set(c.getAttribute("w:id"), info);
+      byPara.set(all(c, "p")[0]?.getAttribute("w14:paraId"), info);
+    }
+    const ext = zip.file("word/commentsExtended.xml");
+    if (ext)
+      for (const c of all(
+        new DOMParser().parseFromString(await ext.async("string"), "text/xml"),
+        "commentEx",
+      )) {
+        const item = byPara.get(c.getAttribute("w15:paraId")),
+          parent = byPara.get(c.getAttribute("w15:paraIdParent"));
+        if (item) {
+          item.resolved = c.getAttribute("w15:done") === "1";
+          if (parent && parent !== item) parent.posts.push(...item.posts);
+        }
+      }
+    for (const start of all(xml, "commentRangeStart")) {
+      const item = authors.get(start.getAttribute("w:id"));
+      let next = start.nextElementSibling;
+      while (
+        next &&
+        !all(next, "t").length &&
+        next.localName !== "commentRangeEnd"
+      )
+        next = next.nextElementSibling;
+      if (item && next) annotations.set(all(next, "t")[0], item);
+    }
+    if (authors.size)
+      warnings.push(
+        "Comment anchors use the first marked text run. Check replies after conversion.",
+      );
+  }
+  if (warnings.length) layout.warnings = warnings;
+  const notes = new Map();
+  const fn = zip.file("word/footnotes.xml");
+  if (fn)
+    for (const n of all(
+      new DOMParser().parseFromString(await fn.async("string"), "text/xml"),
+      "footnote",
+    ))
+      notes.set(
+        n.getAttribute("w:id"),
+        all(n, "t")
+          .map((t) => t.textContent)
+          .join(""),
+      );
+  for (const group of all(xml, "sdt")) {
+    if (all(group, "instrText").some((e) => /\bTOC\b/i.test(e.textContent))) {
+      layout.toc = true;
+      group.remove();
+    }
+  }
+  // Word often rewrites simple fields into a series of runs on save.
+  for (const p of all(xml, "p")) {
+    let group: Element[] = [],
+      depth = 0,
+      nested = false,
+      separated = false,
+      code = "",
+      text = "";
+    for (const r of Array.from<Element>(p.children)) {
+      if (r.localName !== "r") {
+        group = [];
+        depth = 0;
+        continue;
+      }
+      const type = all(r, "fldChar")[0]?.getAttribute("w:fldCharType");
+      if (type === "begin") {
+        if (!depth) {
+          group = [];
+          nested = separated = false;
+          code = text = "";
+        } else nested = true;
+        depth++;
+      }
+      if (!depth) continue;
+      group.push(r);
+      if (type === "separate") separated = true;
+      if (separated)
+        text += all(r, "t")
+          .map((t) => t.textContent)
+          .join("");
+      else
+        code += all(r, "instrText")
+          .map((t) => t.textContent)
+          .join("");
+      if (
+        type !== "end" ||
+        --depth ||
+        nested ||
+        !/^\s*(REF|MERGEFIELD|SEQ)\s/i.test(code)
+      )
+        continue;
+      const field = xml.createElementNS(r.namespaceURI, "w:fldSimple");
+      field.setAttributeNS(r.namespaceURI, "w:instr", code);
+      const value = xml.createElementNS(r.namespaceURI, "w:t");
+      value.textContent = text;
+      field.append(value);
+      group[0].before(field);
+      for (const run of group) run.remove();
+    }
+  }
+  for (const f of all(xml, "fldSimple")) {
+    const code = (f.getAttribute("w:instr") || "").trim();
+    const saved = all(f, "t")
+      .map((t) => t.textContent)
+      .join("");
+    const seq = /^SEQ\s+(Figure|Table|Equation)\b/i.exec(code),
+      ref = /^REF\s+([a-z][a-z0-9_]{0,39})\b/i.exec(code),
+      merge = /^MERGEFIELD\s+(?:"([^"]+)"|(\S+))/i.exec(code);
+    const r = xml.createElementNS(f.namespaceURI, "w:r"),
+      t = xml.createElementNS(f.namespaceURI, "w:t");
+    let text = saved;
+    if (seq) {
+      const prefix = all(f.previousElementSibling, "t").at(-1);
+      if (prefix?.textContent?.endsWith(seq[1] + " "))
+        prefix.textContent = prefix.textContent.slice(0, -seq[1].length - 1);
+      text = mark({
+        field: "caption",
+        value: seq[1],
+        text: seq[1] + " " + saved,
+      });
+    } else if (ref) text = mark({ field: "ref", value: ref[1], text: saved });
+    else if (merge)
+      text = mark({
+        field: "merge",
+        value: merge[1] || merge[2],
+        text: saved || "«" + (merge[1] || merge[2]) + "»",
+      });
+    t.textContent = text;
+    r.append(t);
+    f.replaceWith(r);
+  }
+  for (const p of all(xml, "p")) {
+    const pp = Array.from<Element>(p.children).find(
+      (c) => c.localName === "pPr",
+    );
+    const indent = all(pp, "ind")[0],
+      spacing = all(pp, "spacing")[0],
+      paragraph = {};
+    const bookmark = all(p, "bookmarkStart")
+      .map((b) => b.getAttribute("w:name"))
+      .find((n) => /^[a-z][a-z0-9_]{0,39}$/i.test(n || ""));
+    for (const [tag, style, val] of [
+      ["keepNext", "breakAfter", "avoid"],
+      ["keepLines", "breakInside", "avoid"],
+      ["pageBreakBefore", "breakBefore", "page"],
+    ]) {
+      if (
+        all(pp, tag).some(
+          (n) => !["false", "0", "off"].includes(n.getAttribute("w:val")),
+        )
+      )
+        paragraph[style] = val;
+    }
+    for (const [node, attr, k] of [
+      [indent, "firstLine", "textIndent"],
+      [indent, "left", "marginLeft"],
+      [spacing, "after", "marginBottom"],
+    ] as const) {
+      const v = node?.getAttribute("w:" + attr);
+      if (v != null && Number.isFinite(+v)) paragraph[k] = +v / 15 + "px";
+    }
+    const align = {
+      both: "justify",
+      center: "center",
+      right: "right",
+      left: "left",
+    }[value(pp, "jc")];
+    for (const r of Array.from<Element>(p.children)
+      .filter((c) => c.localName === "r" || c.localName === "hyperlink")
+      .flatMap((c) => (c.localName === "r" ? [c] : all(c, "r")))) {
+      const props = all(r, "rPr")[0];
+      const face = all(props, "rFonts")[0]?.getAttribute("w:ascii");
+      const size = +value(props, "sz") / 2;
+      const color = rgb(value(props, "color"));
+      const style = {
+        fontVariant: all(props, "smallCaps").length ? "small-caps" : undefined,
+        fontFamily: face && /^[\w .-]+$/.test(face) ? face : undefined,
+        fontSize: size >= 4 && size <= 300 ? size + "pt" : undefined,
+        color,
+        backgroundColor: rgb(all(props, "shd")[0]?.getAttribute("w:fill")),
+      };
+      for (const node of Array.from<Element>(r.children)) {
+        if (
+          node.localName === "t" &&
+          node.textContent &&
+          !node.textContent.startsWith(token) &&
+          (bookmark ||
+            align ||
+            Object.keys(paragraph).length ||
+            annotations.has(node) ||
+            Object.values(style).some(Boolean))
+        ) {
+          node.textContent = mark({
+            text: node.textContent,
+            align,
+            style,
+            paragraph,
+            bookmark,
+            comment: annotations.get(node),
+          });
+        } else if (
+          node.localName === "footnoteReference" ||
+          (node.localName === "br" && node.getAttribute("w:type") === "page")
+        ) {
+          const t = xml.createElementNS(r.namespaceURI, "w:t");
+          t.textContent = mark(
+            node.localName === "br"
+              ? { page: true }
+              : { note: notes.get(node.getAttribute("w:id")) || "Footnote" },
+          );
+          node.replaceWith(t);
+        }
+      }
+    }
+    for (const t of all(p, "t"))
+      if (t.textContent.startsWith(token)) {
+        const item = marks[parseInt(t.textContent.slice(token.length)) - 1];
+        if (item?.field) Object.assign(item, { paragraph, bookmark, align });
+      }
+  }
+  zip.file("word/document.xml", new XMLSerializer().serializeToString(xml));
+  const html = (
+    await m.convertToHtml(
+      { arrayBuffer: await zip.generateAsync({ type: "arraybuffer" }) },
+      { styleMap: ["u => u", "strike => s"], ignoreEmptyParagraphs: false },
+    )
+  ).value;
+  const root = parse(html);
+  const tables = all(xml, "tbl");
+  root.querySelectorAll("table").forEach((table, i) => {
+    const rows = all(tables[i], "tr");
+    Array.from(table.rows).forEach((r, k) => {
+      const row = rows[k],
+        cells = all(row, "tc");
+      if (
+        all(row, "tblHeader").some(
+          (h) => !["false", "0"].includes(h.getAttribute("w:val")),
+        )
+      )
+        r.dataset.repeat = "yes";
+      Array.from(r.cells).forEach((c, j) => {
+        const props = all(cells[j], "tcPr")[0];
+        const bg = rgb(all(props, "shd")[0]?.getAttribute("w:fill"));
+        if (bg) c.style.backgroundColor = bg;
+        const border = rgb(
+          all(all(props, "tcBorders")[0], "top")[0]?.getAttribute("w:color"),
+        );
+        if (border) c.style.border = "1px solid " + border;
+      });
+    });
+  });
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode())
+    if (walker.currentNode.textContent.includes(token))
+      nodes.push(walker.currentNode);
+  let i = 0;
+  for (const n of nodes) {
+    const parts = n.textContent.split(new RegExp(token + "([0-9]+)Z", "g"));
+    const p = n.parentElement.closest("p,h1,h2,h3,h4,h5,h6,li");
+    n.replaceWith(
+      ...parts.map((v, k) => {
+        if (!(k % 2)) return v;
+        const item = marks[+v - 1];
+        if (item.page) {
+          const b = document.createElement("hr");
+          b.dataset.break = "1";
+          return b;
+        }
+        if (item.note) {
+          const b = document.createElement("sup");
+          b.dataset.note = item.note;
+          b.title = item.note;
+          b.textContent = String(++i);
+          return b;
+        }
+        if (p) Object.assign(p.style, item.paragraph);
+        if (p && item.align) p.style.textAlign = item.align;
+        const span = document.createElement("span");
+        span.textContent = item.text;
+        if (p && item.bookmark) p.dataset.bookmark = item.bookmark;
+        if (item.field) {
+          span.dataset[item.field] = item.value;
+          return span;
+        }
+        if (item.comment) span.dataset.comment = JSON.stringify(item.comment);
+        for (const [key, val] of Object.entries(item.style))
+          if (val) span.style[key] = val;
+        return span;
+      }),
+    );
+  }
+  root.querySelectorAll("p:has(>hr[data-break])").forEach((p) => {
+    const parts = Array.from(p.childNodes),
+      out = [];
+    let copy = p.cloneNode(false);
+    for (const n of parts) {
+      if (n instanceof HTMLHRElement) {
+        if (copy.hasChildNodes()) out.push(copy);
+        out.push(n);
+        copy = p.cloneNode(false);
+      } else copy.appendChild(n);
+    }
+    if (copy.hasChildNodes()) out.push(copy);
+    p.replaceWith(...out);
+  });
+  return root.innerHTML;
+}
+export function hex(s) {
+  if (/^#[\da-f]{6}$/i.test(s)) return s.slice(1);
+  const m = s?.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+  if (m)
+    return m
+      .slice(1)
+      .map((v) => (+v).toString(16).padStart(2, "0"))
+      .join("");
+}

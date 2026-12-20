@@ -1,0 +1,349 @@
+import React, { useState, useEffect } from "react";
+import {
+  Search,
+  ListOrdered,
+  AlignJustify,
+  Link2,
+  FilePlus2,
+  Strikethrough,
+  Highlighter,
+  X,
+} from "lucide-react";
+function results(root, query, exact) {
+  if (!query) return [];
+  const groups = [],
+    walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode,
+      p = node.parentElement;
+    if (p.closest("sup[data-note]")) {
+      groups.push({ key: null, text: "", nodes: [] });
+      continue;
+    }
+    const key = p.closest("p,h1,h2,h3,h4,h5,h6,li,td,th,div,blockquote,pre");
+    if (groups.at(-1)?.key !== key) groups.push({ key, text: "", nodes: [] });
+    const group = groups.at(-1);
+    group.nodes.push({ node, offset: group.text.length });
+    group.text += node.textContent;
+  }
+  const ranges = [];
+  const regex = new RegExp(
+    query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    exact ? "gu" : "giu",
+  );
+  for (const g of groups)
+    for (const m of g.text.matchAll(regex)) {
+      const range = document.createRange(),
+        a = m.index,
+        b = a + m[0].length;
+      const from = g.nodes.find((x) => x.offset + x.node.length > a),
+        to = g.nodes.find((x) => x.offset + x.node.length >= b);
+      range.setStart(from.node, a - from.offset);
+      range.setEnd(to.node, b - to.offset);
+      ranges.push(range);
+    }
+  return ranges;
+}
+export function Writing({ el, cmd, sync, range, notice }) {
+  const [mode, set] = useState(""),
+    [query, find] = useState(""),
+    [replacement, edit] = useState(""),
+    [exact, toggle] = useState(false),
+    [url, link] = useState(""),
+    [index, step] = useState(0);
+  useEffect(() => {
+    function key(e) {
+      if (e.ctrlKey && ["f", "h"].includes(e.key)) {
+        e.preventDefault();
+        set("Find");
+        document.querySelector<HTMLInputElement>(".wordfind")?.select();
+      }
+      if (e.key === "Escape") set("");
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  function search(action) {
+    const matches = results(el.current, query, exact);
+    if (!matches.length) return notice("No matches");
+    const i = index % matches.length;
+    if (action === "Next") {
+      const r = matches[i];
+      el.current.focus();
+      getSelection().removeAllRanges();
+      getSelection().addRange(r);
+      range.current = r.cloneRange();
+      r.startContainer.parentElement.scrollIntoView({ block: "center" });
+      step(i + 1);
+      notice(i + 1 + " of " + matches.length);
+      return;
+    }
+    const targets =
+      action === "Replace all"
+        ? matches
+        : [matches[Math.max(0, index - 1) % matches.length]];
+    const count = targets.length;
+    for (const r of targets.reverse()) {
+      r.deleteContents();
+      r.insertNode(document.createTextNode(replacement));
+    }
+    sync();
+    step(0);
+    notice("Replaced " + count);
+  }
+  const [size, hover] = useState([3, 3]);
+  function insertTable(x, y) {
+    cmd(
+      "insertHTML",
+      '<table style="width:100%;border-collapse:collapse">' +
+        ("<tr>" + "<td>Cell</td>".repeat(x) + "</tr>").repeat(y) +
+        "</table><p><br></p>",
+    );
+    set("");
+  }
+  function table(action, value?) {
+    const n = range.current?.startContainer;
+    const cell = (n?.nodeType === 1 ? n : n?.parentElement)?.closest("td,th");
+    if (!cell || !el.current.contains(cell))
+      return notice("Click inside the table first");
+    const row = cell.parentElement,
+      t = row.closest("table");
+    if (action === "Merge right") {
+      const next = cell.nextElementSibling;
+      if (!next || next.rowSpan !== 1 || cell.rowSpan !== 1)
+        return notice("Choose adjacent cells in the same row");
+      cell.colSpan += next.colSpan;
+      cell.append(document.createElement("br"), ...Array.from(next.childNodes));
+      next.remove();
+    } else if (action === "Split cell") {
+      if (cell.colSpan < 2) return notice("Select a merged cell");
+      while (cell.colSpan > 1) {
+        cell.colSpan--;
+        row.insertCell(cell.cellIndex + 1).innerHTML = "<br>";
+      }
+    } else if (action === "Banded rows") {
+      for (const r of t.rows)
+        for (const c of r.cells)
+          c.style.backgroundColor = !r.rowIndex
+            ? "#c9dff9"
+            : r.rowIndex % 2
+              ? "#ffffff"
+              : "#edf4fe";
+    } else if (action === "Repeat header") {
+      const top = t.rows[0],
+        active = top.dataset.repeat === "yes";
+      if (active) {
+        delete top.dataset.repeat;
+        (t.tBodies[0] || t.createTBody()).prepend(top);
+        if (!t.tHead?.rows.length) t.tHead?.remove();
+      } else {
+        top.dataset.repeat = "yes";
+        t.createTHead().append(top);
+      }
+    } else if (action === "Cell fill") cell.style.backgroundColor = value;
+    else if (action === "Border")
+      for (const r of t.rows)
+        for (const c of r.cells) c.style.border = "1px solid " + value;
+    else if (action === "Row height") row.style.height = value + "px";
+    else if (action === "Column width")
+      for (const r of t.rows) {
+        if (r.cells[cell.cellIndex])
+          r.cells[cell.cellIndex].style.width = value + "px";
+      }
+    else if (action === "Sum above") {
+      const nums = [...t.rows]
+        .slice(0, row.rowIndex)
+        .map((r) =>
+          r.cells[cell.cellIndex]?.textContent.trim().replaceAll(",", ""),
+        )
+        .filter((v) => v && Number.isFinite(+v));
+      if (
+        !nums.length ||
+        (cell.textContent.trim() &&
+          !["Cell", ""].includes(cell.textContent.trim()))
+      )
+        return notice("Choose an empty cell below numeric values");
+      cell.textContent = String(nums.reduce((a, b) => a + Number(b), 0));
+    } else if (
+      [...t.rows].some(
+        (r) =>
+          [...r.cells].some((c) => c.colSpan !== 1 || c.rowSpan !== 1) ||
+          r.cells.length !== row.cells.length,
+      )
+    )
+      return notice("Choose a rectangular table without merged cells");
+    if (action === "Add row") {
+      const r = t.insertRow(row.rowIndex + 1);
+      for (const c of row.cells) r.insertCell().innerHTML = "<br>";
+    }
+    if (action === "Add column")
+      for (const r of t.rows)
+        r.insertCell(cell.cellIndex + 1).innerHTML = "<br>";
+    if (action === "Delete row" && t.rows.length > 1) row.remove();
+    if (action === "Delete column" && row.cells.length > 1) {
+      const k = cell.cellIndex;
+      for (const r of t.rows) r.deleteCell(k);
+    }
+    sync();
+  }
+  return (
+    <>
+      {[
+        [ListOrdered, "Numbered list", "insertOrderedList"],
+        [AlignJustify, "Justify", "justifyFull"],
+        [Strikethrough, "Strikethrough", "strikeThrough"],
+        [Highlighter, "Highlight", "hiliteColor", "#ffed8c"],
+        [
+          FilePlus2,
+          "Page break",
+          "insertHTML",
+          '<hr data-break="1"><p><br></p>',
+        ],
+        [Link2, "Link"],
+        [Search, "Find"],
+      ].map(([Icon, label, key, value]: any) => (
+        <button
+          title={label}
+          key={label}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() =>
+            key ? cmd(key, value) : set(mode === label ? "" : label)
+          }
+        >
+          <Icon />
+        </button>
+      ))}
+      <button onClick={() => set(mode === "Table tools" ? "" : "Table tools")}>
+        Table tools
+      </button>
+      {mode && (
+        <div className="tools extraTools">
+          {mode === "Find" ? (
+            <>
+              <input
+                autoFocus
+                className="wordfind"
+                placeholder="Find text"
+                value={query}
+                onChange={(e) => {
+                  find(e.target.value);
+                  step(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") search("Next");
+                }}
+              />
+              <input
+                placeholder="Replace with"
+                value={replacement}
+                onChange={(e) => edit(e.target.value)}
+              />
+              <label>
+                <input
+                  type="checkbox"
+                  checked={exact}
+                  onChange={(e) => {
+                    toggle(e.target.checked);
+                    step(0);
+                  }}
+                />
+                Match case
+              </label>
+              {["Next", "Replace", "Replace all"].map((a) => (
+                <button key={a} onClick={() => search(a)}>
+                  {a}
+                </button>
+              ))}
+            </>
+          ) : mode === "Link" ? (
+            <>
+              <input
+                autoFocus
+                placeholder="https://example.com"
+                value={url}
+                onChange={(e) => link(e.target.value)}
+              />
+              <button
+                onClick={() => {
+                  if (!/^(https?:\/\/|mailto:)\S+$/i.test(url))
+                    return notice("Use an HTTP, HTTPS or email link");
+                  if (!range.current || range.current.collapsed)
+                    return notice("Select the link text first");
+                  cmd("createLink", url);
+                  set("");
+                }}
+              >
+                Apply link
+              </button>
+              <button
+                onClick={() => {
+                  cmd("unlink");
+                  set("");
+                }}
+              >
+                Remove link
+              </button>
+            </>
+          ) : (
+            <>
+              <details className="tableChooser">
+                <summary>
+                  Insert {size[0]} × {size[1]}
+                </summary>
+                <div>
+                  {Array.from({ length: 64 }, (_, i) => {
+                    const x = (i % 8) + 1,
+                      y = Math.floor(i / 8) + 1;
+                    return (
+                      <button
+                        key={i}
+                        title={x + " columns by " + y + " rows"}
+                        className={x <= size[0] && y <= size[1] ? "chosen" : ""}
+                        onMouseEnter={() => hover([x, y])}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => insertTable(x, y)}
+                      />
+                    );
+                  })}
+                </div>
+              </details>
+              {[
+                "Add row",
+                "Add column",
+                "Delete row",
+                "Delete column",
+                "Merge right",
+                "Split cell",
+                "Banded rows",
+                "Repeat header",
+                "Sum above",
+              ].map((a) => (
+                <button key={a} onClick={() => table(a)}>
+                  {a}
+                </button>
+              ))}
+              {["Cell fill", "Border", "Row height", "Column width"].map(
+                (k, i) => (
+                  <label key={k}>
+                    {k}
+                    <input
+                      aria-label={k}
+                      type={i < 2 ? "color" : "number"}
+                      min={10}
+                      max={600}
+                      style={{ width: i < 2 ? 32 : 58 }}
+                      onChange={(e) => table(k, e.target.value)}
+                    />
+                  </label>
+                ),
+              )}
+            </>
+          )}
+          <button title="Close tools" onClick={() => set("")}>
+            <X />
+          </button>
+        </div>
+      )}
+    </>
+  );
+}

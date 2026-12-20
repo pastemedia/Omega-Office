@@ -1,0 +1,544 @@
+import React, { useState, useMemo } from "react";
+import {
+  Bookmark,
+  Mail,
+  FilePenLine,
+  LayoutTemplate,
+  X,
+  ArrowRight,
+} from "lucide-react";
+import { parse } from "./review";
+import { download } from "./model";
+import { word } from "./files";
+import JSZip from "jszip";
+import { diffWordsWithSpace } from "diff";
+const modes = [
+  [Bookmark, "References"],
+  [LayoutTemplate, "Pagination"],
+  [Mail, "Mail merge"],
+  [FilePenLine, "Revisions"],
+];
+export const bookmarkName = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
+function revisions(data, author) {
+  const old = parse(data.baseline),
+    edited = parse(data.html);
+  const list = (root) =>
+    Array.from<HTMLElement>(
+      root.querySelectorAll("p,li,h1,h2,h3,h4,h5,h6,div,blockquote,pre"),
+    ).filter(
+      (n) => !n.querySelector("p,li,h1,h2,h3,h4,h5,h6,div,blockquote,pre"),
+    );
+  const a = list(old),
+    b = list(edited);
+  if (
+    !b.length ||
+    a.length !== b.length ||
+    a.some((p, i) => p.tagName !== b[i].tagName) ||
+    [old, edited].some((root) =>
+      Array.from<Node>(root.childNodes).some(
+        (n) => n.nodeType === 3 && n.textContent.trim(),
+      ),
+    )
+  )
+    throw Error(
+      "Review export requires matching paragraphs. Use regular DOCX for structural changes.",
+    );
+  let count = 0;
+  b.forEach((p, i) => {
+    if (p.textContent === a[i].textContent) return;
+    if (
+      [p, a[i]].some((n) =>
+        n.querySelector(
+          "br,img,a,sup,[data-comment],[data-merge],[data-ref],[data-caption]",
+        ),
+      )
+    )
+      throw Error(
+        "Review export supports changes in text-only paragraphs. Use regular DOCX for rich content.",
+      );
+    const parts = diffWordsWithSpace(a[i].textContent, p.textContent, {
+      timeout: 1500,
+    });
+    if (!parts) throw Error("Paragraph too long for comparison");
+    p.replaceChildren();
+    for (const part of parts) {
+      if (!part.added && !part.removed) p.append(part.value);
+      else {
+        const s = document.createElement("span");
+        s.dataset.revision = part.added ? "insert" : "delete";
+        s.textContent = part.value;
+        p.append(s);
+        count++;
+      }
+    }
+  });
+  if (!count) throw Error("No changed paragraph text to export");
+  return word({ ...data, html: edited.innerHTML }, author.trim() || "Editor");
+}
+async function records(file) {
+  const X = await import("@e965/xlsx");
+  const book = X.read(await file.arrayBuffer(), { raw: true, codepage: 65001 });
+  const rows = X.utils.sheet_to_json<string[]>(
+    book.Sheets[book.SheetNames[0]],
+    { header: 1, defval: "", raw: false, blankrows: false },
+  );
+  const fields = (rows.shift() || []).map((s) => String(s).trim());
+  if (
+    !rows.length ||
+    !fields.length ||
+    fields.some((f) => !f || f.length > 80 || /[{}"\\]/.test(f)) ||
+    new Set(fields).size !== fields.length
+  )
+    throw Error(
+      "Use unique, nonblank column headings and at least one record.",
+    );
+  if (rows.length > 500) throw Error("Choose up to 500 recipients per batch.");
+  return { fields, rows };
+}
+function personalize(data, source, index) {
+  const root = parse(data.html);
+  const fields = root.querySelectorAll<HTMLElement>("[data-merge]");
+  if (!fields.length) throw Error("Insert a merge field at the cursor first.");
+  fields.forEach((n) => {
+    const pos = source.fields.indexOf(n.dataset.merge);
+    if (pos < 0) throw Error("Missing column " + n.dataset.merge);
+    n.replaceWith(String(source.rows[index][pos] ?? ""));
+  });
+  return { ...data, html: root.innerHTML };
+}
+export function WordTools({
+  el,
+  data,
+  update,
+  cmd,
+  range,
+  sync,
+  notice,
+  name,
+  close,
+}) {
+  const [mode, show] = useState("References"),
+    [id, setId] = useState(""),
+    [kind, setKind] = useState("Figure"),
+    [description, setDescription] = useState(""),
+    [author, by] = useState("Editor"),
+    [source, setSource] = useState(null),
+    [index, select] = useState(0),
+    [progress, busy] = useState("");
+  const [, refresh] = useState(0);
+  React.useEffect(() => {
+    const onSelect = () => refresh((v) => v + 1);
+    const page = el.current;
+    page.addEventListener("mouseup", onSelect);
+    page.addEventListener("keyup", onSelect);
+    return () => {
+      page.removeEventListener("mouseup", onSelect);
+      page.removeEventListener("keyup", onSelect);
+    };
+  }, [el]);
+  function enabled(k, v) {
+    try {
+      return paragraph().style[k] === v;
+    } catch {
+      return false;
+    }
+  }
+  const root = useMemo(() => parse(data.html), [data.html]);
+  const marks = Array.from<HTMLElement>(
+    root.querySelectorAll("[data-bookmark]"),
+  );
+  function patch(o) {
+    update({ ...data, ...o });
+  }
+  function paragraph() {
+    const node = range.current?.startContainer;
+    const p = (node?.nodeType === 1 ? node : node?.parentElement)?.closest(
+      "p,h1,h2,h3,h4,h5,h6,li,div,blockquote",
+    );
+    if (!p || p === el.current || !el.current.contains(p))
+      throw Error("Click inside a paragraph first");
+    return p;
+  }
+  async function act(fn) {
+    try {
+      await fn();
+    } catch (e) {
+      notice(e.message);
+    } finally {
+      busy("");
+    }
+  }
+  const button = (title, fn, cls = "") => (
+    <button className={cls} disabled={!!progress} onClick={() => act(fn)}>
+      {title}
+    </button>
+  );
+  function insert(key, value, label) {
+    if (!range.current || !el.current.contains(range.current.startContainer))
+      throw Error("Click in the document to place the field.");
+    const span = document.createElement("span");
+    span.dataset[key] = value;
+    span.textContent = label;
+    cmd("insertHTML", span.outerHTML + "&nbsp;");
+  }
+  function renumber() {
+    const numbers = { Figure: 0, Table: 0, Equation: 0 },
+      links = new Map();
+    el.current.querySelectorAll("[data-caption]").forEach((n) => {
+      const k = n.dataset.caption;
+      if (Object.hasOwn(numbers, k)) n.textContent = k + " " + ++numbers[k];
+    });
+    el.current
+      .querySelectorAll("[data-bookmark]")
+      .forEach((n) => links.set(n.dataset.bookmark, n.textContent));
+    el.current
+      .querySelectorAll("[data-ref]")
+      .forEach(
+        (n) =>
+          (n.textContent = links.get(n.dataset.ref) || "[Missing reference]"),
+      );
+    sync();
+  }
+  async function batch() {
+    const zip = new JSZip();
+    let size = 0;
+    for (let i = 0; i < source.rows.length; i++) {
+      busy("Creating " + (i + 1) + " of " + source.rows.length);
+      const doc = await word(personalize(data, source, i));
+      size += doc.size;
+      if (size > 200000000)
+        throw Error(
+          "Batch exceeds 200 MB. Use fewer records or smaller pictures.",
+        );
+      zip.file(
+        "Letter-" + String(i + 1).padStart(3, "0") + ".docx",
+        await doc.arrayBuffer(),
+      );
+    }
+    await download(
+      name + " letters.zip",
+      await zip.generateAsync({ type: "blob" }),
+    );
+  }
+  return (
+    <aside className="panel wordPanel">
+      <div className="row">
+        <h2>Word tools</h2>
+        <div className="grow" />
+        <button title="Close Word tools" onClick={close}>
+          <X />
+        </button>
+      </div>
+      <div className="wordModes">
+        {modes.map(([Icon, t]: any) => (
+          <button
+            key={t}
+            className={mode === t ? "chosen" : ""}
+            onClick={() => show(t)}
+          >
+            <Icon />
+            {t}
+          </button>
+        ))}
+      </div>
+      {mode === "References" && (
+        <>
+          <h3>Paragraph bookmarks</h3>
+          <input
+            aria-label="Bookmark name"
+            placeholder="Bookmark name"
+            value={id}
+            onChange={(e) => setId(e.target.value)}
+          />
+          {button(
+            "Add bookmark",
+            () => {
+              const p = paragraph();
+              if (
+                !bookmarkName.test(id) ||
+                marks.some(
+                  (n) => n.dataset.bookmark.toLowerCase() === id.toLowerCase(),
+                )
+              )
+                throw Error(
+                  "Use a unique name starting with a letter, up to 40 letters, numbers or underscores.",
+                );
+              if (p.dataset.bookmark || p.querySelector("[data-ref]"))
+                throw Error("Choose an unmarked paragraph without references");
+              p.dataset.bookmark = id;
+              sync();
+              setId("");
+            },
+            "primary",
+          )}
+          {marks.map((n, i) => (
+            <div className="markRow" key={i}>
+              <button
+                title="Go to bookmark"
+                onClick={() =>
+                  el.current
+                    .querySelectorAll("[data-bookmark]")
+                    [i]?.scrollIntoView({ block: "center" })
+                }
+              >
+                <Bookmark />
+                {n.querySelector("[data-caption]")?.textContent ||
+                  n.dataset.bookmark}
+              </button>
+              {button("Insert ref", () => {
+                if (paragraph().closest("[data-bookmark]"))
+                  throw Error("Choose a paragraph outside a bookmark");
+                insert("ref", n.dataset.bookmark, n.textContent);
+              })}
+              <button
+                title="Remove bookmark"
+                onClick={() => {
+                  el.current
+                    .querySelectorAll("[data-bookmark]")
+                    [i].removeAttribute("data-bookmark");
+                  renumber();
+                }}
+              >
+                <X />
+              </button>
+            </div>
+          ))}
+          <h3>Numbered captions</h3>
+          <select
+            aria-label="Caption label"
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+          >
+            {["Figure", "Table", "Equation"].map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+          <input
+            aria-label="Caption text"
+            placeholder="Description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+          {button("Caption below paragraph", () => {
+            const p = paragraph(),
+              c = document.createElement("p"),
+              label = document.createElement("span");
+            c.dataset.bookmark =
+              "Caption_" + crypto.randomUUID().replaceAll("-", "").slice(0, 8);
+            label.dataset.caption = kind;
+            c.append(label, description ? " — " + description : "");
+            p.after(c);
+            renumber();
+            setDescription("");
+          })}
+          {button("Update references", renumber)}
+          <small>
+            Cross-references show the bookmarked paragraph. Refresh after
+            editing. Word can update REF and SEQ fields with Ctrl+A, F9.
+          </small>
+        </>
+      )}
+      {mode === "Pagination" && (
+        <>
+          <h3>Selected paragraph</h3>
+          {(
+            [
+              ["Keep with next", "breakAfter", "avoid"],
+              ["Keep lines together", "breakInside", "avoid"],
+              ["Page break before", "breakBefore", "page"],
+            ] as const
+          ).map(([t, k, v]) => (
+            <div key={k} className="flowRow">
+              <span>{t}</span>
+              {button(
+                "On",
+                () => {
+                  paragraph().style[k] = v;
+                  sync();
+                },
+                enabled(k, v) ? "chosen" : "",
+              )}
+              {button(
+                "Off",
+                () => {
+                  paragraph().style[k] = "";
+                  sync();
+                },
+                enabled(k, v) ? "" : "chosen",
+              )}
+            </div>
+          ))}
+          <small>Click a paragraph, then set its print and Word layout.</small>
+          <h3>Page numbering</h3>
+          <label>
+            Page numbers
+            <input
+              type="checkbox"
+              checked={!!data.numbers}
+              onChange={(e) =>
+                patch({
+                  numbers: e.target.checked,
+                  pageCount: e.target.checked && data.pageCount,
+                })
+              }
+            />
+          </label>
+          <label>
+            Include page count
+            <input
+              type="checkbox"
+              checked={!!data.pageCount}
+              onChange={(e) =>
+                patch({ pageCount: e.target.checked, numbers: true })
+              }
+            />
+          </label>
+          <label>
+            Different first page
+            <input
+              type="checkbox"
+              checked={!!data.titlePage}
+              onChange={(e) => patch({ titlePage: e.target.checked })}
+            />
+          </label>
+          {data.titlePage && (
+            <>
+              <input
+                placeholder="First page header"
+                value={data.firstHeader || ""}
+                onChange={(e) => patch({ firstHeader: e.target.value })}
+              />
+              <input
+                placeholder="First page footer"
+                value={data.firstFooter || ""}
+                onChange={(e) => patch({ firstFooter: e.target.value })}
+              />
+              <small>The first page has no page number.</small>
+            </>
+          )}
+        </>
+      )}
+      {mode === "Mail merge" && (
+        <>
+          <h3>Recipient list</h3>
+          <small>
+            Choose CSV or XLSX. The first row of the first sheet supplies field
+            names. Recipient data stays in this panel until you close it.
+          </small>
+          <input
+            type="file"
+            aria-label="Recipients"
+            accept=".csv,.xlsx"
+            disabled={!!progress}
+            onChange={(e) => {
+              const file = e.target.files[0];
+              if (file)
+                act(async () => {
+                  setSource(null);
+                  select(0);
+                  setSource(await records(file));
+                });
+            }}
+          />
+          {source && (
+            <>
+              <div className="mergeFields">
+                {source.fields.map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => insert("merge", f, "«" + f + "»")}
+                  >
+                    <ArrowRight />
+                    {f}
+                  </button>
+                ))}
+              </div>
+              <label>
+                Preview record
+                <select value={index} onChange={(e) => select(+e.target.value)}>
+                  {source.rows.map((row, i) => (
+                    <option key={i} value={i}>
+                      {i + 1} · {row[0]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="letterPreview">
+                {root.querySelector("[data-merge]")
+                  ? (() => {
+                      try {
+                        return Array.from(
+                          parse(personalize(data, source, index).html)
+                            .childNodes,
+                          (n: Node) => n.textContent,
+                        ).join("\n");
+                      } catch (e) {
+                        return e.message;
+                      }
+                    })()
+                  : "Click in the document, then choose a field."}
+              </div>
+              {button("Save this letter", async () =>
+                download(
+                  name + " " + (index + 1) + ".docx",
+                  await word(personalize(data, source, index)),
+                ),
+              )}
+              {button(
+                "Export " + source.rows.length + " letters as ZIP",
+                batch,
+                "primary",
+              )}
+              <small>
+                Personalized files include current text and comments. Review
+                confidential content before sharing.
+              </small>
+            </>
+          )}
+        </>
+      )}
+      {mode === "Revisions" && (
+        <>
+          <h3>Word review copy</h3>
+          <small>
+            Record a starting version, then edit text in existing paragraphs.
+            Export a separate DOCX containing Word insertions and deletions.
+          </small>
+          {data.baseline == null ? (
+            button(
+              "Start tracking",
+              () => patch({ baseline: data.html }),
+              "primary",
+            )
+          ) : (
+            <>
+              <label>
+                Reviewer
+                <input value={author} onChange={(e) => by(e.target.value)} />
+              </label>
+              <small>
+                Changed paragraphs use plain text with paragraph styling.
+                Paragraph structure must match. Formatting changes are not
+                tracked. The review copy includes deleted text.
+              </small>
+              {button(
+                "Export tracked DOCX",
+                async () =>
+                  download(
+                    name + " review.docx",
+                    await revisions(data, author),
+                  ),
+                "primary",
+              )}
+              <small>
+                Use Review to accept or reject edits. Regular DOCX export uses
+                the current text.
+              </small>
+            </>
+          )}
+        </>
+      )}
+      {progress && <small>{progress}</small>}
+    </aside>
+  );
+}

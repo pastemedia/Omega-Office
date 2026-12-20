@@ -1,0 +1,336 @@
+import { formats } from "./ranges";
+import {
+  letter,
+  prefix,
+  column as colNum,
+  rowNum,
+  sheetColumns,
+  COLUMNS,
+} from "./coordinates";
+import React, { useState } from "react";
+import { sheet } from "./model";
+import { addr, calculate } from "./files";
+
+const functions = {
+  SUMIF: '=SUMIF(A2:A100,"Design",B2:B100)',
+  COUNTIFS: '=COUNTIFS(B2:B100,">0",C2:C100,"<1000")',
+  SUMIFS: '=SUMIFS(C2:C100,B2:B100,">0")',
+  LOOKUP: '=IFERROR(INDEX(B2:B100,MATCH(A2,A2:A100,0)),"Missing")',
+  IF: '=IF(B2>C2,"Under budget","Review")',
+  AVERAGEIF: '=AVERAGEIF(B2:B100,">0")',
+  SUMPRODUCT: "=SUMPRODUCT(B2:B6,C2:C6)",
+  PMT: "=PMT(5%/12,60,-10000)",
+};
+export function display(v, fmt) {
+  if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
+  if (typeof v === "string" && v.startsWith("'=")) return v.slice(1);
+  if (typeof v !== "number") return v ?? "";
+  if (fmt === "0") return Math.round(v);
+  if (fmt === "₹#,##0.00")
+    return v.toLocaleString("en-IN", { style: "currency", currency: "INR" });
+  if (fmt === "0%") return Math.round(v * 100) + "%";
+  if (v >= 1 && v < 2958466 && /[dy]/i.test(fmt || "") && /m/i.test(fmt)) {
+    const date = new Date(
+      Math.round((v - 25569 + (v < 60 ? 1 : 0)) * 86400000),
+    );
+    const stamp = date.toISOString();
+    return (
+      (fmt === "dd/mm/yyyy"
+        ? stamp.slice(0, 10).split("-").reverse().join("/")
+        : stamp.slice(0, 10)) +
+      (/h/i.test(fmt) ? " " + stamp.slice(11, 19) : "")
+    );
+  }
+  if (fmt === "0.00%") return (v * 100).toFixed(2) + "%";
+  if (fmt === "#,##0.00")
+    return v.toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  if (fmt === "$#,##0.00")
+    return v.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  return v;
+}
+export function summary(data, config, name) {
+  const { source, row, column, value, op, end } = config;
+  const input = data.findIndex((s) => s.name === source);
+  if (input < 0) throw Error("Source worksheet missing");
+  const raw = calculate(data)[input],
+    rows = Object.keys(raw)
+      .filter((k) => +k > 0 && +k < end)
+      .map((k) => raw[+k]);
+  const groups = new Map<string, Map<string, number[]>>(),
+    columns = new Set<string>();
+  for (const record of rows) {
+    if (record?.[row] == null || record[row] === "") continue;
+    let label = String(record[row]);
+    if (["Year", "Month", "Quarter"].includes(config.period)) {
+      const d =
+        typeof record[row] === "number"
+          ? new Date((record[row] - 25569) * 86400000)
+          : new Date(label);
+      if (Number.isFinite(d.getTime()))
+        label =
+          config.period === "Quarter"
+            ? d.getUTCFullYear() + " Q" + (1 + Math.floor(d.getUTCMonth() / 3))
+            : d.toISOString().slice(0, config.period === "Year" ? 4 : 7);
+    }
+    const key =
+        label +
+        (config.secondary >= 0
+          ? " · " + String(record[config.secondary] ?? "(blank)")
+          : ""),
+      col = column < 0 ? op : String(record[column] ?? "(blank)");
+    if (!groups.has(key)) groups.set(key, new Map());
+    const g = groups.get(key)!;
+    columns.add(col);
+    if (columns.size > 16383)
+      throw Error("Choose a field with at most 16383 column groups");
+    const v = record[value];
+    if (v == null || v === "" || (op !== "Count" && !Number.isFinite(+v)))
+      continue;
+    if (!g.has(col)) g.set(col, []);
+    g.get(col)!.push(+v);
+  }
+  if (!groups.size) throw Error("No data below the header");
+  let out: any = { ...sheet(name), pivot: config };
+  function set(x, y, v) {
+    const key = addr(x, y);
+    out.cells[key] = v;
+    if (!y) out.styles[key] = { fontWeight: "bold", background: "#c7f5e0" };
+  }
+  set(0, 0, data[input].cells[addr(row, 0)] || "Group");
+  [...columns].forEach((c, i) => set(i + 1, 0, c));
+  const ordered = [...groups];
+  const total = (g) =>
+    [...g.values()].flat().reduce((a, b) => a + (op === "Count" ? 1 : b), 0);
+  if (config.sort === "Label") ordered.sort((a, b) => a[0].localeCompare(b[0]));
+  if (config.sort === "Largest")
+    ordered.sort((a, b) => total(b[1]) - total(a[1]));
+  const grand = ordered.reduce((v, [, g]) => v + total(g), 0);
+  if (config.totals) {
+    const sums = new Map<string, number[]>();
+    for (const [, g] of groups)
+      for (const [col, vs] of g) {
+        if (!sums.has(col)) sums.set(col, []);
+        for (const v of vs) sums.get(col).push(v);
+      }
+    ordered.push(["Grand Total", sums]);
+  }
+  ordered.forEach(([label, g], y) => {
+    set(0, y + 1, label);
+    [...columns].forEach((c, i) => {
+      const vs = g.get(c) ?? [],
+        sum = vs.reduce((a, b) => a + b, 0);
+      const result =
+        op === "Count"
+          ? vs.length
+          : !vs.length
+            ? null
+            : op === "Sum"
+              ? sum
+              : op === "Average"
+                ? sum / vs.length
+                : op === "Min"
+                  ? vs.reduce((a, b) => Math.min(a, b))
+                  : vs.reduce((a, b) => Math.max(a, b));
+      if (op === "% of grand total") {
+        (out.formats ??= {})[addr(i + 1, y + 1)] = "0.00%";
+        set(i + 1, y + 1, grand ? sum / grand : null);
+      } else set(i + 1, y + 1, result);
+    });
+  });
+  return out;
+}
+export function Analysis({
+  s,
+  cell,
+  write,
+  change,
+  data,
+  idx,
+  index,
+  update,
+  notice,
+}) {
+  const [active, toggle] = useState(false);
+  const [form, set] = useState({
+    row: 0,
+    secondary: -1,
+    period: "None",
+    column: -1,
+    value: 1,
+    op: "Sum",
+    end: 1048576,
+    sort: "Source",
+    totals: true,
+  });
+  function build(refresh = false) {
+    try {
+      let i = 1;
+      while (data.some((a) => a.name.toLowerCase() === "pivot " + i)) i++;
+      let result = summary(
+        data,
+        refresh ? s.pivot : { ...form, source: s.name },
+        refresh ? s.name : "Pivot " + i,
+      );
+      update(
+        refresh
+          ? data.map((a, k) => (k === idx ? result : a))
+          : [...data, result],
+      );
+      toggle(false);
+      if (!refresh) index(data.length);
+    } catch (e) {
+      notice(String(e));
+    }
+  }
+  return (
+    <>
+      <select
+        aria-label="Insert formula"
+        value=""
+        onChange={(e) => {
+          write(cell, functions[e.target.value]);
+          document
+            .querySelector<HTMLInputElement>('[aria-label="Formula"]')
+            ?.focus();
+        }}
+      >
+        <option value="" disabled>
+          Functions
+        </option>
+        {Object.keys(functions).map((k) => (
+          <option key={k}>{k}</option>
+        ))}
+      </select>
+      <select
+        aria-label="Number format"
+        value={s.formats?.[cell] ?? "General"}
+        onChange={(e) =>
+          change({ formats: { ...s.formats, [cell]: e.target.value } })
+        }
+      >
+        {formats.map(([v, label]) => (
+          <option value={v} key={v}>
+            {label}
+          </option>
+        ))}
+      </select>
+      {s.pivot ? (
+        <button onClick={() => build(true)}>Refresh pivot</button>
+      ) : (
+        <button
+          className="chosen"
+          onClick={() => {
+            set({
+              ...form,
+              end: Object.keys(s.cells).reduce(
+                (m, k) => Math.max(m, rowNum(k)),
+                2,
+              ),
+            });
+            toggle(true);
+          }}
+        >
+          Pivot table
+        </button>
+      )}
+      {active && (
+        <div className="shade">
+          <div className="dialog pivot">
+            <h2>Pivot table</h2>
+            <small>{s.name} · Row 1 contains headings</small>
+            <label>
+              Last row
+              <input
+                type="number"
+                min="2"
+                max="1048576"
+                value={form.end}
+                onChange={(e) =>
+                  set({
+                    ...form,
+                    end: Math.max(2, Math.min(1048576, +e.target.value)),
+                  })
+                }
+              />
+            </label>
+            {["row", "column", "value", "secondary"].map((k) => (
+              <label key={k}>
+                {k}
+                <select
+                  value={form[k]}
+                  onChange={(e) => set({ ...form, [k]: +e.target.value })}
+                >
+                  {(k === "column" || k === "secondary") && (
+                    <option value="-1">None</option>
+                  )}
+                  {sheetColumns(s).map((i) => (
+                    <option key={i} value={i}>
+                      {letter(i)} · {s.cells[addr(i, 0)]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <label>
+              Calculate
+              <select
+                value={form.op}
+                onChange={(e) => set({ ...form, op: e.target.value })}
+              >
+                {[
+                  "Sum",
+                  "Average",
+                  "Count",
+                  "Min",
+                  "Max",
+                  "% of grand total",
+                ].map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Group dates
+              <select
+                value={form.period}
+                onChange={(e) => set({ ...form, period: e.target.value })}
+              >
+                {["None", "Month", "Quarter", "Year"].map((p) => (
+                  <option key={p}>{p}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Order
+              <select
+                value={form.sort}
+                onChange={(e) => set({ ...form, sort: e.target.value })}
+              >
+                <option>Source</option>
+                <option>Label</option>
+                <option>Largest</option>
+              </select>
+            </label>
+            <label>
+              Grand totals
+              <input
+                type="checkbox"
+                checked={form.totals}
+                onChange={(e) => set({ ...form, totals: e.target.checked })}
+              />
+            </label>
+            <div className="row">
+              <button onClick={() => toggle(false)}>Cancel</button>
+              <button className="primary" onClick={() => build()}>
+                Create pivot
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

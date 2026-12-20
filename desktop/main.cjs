@@ -1,0 +1,279 @@
+const { app, BrowserWindow, ipcMain, dialog, session } = require("electron");
+const path = require("node:path"),
+  fs = require("node:fs/promises"),
+  { spawn } = require("node:child_process");
+let win, job;
+app.whenReady().then(() => {
+  session.defaultSession.setPermissionRequestHandler((w, p, cb) => cb(false));
+  win = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 1000,
+    minHeight: 680,
+    autoHideMenuBar: true,
+    backgroundColor: "#f7f8fb",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+  let lastCrash = 0;
+  win.webContents.on("render-process-gone", () => presenter?.close());
+  win.webContents.on("render-process-gone", async (_, details) => {
+    if (win.isDestroyed() || details.reason === "clean-exit") return;
+    if (job) {
+      const previous = job;
+      job = null;
+      previous.proc.kill();
+      await previous.done;
+      await fs
+        .rm(previous.dir, { recursive: true, force: true })
+        .catch(() => {});
+    }
+    if (win.isDestroyed()) return;
+    if (Date.now() - lastCrash < 30000) {
+      dialog.showErrorBox(
+        "Omega Office",
+        "The editor stopped twice. Restart Omega Office to reopen saved projects.",
+      );
+      return app.quit();
+    }
+    lastCrash = Date.now();
+    win.loadFile(path.join(__dirname, "../dist/index.html"));
+  });
+  win.webContents.on("will-navigate", (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.loadFile(path.join(__dirname, "../dist/index.html"));
+  win.on("closed", () => {
+    job?.proc.kill();
+    presenter?.close();
+  });
+});
+app.on("window-all-closed", () => app.quit());
+async function choose(name) {
+  const ext = name.split(".").pop().toLowerCase();
+  if (!/^(docx|odt|rtf|epub|ods|xlsx|pptx|pdf|txt|png|csv|omega|zip|mp4)$/.test(ext))
+    throw Error("Invalid format");
+  const { filePath } = await dialog.showSaveDialog(win, {
+    defaultPath: name.replace(/[<>:"/\\|?*]/g, "_"),
+    filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+  });
+  if (filePath)
+    return filePath.toLowerCase().endsWith("." + ext)
+      ? filePath
+      : filePath + "." + ext;
+}
+ipcMain.handle("printBytes", () =>
+  win.webContents.printToPDF({
+    printBackground: true,
+    preferCSSPageSize: true,
+  }),
+);
+ipcMain.handle("save", async (_, name, data) => {
+  const dest = await choose(name);
+  if (dest)
+    await fs.writeFile(
+      dest,
+      data ??
+        (await win.webContents.printToPDF({
+          printBackground: true,
+          preferCSSPageSize: true,
+        })),
+    );
+});
+ipcMain.handle(
+  "begin",
+  async (
+    _,
+    name,
+    audio,
+    volume = 1,
+    voice = null,
+    gain = 1,
+    offset = 0,
+    clips = null,
+  ) => {
+    if (job) throw Error("Export in progress");
+    const dest = await choose(name + ".mp4");
+    if (!dest) return false;
+    const dir = await fs.mkdtemp(path.join(app.getPath("temp"), "omega-"));
+    const args = [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-f",
+      "image2pipe",
+      "-framerate",
+      "30",
+      "-vcodec",
+      "mjpeg",
+      "-i",
+      "pipe:0",
+    ];
+    // Keep a silent tail for short voice clips so video always controls duration.
+    const filters = [],
+      labels = [];
+    const level = (n) => Math.min(1, Math.max(0, Number(n) || 0));
+    try {
+      for (const [track, bytes, vol] of [
+        ["music", audio, volume],
+        ["voice", voice, gain],
+        ["clips", clips, 1],
+      ]) {
+        if (!bytes) continue;
+        const file = path.join(dir, track);
+        await fs.writeFile(file, bytes);
+        if (track === "music") args.push("-stream_loop", "-1");
+        args.push(
+          "-protocol_whitelist",
+          "file",
+          "-f",
+          bytes[0] === 82 ? "wav" : "mp3",
+          "-i",
+          file,
+        );
+        const delay =
+          track === "voice"
+            ? Math.round(
+                Math.min(86400, Math.max(0, Number(offset) || 0)) * 1000,
+              )
+            : 0;
+        filters.push(
+          "[" +
+            (labels.length + 1) +
+            ":a]aresample=48000,volume=" +
+            level(vol) +
+            ",adelay=" +
+            delay +
+            ":all=1,apad[" +
+            track +
+            "]",
+        );
+        labels.push("[" + track + "]");
+      }
+      if (labels.length) {
+        filters.push(
+          labels.join("") +
+            "amix=inputs=" +
+            labels.length +
+            ":normalize=0[mixed]",
+        );
+        args.push(
+          "-filter_complex",
+          filters.join(";"),
+          "-map",
+          "0:v",
+          "-map",
+          "[mixed]",
+          "-shortest",
+          "-c:a",
+          "aac",
+        );
+      }
+    } catch (err) {
+      await fs.rm(dir, { recursive: true, force: true });
+      throw err;
+    }
+    const out = path.join(dir, "out.mp4");
+    args.push(
+      "-pix_fmt",
+      "yuv420p",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-movflags",
+      "+faststart",
+      out,
+    );
+    const proc = spawn(
+      process.platform === "win32"
+        ? app.isPackaged
+          ? path.join(process.resourcesPath, "ffmpeg.exe")
+          : path.join(__dirname, "../vendor/ffmpeg.exe")
+        : "ffmpeg",
+      args,
+      { windowsHide: true },
+    );
+    let error = "";
+    proc.stderr.on("data", (b) => (error = (error + b).slice(-800)));
+    proc.stdin.on("error", () => {});
+    const done = new Promise((resolve) => {
+      proc.on("error", (e) => resolve(e.message));
+      proc.on("close", (code) =>
+        resolve(code ? error || "Encoder stopped" : ""),
+      );
+    });
+    job = { dir, proc, done, dest, out };
+    return true;
+  },
+);
+ipcMain.handle(
+  "frame",
+  (_, bytes) =>
+    new Promise((resolve, reject) => {
+      if (!job) return reject(Error("Export stopped"));
+      job.proc.stdin.write(bytes, (e) => (e ? reject(e) : resolve(true)));
+    }),
+);
+ipcMain.handle("end", async (_, cancel) => {
+  if (!job) return;
+  const { dir, proc, done, dest, out } = job;
+  try {
+    if (cancel) proc.kill();
+    else proc.stdin.end();
+    const error = await done;
+    if (!cancel) {
+      if (error) throw Error(error);
+      await fs.copyFile(out, dest);
+    }
+  } finally {
+    job = null;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+let presenter;
+ipcMain.handle("presenter", async (e, state) => {
+  if (e.sender !== win.webContents) return;
+  if (!state) {
+    presenter?.close();
+    return;
+  }
+  if (!presenter) {
+    const screen = require("electron").screen;
+    const display = screen.getDisplayMatching(win.getBounds());
+    const { x, y } = (
+      screen.getAllDisplays().find((d) => d.id !== display.id) || display
+    ).workArea;
+    const view = (presenter = new BrowserWindow({
+      x: x + 30,
+      y: y + 30,
+      width: 800,
+      height: 640,
+      autoHideMenuBar: true,
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        preload: path.join(__dirname, "notes.cjs"),
+      },
+    }));
+    view.webContents.on("will-navigate", (e) => e.preventDefault());
+    view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    view.on("closed", () => {
+      presenter = null;
+      if (!win.isDestroyed()) win.webContents.send("advance", "Escape");
+    });
+    await view.loadFile(path.join(__dirname, "../dist/index.html"), {
+      query: { presenter: "1" },
+    });
+  }
+  presenter?.webContents.send("notes", state);
+});
+ipcMain.on("advance", (e, key) => {
+  if (e.sender === presenter?.webContents && !win.isDestroyed())
+    win.webContents.send("advance", key);
+});
+app.on("before-quit", () => presenter?.close());

@@ -1,0 +1,354 @@
+import JSZip from "jszip";
+import { letter, column } from "./coordinates";
+const ns = "http://schemas.openxmlformats.org/";
+const rel = ns + "officeDocument/2006/relationships";
+const chart = ns + "drawingml/2006/chart";
+const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+function esc(s) {
+  return String(s ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+function chartXml(s, rows) {
+  const start = s.start ?? 1,
+    count = Math.min(s.count ?? 5, 1048576 - start),
+    labels = s.labels ?? 0;
+  const sheet = "'" + esc(s.name.replaceAll("'", "''")) + "'!";
+  function reference(x, numeric) {
+    const type = numeric ? "num" : "str";
+    const address =
+      sheet +
+      "$" +
+      letter(x) +
+      "$" +
+      (start + 1) +
+      ":$" +
+      letter(x) +
+      "$" +
+      (start + count);
+    const points = Array.from({ length: count }, (_, i) => {
+      const val = rows[start + i]?.[x];
+      if (val == null || (numeric && !Number.isFinite(+val))) return "";
+      return (
+        '<c:pt idx="' +
+        i +
+        '"><c:v>' +
+        esc(numeric ? +val : val) +
+        "</c:v></c:pt>"
+      );
+    }).join("");
+    return (
+      "<c:" +
+      type +
+      "Ref><c:f>" +
+      address +
+      "</c:f><c:" +
+      type +
+      'Cache><c:ptCount val="' +
+      count +
+      '"/>' +
+      points +
+      "</c:" +
+      type +
+      "Cache></c:" +
+      type +
+      "Ref>"
+    );
+  }
+  const pie = s.chart === "Pie",
+    bar = s.chart === "Bar",
+    kind = pie ? "pieChart" : bar ? "barChart" : "lineChart";
+  const series = [s.metric ?? 1, ...(!pie && s.compare >= 0 ? [s.compare] : [])]
+    .map(
+      (x, i) =>
+        '<c:ser><c:idx val="' +
+        i +
+        '"/><c:order val="' +
+        i +
+        '"/><c:tx><c:v>' +
+        esc(rows[0]?.[x] || letter(x)) +
+        "</c:v></c:tx><c:cat>" +
+        reference(labels, false) +
+        "</c:cat><c:val>" +
+        reference(x, true) +
+        "</c:val></c:ser>",
+    )
+    .join("");
+  const axes = pie
+    ? ""
+    : ["catAx", "valAx"]
+        .map(
+          (type, i) =>
+            "<c:" +
+            type +
+            '><c:axId val="' +
+            (i + 1) +
+            '"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:axPos val="' +
+            (i ? "l" : "b") +
+            '"/><c:crossAx val="' +
+            (2 - i) +
+            '"/></c:' +
+            type +
+            ">",
+        )
+        .join("");
+  const style = pie
+    ? '<c:varyColors val="1"/>'
+    : bar
+      ? '<c:barDir val="col"/><c:grouping val="clustered"/>'
+      : '<c:grouping val="standard"/>';
+  return (
+    xml +
+    '<c:chartSpace xmlns:c="' +
+    chart +
+    '"><c:chart><c:plotArea><c:layout/><c:' +
+    kind +
+    ">" +
+    style +
+    series +
+    (pie ? "" : '<c:axId val="1"/><c:axId val="2"/>') +
+    "</c:" +
+    kind +
+    ">" +
+    axes +
+    '</c:plotArea><c:legend><c:legendPos val="b"/></c:legend><c:plotVisOnly val="1"/></c:chart></c:chartSpace>'
+  );
+}
+export async function workbook(buffer, sheets, values, arrays = []) {
+  const dynamic = arrays.some((a) => Object.keys(a).length);
+  if (
+    !dynamic &&
+    !sheets.some(
+      (s) => s.chart || Object.values<any>(s.extras || {}).some((e) => e.note),
+    )
+  )
+    return new Blob([buffer]);
+  const z = await JSZip.loadAsync(buffer);
+  const read = (path) => z.file(path)?.async("string");
+  let types = await read("[Content_Types].xml");
+  if (dynamic) {
+    z.file(
+      "xl/metadata.xml",
+      xml +
+        '<metadata xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray"><metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/></metadataTypes><futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}"><xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata><cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>',
+    );
+    types = types.replace(
+      "</Types>",
+      '<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/></Types>',
+    );
+    const path = "xl/_rels/workbook.xml.rels";
+    z.file(
+      path,
+      (await read(path)).replace(
+        "</Relationships>",
+        '<Relationship Id="rIdOmegaMetadata" Type="' +
+          rel +
+          '/sheetMetadata" Target="metadata.xml"/></Relationships>',
+      ),
+    );
+  }
+  for (const [i, s] of sheets.entries()) {
+    if (arrays[i] && Object.keys(arrays[i]).length) {
+      const path = "xl/worksheets/sheet" + (i + 1) + ".xml";
+      z.file(
+        path,
+        (await read(path)).replace(/<c r="([A-Z]+[0-9]+)"/g, (tag, key) =>
+          arrays[i][key] ? tag + ' cm="1"' : tag,
+        ),
+      );
+    }
+    const notes = "xl/comments" + (i + 1) + ".xml";
+    if (z.file(notes)) {
+      const doc = new DOMParser().parseFromString(
+        await read(notes),
+        "text/xml",
+      );
+      const authors = doc.getElementsByTagNameNS("*", "authors")[0];
+      authors.replaceChildren();
+      const names = new Map();
+      for (const comment of Array.from(
+        doc.getElementsByTagNameNS("*", "comment"),
+      )) {
+        const name =
+          s.extras?.[comment.getAttribute("ref")]?.author || "Omega Office";
+        if (!names.has(name)) {
+          names.set(name, names.size);
+          const author = doc.createElementNS(authors.namespaceURI, "author");
+          author.textContent = name;
+          authors.append(author);
+        }
+        comment.setAttribute("authorId", String(names.get(name)));
+      }
+      z.file(notes, new XMLSerializer().serializeToString(doc));
+    }
+    if (!s.chart) continue;
+    const n = i + 1,
+      part = "xl/worksheets/sheet" + n + ".xml",
+      rels = "xl/worksheets/_rels/sheet" + n + ".xml.rels";
+    z.file(
+      part,
+      (await read(part)).replace(
+        /<(?:legacyDrawing|tableParts|extLst)\b|<\/worksheet>/,
+        '<drawing r:id="rIdOmega"/>$&',
+      ),
+    );
+    const prefix =
+      xml + '<Relationships xmlns="' + ns + 'package/2006/relationships">';
+    z.file(
+      rels,
+      ((await read(rels)) || prefix + "</Relationships>").replace(
+        "</Relationships>",
+        '<Relationship Id="rIdOmega" Type="' +
+          rel +
+          '/drawing" Target="../drawings/drawing' +
+          n +
+          '.xml"/></Relationships>',
+      ),
+    );
+    const shape = "xl/drawings/drawing" + n + ".xml",
+      graph = "xl/charts/chart" + n + ".xml";
+    z.file(
+      shape,
+      xml +
+        '<xdr:wsDr xmlns:xdr="' +
+        ns +
+        'drawingml/2006/spreadsheetDrawing" xmlns:a="' +
+        ns +
+        'drawingml/2006/main"><xdr:oneCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="4572000" cy="2667000"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="' +
+        chart +
+        '"><c:chart xmlns:c="' +
+        chart +
+        '" xmlns:r="' +
+        rel +
+        '" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>',
+    );
+    z.file(
+      "xl/drawings/_rels/drawing" + n + ".xml.rels",
+      prefix +
+        '<Relationship Id="rId1" Type="' +
+        rel +
+        '/chart" Target="../charts/chart' +
+        n +
+        '.xml"/></Relationships>',
+    );
+    z.file(graph, chartXml(s, values[i]));
+    types = types.replace(
+      "</Types>",
+      '<Override PartName="/' +
+        shape +
+        '" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/' +
+        graph +
+        '" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>',
+    );
+  }
+  z.file("[Content_Types].xml", types);
+  return z.generateAsync({ type: "blob", compression: "DEFLATE" });
+}
+export async function chartsOf(bytes) {
+  const z = await JSZip.loadAsync(bytes),
+    charts = {};
+  for (const part of Object.keys(z.files).filter((k) =>
+    /^xl\/charts\/chart\d+.xml$/.test(k),
+  )) {
+    const doc = new DOMParser().parseFromString(
+      await z.file(part).async("string"),
+      "text/xml",
+    );
+    const tags = (el, k) =>
+      Array.from<Element>(el?.getElementsByTagNameNS("*", k) ?? []);
+    const formulas = tags(doc, "ser").map((s) => [
+      tags(tags(s, "cat")[0], "f")[0]?.textContent,
+      tags(tags(s, "val")[0], "f")[0]?.textContent,
+    ]);
+    const match = (f) =>
+      f?.replaceAll("$", "").match(/^(.+)!([A-Z]+)(\d+):[A-Z]+(\d+)$/);
+    const r = match(formulas[0]?.[1]),
+      label = match(formulas[0]?.[0]),
+      compare = match(formulas[1]?.[1]);
+    if (!r || !label) continue;
+    const name = r[1].replace(/^'|'$/g, "").replaceAll("''", "'");
+    const kind = tags(doc, "barChart").length
+      ? "Bar"
+      : tags(doc, "pieChart").length
+        ? "Pie"
+        : tags(doc, "lineChart").length
+          ? "Line"
+          : null;
+    if (kind)
+      charts[name] = {
+        chart: kind,
+        labels: column(label[2]),
+        metric: column(r[2]),
+        start: +r[3] - 1,
+        count: Math.min(1000, +r[4] - r[3] + 1),
+        compare: compare ? column(compare[2]) : -1,
+      };
+  }
+  return charts;
+}
+
+// Read classic Excel notes independently of VML layout and part naming.
+export async function normalizeNotes(bytes: ArrayBuffer) {
+  const zip = await JSZip.loadAsync(bytes),
+    notes = {};
+  let changed = false;
+  const parse = async (path) =>
+    new DOMParser().parseFromString(
+      await zip.file(path).async("string"),
+      "text/xml",
+    );
+  const tags = (node, name) =>
+    Array.from<Element>(node.getElementsByTagNameNS("*", name));
+  const sheets = tags(await parse("xl/workbook.xml"), "sheet");
+  const rels = tags(await parse("xl/_rels/workbook.xml.rels"), "Relationship");
+  for (const sheet of sheets) {
+    const ref = rels
+      .find((n) => n.getAttribute("Id") === sheet.getAttribute("r:id"))
+      ?.getAttribute("Target");
+    if (!ref) continue;
+    const name = ref.split("/").pop(),
+      path = "xl/worksheets/_rels/" + name + ".rels";
+    if (!zip.file(path)) continue;
+    const xml = await parse(path);
+    let rewrite = false;
+    for (const rel of tags(xml, "Relationship")) {
+      const type = rel.getAttribute("Type")?.split("/").pop();
+      if (!["comments", "vmlDrawing"].includes(type)) continue;
+      if (
+        type === "comments" &&
+        rel.getAttribute("TargetMode") !== "External"
+      ) {
+        const target = rel.getAttribute("Target");
+        const part = target.startsWith("/")
+          ? target.slice(1)
+          : "xl/" + target.replace(/^\.\.\//, "");
+        if (zip.file(part)) {
+          const comments = await parse(part),
+            authors = tags(comments, "author");
+          const map = (notes[sheet.getAttribute("sheetId")] = {});
+          for (const c of tags(comments, "comment")) {
+            const key = c.getAttribute("ref");
+            if (/^[A-Z]{1,3}[1-9]\d{0,6}$/.test(key))
+              map[key] = {
+                note: tags(c, "t")
+                  .map((n) => n.textContent)
+                  .join(""),
+                author: authors[+c.getAttribute("authorId")]?.textContent,
+              };
+          }
+        }
+      }
+      rel.remove();
+      rewrite = true;
+    }
+    if (rewrite) {
+      zip.file(path, new XMLSerializer().serializeToString(xml));
+      changed = true;
+    }
+  }
+  return {
+    notes,
+    bytes: changed ? await zip.generateAsync({ type: "arraybuffer" }) : bytes,
+  };
+}

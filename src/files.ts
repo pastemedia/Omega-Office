@@ -1,0 +1,1276 @@
+import { rectangle } from "./ranges";
+import { richWord, hex } from "./wordImport";
+import { decoration } from "./model";
+import { manuscript, thread } from "./review";
+import { workbook, chartsOf, normalizeNotes } from "./xlsx";
+import {
+  letter,
+  prefix,
+  column as colNum,
+  rowNum,
+  sheetColumns,
+  COLUMNS,
+} from "./coordinates";
+import { validate } from "./validate";
+import {
+  clean,
+  project,
+  sheet,
+  slide,
+  dataURL,
+  download,
+  renderSlide,
+  scene,
+} from "./model";
+import Papa from "papaparse";
+import JSZip from "jszip";
+import { calculator } from "./engine";
+export const addr = (x: number, y: number) => letter(x) + (y + 1);
+function excelFormula(text: string, writing: boolean) {
+  return text.replace(
+    /"(?:""|[^"])*"|\b(?:_xlfn\.(?:_xlws\.)?)?(?:SEQUENCE|UNIQUE|SORT|FILTER|TEXTJOIN|XLOOKUP|LET|IFS|SWITCH|MAXIFS|MINIFS)(?=\()/gi,
+    (token) => {
+      if (token.startsWith('"')) return token;
+      const fn = token.split(".").pop().toUpperCase();
+      return writing
+        ? (/^(FILTER|SORT)$/.test(fn) ? "_xlfn._xlws." : "_xlfn.") + fn
+        : fn;
+    },
+  );
+}
+export function grid(s: any) {
+  const rows: any[][] = [[]];
+  for (const [k, v] of Object.entries(s.cells)) {
+    const y = rowNum(k) - 1,
+      x = colNum(k);
+    (rows[y] ??= [])[x] = v;
+  }
+  return rows;
+}
+export function calculate(sheets: any[], arrays?: any[]): any[][][] {
+  if (
+    !sheets.some((s) =>
+      Object.values(s.cells).some(
+        (v) => typeof v === "string" && v.startsWith("="),
+      ),
+    )
+  )
+    return sheets.map((s) => {
+      const rows = grid(s);
+      for (const key of Object.keys(rows))
+        rows[key] = rows[key].map((v) =>
+          typeof v === "string" && v.trim() !== "" && String(+v) === v ? +v : v,
+        );
+      return rows;
+    });
+  const engine = calculator();
+  try {
+    const result = engine.run(sheets);
+    if (arrays) arrays.push(...engine.arrays());
+    return result;
+  } finally {
+    engine.dispose();
+  }
+}
+function csv(s) {
+  const rows = grid(s),
+    out = [],
+    width = Math.max(
+      1,
+      Object.keys(s.cells).reduce((m, k) => Math.max(m, colNum(k) + 1), 0),
+    );
+  let pos = 0;
+  for (const k of Object.keys(rows)) {
+    const y = +k;
+    if (y > pos) out.push("\r\n".repeat(y - pos));
+    out.push(
+      Papa.unparse([Array.from({ length: width }, (_, x) => rows[y][x] ?? "")]),
+    );
+    pos = y;
+  }
+  return new Blob(out);
+}
+async function readSlides(file: File) {
+  let zip = await JSZip.loadAsync(file);
+  const xml = async (path: string) =>
+    new DOMParser().parseFromString(
+      (await zip.file(path)?.async("string")) || "<root/>",
+      "text/xml",
+    );
+  const tags = (n: any, t: string) =>
+    Array.from<Element>(n.getElementsByTagNameNS("*", t));
+  const attr = (e: any, k: string) => e?.getAttribute(k);
+  const rels = async (p: string) =>
+    Object.fromEntries(
+      tags(await xml(p), "Relationship").map((e) => [
+        attr(e, "Id"),
+        attr(e, "Target"),
+      ]),
+    );
+  let pres = await xml("ppt/presentation.xml"),
+    size = tags(pres, "sldSz")[0],
+    sx = 960 / +attr(size, "cx"),
+    sy = 540 / +attr(size, "cy");
+  const order = await rels("ppt/_rels/presentation.xml.rels");
+  const slides = [];
+  for (const id of tags(pres, "sldId")) {
+    let path = order[attr(id, "r:id")].replace(/^\/ppt\//, "");
+    let doc = await xml("ppt/" + path),
+      links = await rels("ppt/slides/_rels/" + path.split("/").pop() + ".rels");
+    const pic = async (el: any) => {
+      let target = links[attr(tags(el, "blip")[0], "r:embed")];
+      if (!target) return;
+      let f = zip.file("ppt/media/" + target.split("/").pop());
+      if (f)
+        return (
+          "data:image/" +
+          (/png$/i.test(target) ? "png" : "jpeg") +
+          ";base64," +
+          (await f.async("base64"))
+        );
+    };
+    let s = slide(),
+      bg = tags(doc, "bg")[0];
+    if (bg)
+      s.bg =
+        (await pic(bg)) ||
+        "#" + (attr(tags(bg, "srgbClr")[0], "val") || "ffffff");
+    for (const shape of Array.from(doc.getElementsByTagName("*")).filter((n) =>
+      ["sp", "pic"].includes(n.localName),
+    )) {
+      let pos = tags(shape, "off")[0],
+        size = tags(shape, "ext")[0],
+        run = tags(shape, "rPr")[0];
+      let item: any = {
+        x: +attr(pos, "x") * sx || 0,
+        y: +attr(pos, "y") * sy || 0,
+        w: +attr(size, "cx") * sx || 720,
+        h: +attr(size, "cy") * sy || 80,
+        size: +attr(run, "sz") * 0.01 || 32,
+        color:
+          "#" + (attr(tags(run || shape, "srgbClr")[0], "val") || "182236"),
+      };
+      item.text = tags(shape, "p")
+        .map((p) =>
+          tags(p, "t")
+            .map((t) => t.textContent)
+            .join(""),
+        )
+        .join("\n");
+      if (shape.localName === "pic") {
+        item.src = await pic(shape);
+        const media = links[attr(tags(shape, "videoFile")[0], "r:link")];
+        if (media && /\.mp4$/i.test(media)) {
+          const clip = zip.file("ppt/media/" + media.split("/").pop());
+          if (clip)
+            item.video =
+              "data:video/mp4;base64," + (await clip.async("base64"));
+        }
+        if (!item.src) continue;
+      } else if (!item.text) {
+        if (!tags(shape, "solidFill").length) continue;
+        item.shape = true;
+      }
+      s.items.push(item);
+    }
+    const effect = tags(doc, "transition")[0]?.firstElementChild?.localName;
+    (s as any).transition =
+      { push: "Push", wipe: "Wipe", zoom: "Zoom", fade: "Fade", cut: "None" }[
+        effect
+      ] ?? "None";
+    const notes = Object.values(links).find(
+      (v) => typeof v === "string" && v.includes("/notesSlides/"),
+    );
+    if (typeof notes === "string") {
+      const doc = await xml("ppt/notesSlides/" + notes.split("/").pop());
+      (s as any).notes = tags(doc, "sp")
+        .filter((v) => attr(tags(v, "ph")[0], "type") === "body")
+        .flatMap((v) =>
+          tags(v, "p").map((p) =>
+            tags(p, "t")
+              .map((t) => t.textContent)
+              .join(""),
+          ),
+        )
+        .join("\n");
+    }
+    slides.push(s);
+  }
+  if (!slides.length) throw Error("No readable slides");
+  return slides;
+}
+export async function openFile(file: File) {
+  const ext = file.name.split(".").pop()!.toLowerCase(),
+    name = file.name.replace(/\.[^.]*$/, "");
+  if (["xls", "ods", "json"].includes(ext))
+    return (await import("./legacy")).legacy(file, name, ext);
+  if (ext === "omega") {
+    let p = JSON.parse(await file.text());
+    validate(p);
+
+    return project(p.type, String(p.name), p.data);
+  }
+  if (["rtf", "odt", "doc"].includes(ext))
+    return project(0, name, {
+      html: clean(await (await import("./exchange")).importText(file, ext)),
+      margin: 70,
+      warnings: [
+        "Text conversion from " +
+          ext.toUpperCase() +
+          " may omit graphics and formatting. Keep your original.",
+      ],
+    });
+  if (ext === "docx" || ext === "txt") {
+    let html = "",
+      layout: any = { margin: 70 };
+    if (ext === "docx") {
+      const m = (await import("mammoth/mammoth.browser.js")).default;
+      const input = await file.arrayBuffer();
+      const zip = await JSZip.loadAsync(input);
+      const xml = new DOMParser().parseFromString(
+        await zip.file("word/document.xml").async("string"),
+        "text/xml",
+      );
+      const tag = (n) => xml.getElementsByTagNameNS("*", n)[0];
+      layout.columns = Math.min(3, +tag("cols")?.getAttribute("w:num") || 1);
+      const relsDoc = new DOMParser().parseFromString(
+        (await zip.file("word/_rels/document.xml.rels")?.async("string")) ||
+          "<r/>",
+        "text/xml",
+      );
+      const parts = new Map(
+        Array.from(relsDoc.getElementsByTagNameNS("*", "Relationship"), (e) => [
+          e.getAttribute("Id"),
+          e.getAttribute("Target"),
+        ]),
+      );
+      const readPart = async (part, type = "default") => {
+        const ref = Array.from(
+          xml.getElementsByTagNameNS("*", part + "Reference"),
+        ).find((n) => n.getAttribute("w:type") === type);
+        const target = parts.get(ref?.getAttribute("r:id"));
+        const f = target
+          ? zip.file(
+              target.startsWith("/") ? target.slice(1) : "word/" + target,
+            )
+          : undefined;
+        if (!f) return "";
+        const x = new DOMParser().parseFromString(
+          await f.async("string"),
+          "text/xml",
+        );
+        if (part === "footer" && type === "default") {
+          const codes =
+            Array.from(
+              x.getElementsByTagNameNS("*", "instrText"),
+              (n) => n.textContent,
+            ).join(" ") +
+            " " +
+            Array.from(x.getElementsByTagNameNS("*", "fldSimple"), (n) =>
+              n.getAttribute("w:instr"),
+            ).join(" ");
+          layout.numbers = /\bPAGE\b/i.test(codes);
+          layout.pageCount = /NUMPAGES/i.test(codes);
+        }
+        return Array.from(x.getElementsByTagNameNS("*", "t"))
+          .filter((el) => !el.closest("fldSimple"))
+          .map((el) => el.textContent)
+          .join("")
+          .replace(
+            part === "footer" && layout.pageCount && type === "default"
+              ? /\s*\/\s*$/
+              : /\s+$/,
+            "",
+          );
+      };
+      layout.titlePage =
+        !!tag("titlePg") &&
+        !["0", "false"].includes(tag("titlePg").getAttribute("w:val"));
+      if (layout.titlePage) {
+        layout.firstHeader = await readPart("header", "first");
+        layout.firstFooter = await readPart("footer", "first");
+      }
+      layout.header = await readPart("header");
+      layout.footer = await readPart("footer");
+      const margin = +tag("pgMar")?.getAttribute("w:left");
+      if (margin > 0) layout.margin = Math.min(180, Math.round(margin / 15));
+      const width = +tag("pgSz")?.getAttribute("w:w"),
+        height = +tag("pgSz")?.getAttribute("w:h");
+      layout.landscape =
+        width > height || tag("pgSz")?.getAttribute("w:orient") === "landscape";
+      layout.paper = Math.min(width, height) === 12240 ? "Letter" : "A4";
+      if (tag("pgMar"))
+        layout.insets = Object.fromEntries(
+          ["left", "right", "top", "bottom"].map((side) => [
+            side,
+            Math.min(
+              240,
+              Math.abs(
+                Number(tag("pgMar").getAttribute("w:" + side) ?? margin) / 15,
+              ),
+            ),
+          ]),
+        );
+
+      const line = +tag("spacing")?.getAttribute("w:line");
+      if (line >= 240 && line <= 720) layout.spacing = line / 240;
+      if (tag("ins") || tag("del")) {
+        const version = (original: boolean) => {
+          const doc = xml.cloneNode(true) as XMLDocument;
+          for (const t of ["ins", "del"])
+            for (const n of Array.from(doc.getElementsByTagNameNS("*", t))) {
+              if ((t === "ins") === original) n.remove();
+              else n.replaceWith(...Array.from(n.childNodes));
+            }
+          for (const n of Array.from(
+            doc.getElementsByTagNameNS("*", "delText"),
+          )) {
+            const t = doc.createElementNS(n.namespaceURI, "w:t");
+            t.textContent = n.textContent;
+            n.replaceWith(t);
+          }
+          return doc;
+        };
+        layout.baseline = clean(
+          await richWord(await JSZip.loadAsync(input), version(true), m, {}),
+        );
+        html = await richWord(zip, version(false), m, layout);
+        layout.warnings = [
+          ...(layout.warnings || []),
+          "Word text revisions became a review comparison. Original authors, dates and formatting revisions are omitted.",
+        ];
+      } else html = await richWord(zip, xml, m, layout);
+    } else {
+      let pre = document.createElement("pre");
+      pre.textContent = await file.text();
+      html = pre.outerHTML;
+    }
+    return project(0, name, { html: clean(html), ...layout });
+  }
+  if (ext === "csv") {
+    let s: any = sheet();
+    Papa.parse<string[]>(await file.text(), {
+      skipEmptyLines: false,
+    }).data.forEach((row, y) =>
+      row.forEach((v, x) => {
+        if (x >= COLUMNS || y >= 1048576)
+          throw Error("Limit of 16384 columns and 1048576 rows");
+        s.cells[addr(x, y)] = v;
+      }),
+    );
+    return project(1, name, [s]);
+  }
+  if (ext === "xlsx" || ext === "xlsm") {
+    const Excel = (await import("exceljs")).default;
+    const wb = new Excel.Workbook();
+    const bytes = await file.arrayBuffer();
+    const charts = await chartsOf(bytes);
+    const normalized = await normalizeNotes(bytes);
+    await wb.xlsx.load(normalized.bytes);
+    if (!wb.worksheets.length) throw Error("Empty workbook");
+    return project(
+      1,
+      name,
+      wb.worksheets.map((ws) => {
+        const s: any = { ...sheet(ws.name), ...charts[ws.name] };
+        s.formats = {};
+        s.extras = normalized.notes[ws.id] || {};
+        s.rowSettings = {};
+        const model = ws.model as any;
+        if (ext === "xlsm")
+          s.warning =
+            "XLSM imported as a copy. Macros are omitted and never run.";
+        s.names = {};
+        for (const { name, ranges } of wb.definedNames.model) {
+          if (ranges.length !== 1 || name.startsWith("_xlnm.")) continue;
+          const ref = ranges[0],
+            pos = ref.lastIndexOf("!"),
+            range = rectangle(ref.slice(pos + 1).replaceAll("$", ""));
+          if (
+            pos > 0 &&
+            ref.slice(0, pos).replace(/^'|'$/g, "").replaceAll("''", "'") ===
+              s.name &&
+            range?.size <= 20000
+          )
+            s.names[name] = range.ref;
+        }
+        s.tables = (ws as any)
+          .getTables()
+          .map((t) => t.model || t)
+          .filter(
+            (t) =>
+              t.headerRow !== false &&
+              !t.totalsRow &&
+              rectangle(t.tableRef || "")?.size <= 20000,
+          )
+          .map((t) => ({ name: t.name, ref: t.tableRef }));
+        s.printHeader = ws.headerFooter?.oddHeader?.replace(/^&C/, "");
+        s.printFooter = ws.headerFooter?.oddFooter
+          ?.replace(/^&L/, "")
+          .replace(/&R&P$/, "");
+        s.pageNumbers = ws.headerFooter?.oddFooter?.endsWith("&R&P");
+        s.repeat = !!ws.pageSetup.printTitlesRow;
+        s.merges = model.merges || [];
+        s.autoFilter = ws.autoFilter;
+        s.state = ws.state;
+        s.hiddenColumns = (ws.columns || [])
+          .filter((c) => c.hidden)
+          .map((c) => c.number);
+        s.printSettings = {
+          orientation: ws.pageSetup.orientation,
+          paperSize: ws.pageSetup.paperSize,
+          margins: ws.pageSetup.margins,
+          printArea: ws.pageSetup.printArea,
+          fitToPage: ws.pageSetup.fitToPage,
+          fitToWidth: ws.pageSetup.fitToWidth,
+          fitToHeight: ws.pageSetup.fitToHeight,
+        };
+        model.rows.forEach((r) => {
+          if (r.height || r.hidden)
+            s.rowSettings[r.number] = { height: r.height, hidden: r.hidden };
+        });
+
+        s.rules = {};
+        for (const block of (ws as any).conditionalFormattings ?? []) {
+          const found = /^([A-Z]{1,3})2:\1(1048576|1000000)$/.exec(block.ref);
+          if (!found) continue;
+          for (const rule of block.rules) {
+            const when = {
+              greaterThan: "Above",
+              lessThan: "Below",
+              equal: "Equal",
+            }[rule.operator];
+            if (when && rule.type === "cellIs")
+              s.rules[found[1]] = {
+                when,
+                target: rule.formulae[0],
+                fill:
+                  "#" +
+                  (rule.style?.fill?.bgColor?.argb?.slice(-6) ?? "ffe199"),
+              };
+          }
+        }
+        s.widths = (ws.columns || [])
+          .slice(0, COLUMNS)
+          .map((col) => col?.width ?? 16);
+        s.freeze = ws.views?.find((v) => v.state === "frozen") ?? null;
+        const generated = new Set<string>();
+        ws.eachRow((row) =>
+          row.eachCell((c) => {
+            if (+c.col > COLUMNS || +c.row > 1048576)
+              throw Error("Limit of 16384 columns and 1048576 rows");
+            if (c.isMerged && c.master.address !== c.address) return;
+            const extra: any = s.extras[c.address] || {};
+            if (c.border) extra.border = c.border;
+            if (c.alignment) extra.alignment = c.alignment;
+            if (c.font) extra.font = c.font;
+            if (c.note) extra.note = c.note;
+            if (c.hyperlink) extra.link = c.hyperlink;
+            if (c.fill) extra.fill = c.fill;
+            if (
+              typeof c.value === "object" &&
+              c.value &&
+              ("richText" in c.value || "error" in c.value)
+            ) {
+              extra.original = c.value;
+              extra.text = c.text;
+            }
+            if (Object.keys(extra).length) s.extras[c.address] = extra;
+            s.cells[c.address] = c.formula
+              ? "=" + excelFormula(c.formula, false)
+              : c.value instanceof Date
+                ? c.value.getTime() / 86400000 + 25569
+                : typeof c.value === "boolean"
+                  ? c.value
+                  : typeof c.value === "string" && c.value.startsWith("=")
+                    ? "'" + c.value
+                    : typeof c.value === "number"
+                      ? c.value
+                      : c.text;
+            const f = c.value as any;
+            if (
+              f?.shareType === "array" &&
+              f.ref &&
+              /^=(UNIQUE|FILTER|SORT|SEQUENCE)\(/i.test(s.cells[c.address])
+            ) {
+              const r = rectangle(f.ref.replaceAll("$", ""));
+              if (r?.size <= 100000 && r.a === c.address)
+                for (let y = r.y; y <= r.bottom; y++)
+                  for (let x = r.x; x <= r.right; x++)
+                    if (x !== r.x || y !== r.y) generated.add(addr(x, y));
+            }
+            if (generated.has(c.address) && !c.formula)
+              delete s.cells[c.address];
+            if (c.dataValidation) {
+              const v = c.dataValidation;
+              if (
+                v.type === "decimal" &&
+                v.operator === "between" &&
+                v.formulae?.length === 2
+              )
+                s.validations = {
+                  ...s.validations,
+                  [c.address]: {
+                    check: "Number",
+                    min: +v.formulae[0],
+                    max: +v.formulae[1],
+                  },
+                };
+              if (v.type === "list" && /^".*"$/.test(String(v.formulae?.[0])))
+                s.validations = {
+                  ...s.validations,
+                  [c.address]: {
+                    check: "List",
+                    list: String(v.formulae[0]).slice(1, -1),
+                  },
+                };
+            }
+            if (c.numFmt) s.formats[c.address] = c.numFmt;
+            s.styles[c.address] = {
+              textAlign: ["left", "center", "right"].includes(
+                c.alignment?.horizontal,
+              )
+                ? c.alignment.horizontal
+                : undefined,
+              textDecoration: c.font?.underline ? "underline" : undefined,
+              fontStyle: c.font?.italic ? "italic" : "normal",
+              color: c.font?.color?.argb
+                ? "#" + c.font.color.argb.slice(-6)
+                : undefined,
+              fontWeight: c.font?.bold ? "bold" : "normal",
+              background:
+                c.fill?.type === "pattern" && c.fill.fgColor?.argb
+                  ? "#" + c.fill.fgColor.argb.slice(-6)
+                  : undefined,
+            };
+          }),
+        );
+        return s;
+      }),
+    );
+  }
+  if (ext === "pptx") return project(2, name, await readSlides(file));
+  if (file.type.startsWith("image/"))
+    return project(3, name, {
+      ratio: "16:9",
+      scenes: [scene(await dataURL(file))],
+    });
+  throw Error(
+    "Choose DOCX, TXT, XLSX, CSV, PPTX, an image or an Omega project",
+  );
+}
+export async function word(d: any, reviewer = "") {
+  let revision = 0,
+    bookmark = 0;
+  const used = new Set<string>();
+  const D = await import("docx"),
+    el = manuscript(d);
+  const footnotes = {};
+  const comments = [];
+  let number = 0;
+  const lists = new Map();
+  el.querySelector("[data-contents]")?.remove();
+  let children: any[] = [];
+  let options: any = {};
+  const margin = Math.round(d.margin * 15);
+  let runs: any[] = [];
+  const flush = () => {
+    if (runs.length)
+      children.push(
+        new D.Paragraph({
+          ...options,
+          spacing: {
+            line: Math.round((d.spacing ?? 1.55) * 240),
+            after: options.after,
+          },
+          children: runs,
+        }),
+      );
+    runs = [];
+  };
+  async function walk(n: any, style: any = {}) {
+    if (n.nodeType === 3) {
+      runs.push(new D.TextRun({ ...style, text: n.textContent }));
+      return;
+    }
+    const t = n.tagName,
+      block = /^(P|DIV|LI|H[1-6]|PRE|TR)$/.test(t);
+    if (t === "SPAN" && reviewer && n.dataset.revision) {
+      const Run =
+        n.dataset.revision === "insert" ? D.InsertedTextRun : D.DeletedTextRun;
+      runs.push(
+        new Run({
+          ...style,
+          text: n.textContent,
+          author: reviewer,
+          id: ++revision,
+          date: new Date().toISOString(),
+        }),
+      );
+      return;
+    }
+    if (
+      t === "SPAN" &&
+      n.dataset.merge &&
+      /^[^"{}\\\r\n]{1,80}$/.test(n.dataset.merge)
+    ) {
+      runs.push(
+        new D.SimpleField(
+          'MERGEFIELD "' + n.dataset.merge + '"',
+          n.textContent,
+        ),
+      );
+      return;
+    }
+    if (t === "SPAN" && /^(Figure|Table|Equation)$/.test(n.dataset.caption)) {
+      runs.push(
+        new D.TextRun({ ...style, text: n.dataset.caption + " " }),
+        new D.SimpleField(
+          "SEQ " + n.dataset.caption + " \\* ARABIC",
+          n.textContent.split(" ").pop(),
+        ),
+      );
+      return;
+    }
+    if (
+      t === "SPAN" &&
+      /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(n.dataset.ref || "")
+    ) {
+      runs.push(
+        new D.SimpleField("REF " + n.dataset.ref + " \\h", n.textContent),
+      );
+      return;
+    }
+    if (t === "SPAN" && n.dataset.comment) {
+      const info = thread(n),
+        id = comments.length;
+      for (const [i, p] of info.posts.entries())
+        comments.push({
+          id: comments.length,
+          author: p.author,
+          children: [new D.Paragraph(p.text)],
+          parentId: i ? id : undefined,
+          resolved: !!info.resolved,
+        });
+      runs.push(new D.CommentRangeStart(id));
+      for (const child of n.childNodes) await walk(child, style);
+      runs.push(new D.CommentRangeEnd(id), new D.CommentReference(id));
+      return;
+    }
+    if (t === "HR" && n.hasAttribute("data-break")) {
+      flush();
+      children.push(new D.Paragraph({ children: [new D.PageBreak()] }));
+      return;
+    }
+    if (
+      t === "A" &&
+      /^(https?:\/\/|mailto:)\S+$/i.test(n.getAttribute("href"))
+    ) {
+      const outer = runs;
+      runs = [];
+      for (const child of n.childNodes)
+        await walk(child, { ...style, color: "1366CA", underline: {} });
+      const inner = runs;
+      runs = outer;
+      runs.push(
+        new D.ExternalHyperlink({
+          link: n.getAttribute("href"),
+          children: inner,
+        }),
+      );
+      return;
+    }
+    if (t === "OL") lists.set(n, "list" + lists.size);
+    if (t === "SUP" && n.dataset.note) {
+      const id = ++number;
+      footnotes[id] = { children: [new D.Paragraph(n.dataset.note)] };
+      runs.push(new D.FootnoteReferenceRun(id));
+      return;
+    }
+    if (t === "TABLE") {
+      flush();
+      const outer = children,
+        rows = [];
+      for (const r of n.rows) {
+        const cells = [];
+        for (const c of r.cells) {
+          children = [];
+          for (const child of c.childNodes)
+            await walk(child, { ...style, bold: c.tagName === "TH" });
+          flush();
+          cells.push(
+            new D.TableCell({
+              width: c.style.width
+                ? { size: parseInt(c.style.width) * 15, type: D.WidthType.DXA }
+                : undefined,
+              borders: hex(c.style.borderColor)
+                ? Object.fromEntries(
+                    ["top", "right", "bottom", "left"].map((side) => [
+                      side,
+                      {
+                        style: D.BorderStyle.SINGLE,
+                        size: 6,
+                        color: hex(c.style.borderColor),
+                      },
+                    ]),
+                  )
+                : undefined,
+              columnSpan: c.colSpan,
+              shading: hex(c.style.backgroundColor)
+                ? {
+                    fill: hex(c.style.backgroundColor),
+                    type: D.ShadingType.CLEAR,
+                  }
+                : undefined,
+              children: children.length ? children : [new D.Paragraph("")],
+            }),
+          );
+        }
+        rows.push(
+          new D.TableRow({
+            children: cells,
+            height: r.style.height
+              ? {
+                  value: parseInt(r.style.height) * 15,
+                  rule: D.HeightRule.ATLEAST,
+                }
+              : undefined,
+            tableHeader: r.dataset.repeat === "yes",
+            cantSplit: true,
+          }),
+        );
+      }
+      children = outer;
+      children.push(
+        new D.Table({
+          rows,
+          width: { size: 100, type: D.WidthType.PERCENTAGE },
+        }),
+      );
+      return;
+    }
+    const old = options;
+    let mark = 0;
+    if (block) {
+      flush();
+      options = {
+        keepNext: n.style.breakAfter === "avoid" || undefined,
+        keepLines: n.style.breakInside === "avoid" || undefined,
+        pageBreakBefore: n.style.breakBefore === "page" || undefined,
+        widowControl: !!d.widows,
+        after: n.style.marginBottom
+          ? Math.round(parseFloat(n.style.marginBottom) * 15)
+          : undefined,
+        indent:
+          n.style.textIndent || n.style.marginLeft
+            ? {
+                firstLine: Math.round(
+                  (parseFloat(n.style.textIndent) || 0) * 15,
+                ),
+                left: Math.round((parseFloat(n.style.marginLeft) || 0) * 15),
+              }
+            : undefined,
+        alignment: {
+          left: "left",
+          right: "right",
+          center: "center",
+          justify: "both",
+        }[n.style.textAlign || n.align],
+        heading: /^H[1-6]$/.test(t)
+          ? D.HeadingLevel["HEADING_" + t[1]]
+          : undefined,
+        bullet:
+          t === "LI" && n.parentElement.tagName !== "OL"
+            ? { level: 0 }
+            : undefined,
+        numbering:
+          t === "LI" && lists.has(n.parentElement)
+            ? { reference: lists.get(n.parentElement), level: 0 }
+            : undefined,
+      };
+    }
+    if (
+      block &&
+      /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(n.dataset.bookmark || "") &&
+      !used.has(n.dataset.bookmark.toLowerCase())
+    ) {
+      used.add(n.dataset.bookmark.toLowerCase());
+      mark = ++bookmark;
+      runs.push(new D.BookmarkStart(n.dataset.bookmark, mark));
+    }
+    if (t === "BR") runs.push(new D.TextRun({ break: 1 }));
+    if (t === "IMG" && n.src.startsWith("data:image")) {
+      await n.decode();
+      const side = n.style.cssFloat,
+        floating = side === "left" || side === "right";
+      let width = Math.min(
+        n.naturalWidth,
+        Math.floor(
+          (570 / (d.columns || 1)) *
+            (n.style.width.endsWith("%")
+              ? parseFloat(n.style.width) / 100
+              : floating
+                ? 0.43
+                : 1),
+        ),
+      );
+      let c = document.createElement("canvas");
+      c.width = n.naturalWidth;
+      c.height = n.naturalHeight;
+      c.getContext("2d")!.drawImage(n, 0, 0);
+      runs.push(
+        new D.ImageRun({
+          type: "png",
+          data: Uint8Array.from(atob(c.toDataURL().split(",")[1]), (s) =>
+            s.charCodeAt(0),
+          ),
+          floating: floating
+            ? {
+                horizontalPosition: {
+                  relative: D.HorizontalPositionRelativeFrom.COLUMN,
+                  align:
+                    side === "left"
+                      ? D.HorizontalPositionAlign.LEFT
+                      : D.HorizontalPositionAlign.RIGHT,
+                },
+                verticalPosition: {
+                  relative: D.VerticalPositionRelativeFrom.PARAGRAPH,
+                  offset: 0,
+                },
+                wrap: { type: D.TextWrappingType.SQUARE },
+                margins: { left: 90000, right: 90000 },
+              }
+            : undefined,
+          transformation: {
+            width,
+            height: Math.round((width * c.height) / c.width),
+          },
+        }),
+      );
+    }
+    for (let child of n.childNodes)
+      await walk(child, {
+        ...style,
+        smallCaps: n.style.fontVariant === "small-caps" || style.smallCaps,
+        bold:
+          n.style.fontWeight === "700" ||
+          n.style.fontWeight === "bold" ||
+          style.bold ||
+          /^(STRONG|B|H[1-6])$/.test(t),
+        italics:
+          n.style.fontStyle === "italic" || style.italics || /^(I|EM)$/.test(t),
+        size: n.style.fontSize?.endsWith("pt")
+          ? Math.round(parseFloat(n.style.fontSize) * 2)
+          : /^H[1-6]$/.test(t)
+            ? [0, 44, 36, 30, 26, 24, 22][+t[1]]
+            : t === "FONT" && n.size
+              ? [0, 15, 20, 24, 27, 36, 48, 72][+n.size]
+              : style.size,
+        font: n.face || n.style.fontFamily?.replace(/["']/g, "") || style.font,
+        strike: style.strike || ["S", "STRIKE", "DEL"].includes(t),
+        subScript: t === "SUB" || style.subScript,
+        superScript: t === "SUP" || style.superScript,
+        shading: hex(n.style.backgroundColor)
+          ? { type: D.ShadingType.CLEAR, fill: hex(n.style.backgroundColor) }
+          : style.shading,
+        color: hex(n.style.color) || hex(n.color) || style.color,
+        underline: t === "U" ? {} : style.underline,
+      });
+    if (mark) runs.push(new D.BookmarkEnd(mark));
+    if (t === "TD") runs.push(new D.TextRun("    "));
+    if (block) {
+      flush();
+      options = old;
+    }
+  }
+  await walk(el, {
+    font: d.font || "Arial",
+    size: (d.points ?? 12) * 2,
+    characterSpacing: Math.round((d.tracking ?? 0) * 15),
+  });
+  flush();
+  return D.Packer.toBlob(
+    new D.Document({
+      numbering: {
+        config: Array.from(lists.values(), (reference) => ({
+          reference,
+          levels: [
+            {
+              level: 0,
+              format: D.LevelFormat.DECIMAL,
+              text: "%1.",
+              alignment: D.AlignmentType.LEFT,
+              style: { paragraph: { indent: { left: 720, hanging: 360 } } },
+            },
+          ],
+        })),
+      },
+      footnotes,
+      comments: comments.length ? { children: comments } : undefined,
+      features: { updateFields: true },
+      sections: [
+        {
+          children: d.toc
+            ? [
+                new D.TableOfContents("Contents", {
+                  hyperlink: true,
+                  headingStyleRange: "1-3",
+                }),
+                ...children,
+              ]
+            : children,
+          headers:
+            d.header || d.titlePage
+              ? {
+                  first: d.titlePage
+                    ? new D.Header({
+                        children: [new D.Paragraph(d.firstHeader || "")],
+                      })
+                    : undefined,
+                  default: new D.Header({
+                    children: [new D.Paragraph({ text: d.header || "" })],
+                  }),
+                }
+              : undefined,
+          properties: {
+            titlePage: d.titlePage,
+            column: { count: d.columns ?? 1, space: 390, equalWidth: true },
+            page: {
+              size: {
+                ...(d.paper === "Letter"
+                  ? { width: 12240, height: 15840 }
+                  : { width: 11906, height: 16838 }),
+                orientation: d.landscape
+                  ? D.PageOrientation.LANDSCAPE
+                  : D.PageOrientation.PORTRAIT,
+              },
+              margin: {
+                left: margin,
+                right: margin,
+                top: margin,
+                bottom: margin,
+                ...Object.fromEntries(
+                  Object.entries<number>(d.insets || {}).map(([k, v]) => [
+                    k,
+                    Math.round(v * 15),
+                  ]),
+                ),
+              },
+            },
+          },
+          footers:
+            d.numbers || d.footer || d.titlePage
+              ? {
+                  first: d.titlePage
+                    ? new D.Footer({
+                        children: [new D.Paragraph(d.firstFooter || "")],
+                      })
+                    : undefined,
+                  default: new D.Footer({
+                    children: [
+                      new D.Paragraph({
+                        alignment: D.AlignmentType.CENTER,
+                        children: [
+                          new D.TextRun({
+                            children: [
+                              d.footer || "",
+                              ...(d.numbers
+                                ? [
+                                    "  ",
+                                    D.PageNumber.CURRENT,
+                                    ...(d.pageCount
+                                      ? [" / ", D.PageNumber.TOTAL_PAGES]
+                                      : []),
+                                  ]
+                                : []),
+                            ],
+                          }),
+                        ],
+                      }),
+                    ],
+                  }),
+                }
+              : undefined,
+        },
+      ],
+    }),
+  );
+}
+export async function output(p: any, ext: string, index = 0) {
+  let d = p.data,
+    b: Blob;
+  if (ext === "omega") b = new Blob([JSON.stringify(p)]);
+  else if (["rtf", "odt", "epub"].includes(ext))
+    b = await (await import("./exchange")).exportText(d, p.name, ext);
+  else if (ext === "docx") b = await word(d);
+  else if (ext === "txt")
+    b = new Blob([(document.querySelector(".page") as HTMLElement).innerText]);
+  else if (ext === "ods") b = (await import("./legacy")).ods(d, calculate(d));
+  else if (ext === "csv") b = csv(d[index]);
+  else if (ext === "xlsx") {
+    const Excel = (await import("exceljs")).default;
+    let wb = new Excel.Workbook(),
+      arrays = [],
+      values = calculate(d, arrays);
+    wb.calcProperties.fullCalcOnLoad = true;
+    d.forEach((s, i) => {
+      let ws = wb.addWorksheet(s.name);
+      if (s.printHeader || s.printFooter || s.pageNumbers)
+        ws.headerFooter = {
+          oddHeader: s.printHeader ? "&C" + s.printHeader : "",
+          oddFooter:
+            (s.printFooter ? "&L" + s.printFooter : "") +
+            (s.pageNumbers ? "&R&P" : ""),
+        };
+      if (s.repeat) ws.pageSetup.printTitlesRow = "1:1";
+      for (const [n, ref] of Object.entries(s.names || {}))
+        wb.definedNames.add("'" + s.name.replaceAll("'", "''") + "'!" + ref, n);
+      if (s.state) ws.state = s.state;
+      if (s.autoFilter) ws.autoFilter = s.autoFilter;
+      if (s.printSettings) Object.assign(ws.pageSetup, s.printSettings);
+      for (const n of s.hiddenColumns || []) ws.getColumn(n).hidden = true;
+      for (const [y, props] of Object.entries<any>(s.rowSettings || {})) {
+        const row = ws.getRow(+y);
+        row.height = props.height;
+        row.hidden = props.hidden;
+      }
+      if (s.freeze) ws.views = [s.freeze];
+      for (const [col, r] of Object.entries<any>(s.rules ?? {})) {
+        if (!/^[A-Z]{1,3}$/.test(col)) continue;
+        if (
+          ["Above", "Below", "Equal"].includes(r.when) &&
+          Number.isFinite(+r.target)
+        ) {
+          ws.addConditionalFormatting({
+            ref: col + "2:" + col + "1048576",
+            rules: [
+              {
+                type: "cellIs",
+                priority: 1,
+                operator: {
+                  Above: "greaterThan",
+                  Below: "lessThan",
+                  Equal: "equal",
+                }[r.when],
+                formulae: [+r.target],
+                style: {
+                  fill: {
+                    type: "pattern",
+                    pattern: "solid",
+                    bgColor: { argb: "FF" + r.fill.slice(1) },
+                  },
+                },
+              },
+            ],
+          });
+        }
+      }
+      s.widths?.forEach((w, x) => {
+        if (w) ws.getColumn(x + 1).width = w;
+      });
+      for (let key of new Set([
+        ...Object.keys(s.cells),
+        ...Object.keys(s.styles),
+        ...Object.keys(s.formats || {}),
+        ...Object.keys(s.extras || {}),
+      ])) {
+        let c = ws.getCell(key),
+          v = s.cells[key],
+          style = s.styles[key];
+        const extra = s.extras?.[key] || {};
+        if (extra.border) c.border = extra.border;
+        if (style?.border)
+          c.border =
+            style.border === "none"
+              ? {}
+              : Object.fromEntries(
+                  ["top", "bottom", "left", "right"].map((side) => [
+                    side,
+                    {
+                      style: "thin",
+                      color: { argb: "FF" + style.border.slice(-6) },
+                    },
+                  ]),
+                );
+        if (extra.note) c.note = extra.note;
+        if (extra.fill) c.fill = extra.fill;
+        if (extra.alignment || style?.textAlign)
+          c.alignment = {
+            ...extra.alignment,
+            ...(style?.textAlign ? { horizontal: style.textAlign } : {}),
+          };
+        c.value =
+          String(v).startsWith("=") && s.formats?.[key] !== "@"
+            ? {
+                formula: excelFormula(v.slice(1), true),
+                ...(arrays[i]?.[key]
+                  ? { ref: arrays[i][key], shareType: "array" as const }
+                  : {}),
+                result: values[i][+c.row - 1]?.[+c.col - 1],
+              }
+            : extra.original && v === extra.text
+              ? extra.original
+              : extra.link && v
+                ? { text: String(v), hyperlink: extra.link }
+                : typeof v === "string" && v.startsWith("'=")
+                  ? v.slice(1)
+                  : (v ?? null);
+        const rule =
+          s.rules?.[prefix(key)]?.check && rowNum(key) > 1
+            ? s.rules[prefix(key)]
+            : s.validations?.[key];
+        if (rule?.check === "Number")
+          c.dataValidation = {
+            type: "decimal",
+            operator: "between",
+            allowBlank: true,
+            showErrorMessage: true,
+            formulae: [rule.min, rule.max],
+          };
+        if (rule?.check === "List")
+          c.dataValidation = {
+            type: "list",
+            allowBlank: true,
+            showErrorMessage: true,
+            formulae: ['"' + rule.list.replaceAll('"', '""') + '"'],
+          };
+        if (s.formats?.[key]) c.numFmt = s.formats[key];
+        if (style)
+          c.font = {
+            ...extra.font,
+            underline:
+              style.textDecoration === "underline"
+                ? extra.font?.underline || true
+                : false,
+            bold: style.fontWeight === "bold",
+            italic: style.fontStyle === "italic",
+            color: style.color
+              ? { argb: "FF" + style.color.slice(1) }
+              : extra.font?.color,
+          };
+        if (style?.background)
+          c.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: "FF" + style.background.slice(1) },
+          };
+      }
+      for (const ref of Object.values<string>(arrays[i] || {})) {
+        const r = rectangle(ref);
+        for (let y = r.y; y <= r.bottom; y++)
+          for (let x = r.x; x <= r.right; x++) {
+            const key = addr(x, y);
+            if (
+              key !== r.a &&
+              s.cells[key] == null &&
+              values[i][y]?.[x] != null
+            )
+              ws.getCell(key).value = values[i][y][x];
+          }
+      }
+      for (const t of s.tables || []) {
+        const r = rectangle(t.ref);
+        const row = (y) =>
+          Array.from(
+            { length: r.right - r.x + 1 },
+            (_, i) => ws.getCell(y + 1, r.x + i + 1).value,
+          );
+        const headers = row(r.y);
+        if (
+          headers.some((h) => typeof h !== "string" || !h.trim()) ||
+          new Set(headers.map((h) => String(h).toLowerCase())).size !==
+            headers.length
+        )
+          throw Error("Use distinct text headers for " + t.ref);
+        ws.addTable({
+          name: t.name,
+          ref: r.a,
+          headerRow: true,
+          totalsRow: false,
+          columns: headers.map((h) => ({
+            name: String(h),
+            filterButton: true,
+          })),
+          rows: Array.from({ length: r.bottom - r.y }, (_, i) =>
+            row(r.y + i + 1),
+          ),
+          style: { theme: "TableStyleMedium4", showRowStripes: true },
+        });
+      }
+      for (const ref of s.merges || []) ws.mergeCellsWithoutStyle(ref);
+    });
+    b = await workbook(await wb.xlsx.writeBuffer(), d, values, arrays);
+  } else if (ext === "png")
+    b = await (await fetch(await renderSlide(d[index]))).blob();
+  else if (ext === "pptx") {
+    const PPT = (await import("pptxgenjs")).default;
+    let deck = new PPT();
+    for (let s of d) {
+      let a = deck.addSlide();
+      if (s.notes) a.addNotes(s.notes);
+      a.background = s.bg.startsWith("data:")
+        ? { data: s.bg }
+        : { color: s.bg.replace("#", "") };
+      for (let item of [...decoration(s), ...s.items]) {
+        const opts = {
+            x: item.x / 72,
+            y: item.y / 72,
+            w: item.w / 72,
+            h: item.h / 72,
+          },
+          color = item.color?.replace("#", "").replace("white", "FFFFFF");
+        if (item.video)
+          a.addMedia({
+            ...opts,
+            type: "video",
+            data: item.video,
+            cover: item.src,
+          });
+        else if (item.src) a.addImage({ ...opts, data: item.src });
+        else if (item.shape)
+          a.addShape(deck.ShapeType.rect, {
+            ...opts,
+            fill: { color },
+            line: { color },
+          });
+        else
+          a.addText(item.text, {
+            ...opts,
+            fontSize: item.size,
+            bold: true,
+            color,
+            margin: 0,
+            valign: "top",
+          });
+      }
+    }
+    const archive = await JSZip.loadAsync(
+      (await deck.write({ outputType: "arraybuffer" })) as ArrayBuffer,
+    );
+    for (let i = 0; i < d.length; i++) {
+      const path = "ppt/slides/slide" + (i + 1) + ".xml";
+      const xml = await archive.file(path).async("string");
+      const effect = {
+        Move: "<p:fade/>",
+        Fade: "<p:fade/>",
+        None: "<p:cut/>",
+        Push: '<p:push dir="l"/>',
+        Wipe: '<p:wipe dir="r"/>',
+        Zoom: '<p:zoom dir="in"/>',
+      }[d[i].transition ?? "Fade"];
+      if (typeof effect === "string")
+        archive.file(
+          path,
+          xml.replace(
+            /(<\/p:clrMapOvr>|<p:clrMapOvr[^>]*\/>)/,
+            "$1<p:transition spd='med'>" + effect + "</p:transition>",
+          ),
+        );
+    }
+    b = await archive.generateAsync({ type: "blob", compression: "DEFLATE" });
+  } else if (ext === "pdf") {
+    if (!window.office) return window.print();
+    return window.office.save(p.name + ".pdf", null);
+  } else throw Error("Unknown format");
+  return download(p.name + "." + ext, b);
+}
