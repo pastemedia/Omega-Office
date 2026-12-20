@@ -26,13 +26,27 @@ await run(async (p, app) => {
   await p.getByText("Field Notes", { exact: true }).first().click();
   await p.getByLabel("Header").fill("Windows persistence test");
   await p.getByText("Saved locally", { exact: true }).waitFor();
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer(),
-  );
-  await p
-    .getByText("Field Notes", { exact: true })
-    .first()
-    .waitFor({ timeout: 20000 });
+  // The old Playwright page target is invalid after a forced crash.
+  await app.evaluate(({ BrowserWindow }) => new Promise((resolve, reject) => {
+    const wc = BrowserWindow.getAllWindows()[0].webContents;
+    const timer = setTimeout(() => reject(new Error("Recovery timed out")), 20000);
+    wc.once("did-finish-load", async () => {
+      clearTimeout(timer);
+      try {
+        await wc.executeJavaScript(`new Promise((ok, fail) => {
+          const end = Date.now() + 15000;
+          const check = () => {
+            if (document.body.innerText.includes("Field Notes")) return ok(true);
+            if (Date.now() > end) return fail(new Error("Missing recovered project"));
+            setTimeout(check, 150);
+          };
+          check();
+        })`);
+        resolve(true);
+      } catch (error) { reject(error); }
+    });
+    wc.forcefullyCrashRenderer();
+  }));
 });
 await run(async (p) => {
   await p.getByText("Field Notes", { exact: true }).first().click();
