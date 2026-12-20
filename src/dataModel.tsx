@@ -57,6 +57,16 @@ export function report(data, values, cfg) {
       lookup.set(k, row);
     }
   }
+  if (cfg.filter != null && cfg.filter >= 0) {
+    if (!fact.fields[cfg.filter]) throw Error("Check filter field");
+    if (cfg.match != null) {
+      fact.rows = fact.rows.filter(
+        (row) => JSON.stringify(norm(row[cfg.filter])) === cfg.match,
+      );
+      if (!fact.rows.length)
+        throw Error("No matching rows. Choose a different filter.");
+    }
+  }
   const groups = new Map();
   if (!dimension.fields[cfg.group]) throw Error("Check grouping column");
   for (const row of fact.rows) {
@@ -103,11 +113,62 @@ export function report(data, values, cfg) {
   function compute(rows) {
     const prior = new Map();
     return measures.map(([label], index) => {
-      function evaluate(row = null) {
+      function evaluate(row = null, scope = rows, limit = index, depth = 0) {
+        if (depth > 32) throw Error("Too many nested measure references");
         function resolve(token, params) {
           if (--budget < 0)
             throw Error("Simplify the report or reduce the range.");
           const fn = token.toUpperCase();
+          if (params && fn === "RELATED") {
+            if (!linked || !row || params.length !== 1)
+              throw Error(
+                "Use RELATED(Lookup[Column]) inside a row expression",
+              );
+            const ref = params[0]((name, args) => {
+              const m = name.match(/^(.+?)\[([^\]]+)\]$/);
+              if (
+                args ||
+                !m ||
+                norm(m[1].replace(/^'|'$/g, "").replaceAll("''", "'")) !==
+                  norm(cfg.related)
+              )
+                throw Error("Use a column from " + cfg.related);
+              const col = dimension.fields.map(norm).indexOf(norm(m[2]));
+              if (col < 0) throw Error("Unknown related column " + name);
+              return { col };
+            });
+            if (!Number.isInteger(ref?.col))
+              throw Error("Expected a lookup column");
+            return lookup.get(norm(row[cfg.many]))?.[ref.col] ?? null;
+          }
+          if (params && fn === "FILTER") {
+            const source = params[0]?.(resolve)?.rows;
+            if (row || params.length !== 2 || !Array.isArray(source))
+              throw Error("Use FILTER(Source, condition)");
+            return {
+              rows: source.filter((item) => {
+                if (--budget < 0) throw Error("Report limit reached");
+                const pass = params[1](evaluate(item, scope, limit, depth + 1));
+                if (typeof pass !== "boolean")
+                  throw Error("FILTER requires a comparison");
+                return pass;
+              }),
+            };
+          }
+          if (params && fn === "CALCULATE") {
+            if (row || params.length < 2)
+              throw Error(
+                "Use CALCULATE(expression, FILTER(Source, condition))",
+              );
+            let subset = scope;
+            for (const filter of params.slice(1)) {
+              const result = filter(evaluate(null, subset, limit, depth + 1));
+              if (!Array.isArray(result?.rows))
+                throw Error("Use FILTER as the CALCULATE filter");
+              subset = result.rows;
+            }
+            return params[0](evaluate(null, subset, limit, depth + 1));
+          }
           if (params && fn === "IF" && [2, 3].includes(params.length))
             return params[0](resolve)
               ? params[1](resolve)
@@ -116,14 +177,16 @@ export function report(data, values, cfg) {
             params &&
             ["SUMX", "AVERAGEX", "MINX", "MAXX", "COUNTX"].includes(fn)
           ) {
-            if (row || params.length !== 2 || !params[0](resolve)?.rows)
+            const source = params[0]?.(resolve)?.rows;
+            if (row || params.length !== 2 || !Array.isArray(source))
               throw Error("Use " + fn + "(Source, expression)");
             let count = 0,
               total = 0,
               lo = Infinity,
               hi = -Infinity;
-            for (const item of rows) {
-              const v = params[1](evaluate(item));
+            for (const item of source) {
+              if (--budget < 0) throw Error("Report limit reached");
+              const v = params[1](evaluate(item, scope, limit, depth + 1));
               if (v == null) continue;
               if (!Number.isFinite(v))
                 throw Error("Expected a numeric row expression");
@@ -152,9 +215,16 @@ export function report(data, values, cfg) {
               .replaceAll("''", "'");
             if (qualifier && norm(qualifier) !== norm(cfg.source))
               throw Error("Use columns from " + cfg.source);
-            if (!m) return { rows: true };
-            if (!row && !qualifier && prior.has(norm(m[2])))
-              return prior.get(norm(m[2]));
+            if (!m) return { rows: scope };
+            if (!row && !qualifier && prior.has(norm(m[2]))) {
+              const at = measures.findIndex(
+                ([label]) => norm(label) === norm(m[2]),
+              );
+              if (at >= limit) throw Error("Use earlier measures only");
+              return scope === rows
+                ? prior.get(norm(m[2]))
+                : programs[at](evaluate(null, scope, at, depth + 1));
+            }
             const col = fact.fields.map(norm).indexOf(norm(m[2]));
             if (col < 0) throw Error("Unknown column or measure " + token);
             return row ? row[col] : { col };
@@ -162,13 +232,13 @@ export function report(data, values, cfg) {
           if (name === "DIVIDE" && [2, 3].includes(args.length))
             return args[1] === 0 ? (args[2] ?? null) : args[0] / args[1];
           if (name === "COUNTROWS" && args.length === 1 && args[0]?.rows)
-            return rows.length;
+            return args[0].rows.length;
           if (args.length !== 1 || !Number.isInteger(args[0]?.col))
             throw Error("Check DAX function " + token);
-          budget -= rows.length;
+          budget -= scope.length;
           if (budget < 0)
             throw Error("Reduce the number of measures or source rows");
-          const values = rows.map((r) => r[args[0].col]);
+          const values = scope.map((r) => r[args[0].col]);
           if (name === "DISTINCTCOUNT") return new Set(values.map(norm)).size;
           if (name === "COUNTA") return values.filter((v) => v != null).length;
           if (name === "COUNTBLANK")
@@ -249,6 +319,20 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
   }
   const left = fields(cfg.source, cfg.ref),
     right = cfg.related ? fields(cfg.related, cfg.relatedRef) : left;
+  const choices = React.useMemo(() => {
+    const entries = new Map<string, string>();
+    if (cfg.filter >= 0) {
+      try {
+        for (const row of table(data, values, cfg.source, cfg.ref).rows) {
+          const v = row[cfg.filter];
+          entries.set(JSON.stringify(norm(v)), String(v ?? "(blank)"));
+        }
+      } catch {
+        /* Preview supplies the range validation message. */
+      }
+    }
+    return entries;
+  }, [data, values, cfg.source, cfg.ref, cfg.filter]);
   function pick(label, k, list) {
     return (
       <label>
@@ -375,11 +459,46 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
             </select>
           </label>
         </div>
+        <div className="line10">
+          <label>
+            Filter field
+            <select
+              aria-label="Filter field"
+              value={cfg.filter ?? -1}
+              onChange={(e) => patch({ filter: +e.target.value, match: null })}
+            >
+              <option value={-1}>No filter</option>
+              {left.map((v, i) => (
+                <option key={i} value={i}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          {cfg.filter >= 0 && (
+            <label>
+              Filter value
+              <select
+                aria-label="Filter value"
+                value={cfg.match ?? ""}
+                onChange={(e) => patch({ match: e.target.value || null })}
+              >
+                <option value="">All values</option>
+                {Array.from(choices, ([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
         <small>
           Enter one DAX measure per line. Use SUM, MIN, MAX, COUNT, COUNTA,
           COUNTBLANK, COUNTROWS, AVERAGE, DISTINCTCOUNT or DIVIDE. Reference
           earlier measures in brackets. For row calculations, use SUMX,
-          AVERAGEX, COUNTX, MINX, MAXX and IF.
+          AVERAGEX, COUNTX, MINX, MAXX, RELATED and IF. Use FILTER inside
+          CALCULATE to narrow the current group.
         </small>
         <textarea
           style={{

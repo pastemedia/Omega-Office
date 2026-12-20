@@ -1,4 +1,4 @@
-# Omega Office 0.15.0
+# Omega Office 0.16.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -17,11 +17,29 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
 
+## What's new in 0.16
+
+**Writer** keeps vertically merged rows together in Book layout, including overlapping groups. A group must fit on one page with any repeating headers.
+
+**Sheets** adds TRIMMEAN, KURT and PERMUTATIONA. The worksheet macro preview now accepts Do While, Do Until, Loop While, Loop Until, Exit Do and Exit For. Preview stops at the interpreter limit and discards pending edits on failure. Embedded Office macros remain inactive.
+
+**Data model** adds a field and value filter. Select a source value to restrict rows before grouping, splitting columns and calculating totals. Choose All values to remove the restriction. Saved Omega reports retain the selection for refresh.
+
+Use FILTER to narrow a table in an iterator or CALCULATE. RELATED reads a column from the configured lookup table during row evaluation. For example, with a Sales table linked by customer ID to Customers, enter these measures in order.
+
+```dax
+Revenue = SUM(Sales[Budget])
+Large = CALCULATE([Revenue], FILTER(Sales, Sales[Budget] > 200))
+West = COUNTROWS(FILTER(Sales, RELATED(Customers[Area]) = "West"))
+```
+
+CALCULATE supports table filters within the current group. This implementation handles one lookup relationship and numeric measures. Native Excel Power Pivot model loading, arbitrary DAX context transitions and many-to-many relationships remain unsupported.
+
 ## What's new in 0.15
 
 ### Writer tables across pages
 
-**Book layout** now splits simple top-level tables between complete rows. Use **Table tools → Repeat header** to repeat the heading on continuation pages. DOCX import respects both enabled and disabled repeat flags. Nested tables, vertical merges, table footers and individual rows taller than the print area can still require manual splitting.
+**Book layout** now splits simple top-level tables between complete rows. Use **Table tools → Repeat header** to repeat the heading on continuation pages. DOCX import respects both enabled and disabled repeat flags. Nested tables, merges crossing a header boundary, table footers and individual rows taller than the print area can still require manual splitting.
 
 ### Worksheet conditions
 

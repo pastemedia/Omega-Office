@@ -48,6 +48,14 @@ export async function scenarios(p, dir, native = false) {
       new TableRow({
         tableHeader: i === 0,
         children: [
+          ...(i === 0 || i % 3 === 1
+            ? [
+                new TableCell({
+                  rowSpan: i ? 3 : 1,
+                  children: [new Paragraph("")],
+                }),
+              ]
+            : []),
           new TableCell({
             children: [new Paragraph(i ? "Item " + i : "Product list")],
           }),
@@ -79,6 +87,10 @@ export async function scenarios(p, dir, native = false) {
     ),
     Array.from({ length: 90 }, (_, i) => "Item " + (i + 1)),
   );
+  assert.equal(await fragments.locator('[rowspan="3"]').count(), 30);
+  for (const fragment of await fragments.all()) {
+    assert.equal((await fragment.locator("tbody tr").count()) % 3, 0);
+  }
   await shot("Table");
   await click("← Editor");
   await home();
@@ -100,6 +112,9 @@ export async function scenarios(p, dir, native = false) {
     ["C", "East"],
   ]);
   const formulas = {
+    E9: "TRIMMEAN(B2:B6,0.4)",
+    F9: "PERMUTATIONA(4,3)",
+    G9: "KURT(K2:K5)",
     E8: 'AVERAGEIFS(B2:B6,A2:A6,"A",C2:C6,">=100")',
     F8: "PERCENTRANK.INC(B2:B6,200)",
     G8: "PERCENTRANK.EXC(B2:B6,200)",
@@ -116,6 +131,8 @@ export async function scenarios(p, dir, native = false) {
   };
   sales.getCell("K2").value = 1;
   sales.getCell("K3").value = 2;
+  sales.getCell("K4").value = 3;
+  sales.getCell("K5").value = 4;
   sales.getCell("L2").value = -100;
   sales.getCell("L3").value = 110;
   sales.getCell("M2").value = 44000;
@@ -126,6 +143,9 @@ export async function scenarios(p, dir, native = false) {
   await load("Metrics.xlsx");
   await p.locator(".sheetTabs").getByText("Sales").waitFor();
   for (const [k, v] of Object.entries({
+    E9: 700 / 3,
+    F9: 64,
+    G9: -1.2,
     E8: 350,
     F8: 0.25,
     G8: 0.333,
@@ -173,6 +193,30 @@ Next i`);
     ["N6", "Large"],
   ])
     assert.equal(await label(k).inputValue(), v);
+  await editor.fill("Do\nCells(2,14).Value = 0\nLoop");
+  await click("Preview macro");
+  await p.getByText("Macro limit reached").waitFor();
+  await p.locator(".toast").click();
+  assert.equal(await label("N2").inputValue(), "Small");
+  await editor.fill(`i = 2
+Do While i <= 6
+  If Cells(i,2).Value > 200 Then
+    Exit Do
+  End If
+  i = i + 1
+Loop
+Do
+  i = i - 1
+Loop Until i = 3
+For j = 1 To 10
+  If j = 4 Then
+    Exit For
+  End If
+Next j
+Cells(7, 14).Value = i + j`);
+  await click("Preview macro");
+  await click("Apply macro");
+  assert.equal(await label("N7").inputValue(), "7");
   await editor.fill(example);
   await click("Preview macro");
   await p.getByText("7 cells targeted").waitFor();
@@ -236,6 +280,31 @@ Next i`);
     ["I4", "2"],
   ])
     assert.equal(await label(k).inputValue(), v, k);
+  await click("Edit data model");
+  await label("Report columns").selectOption("-1");
+  await label("DAX measures").fill(`Revenue = SUM(Sales[Budget])
+Large = CALCULATE([Revenue], FILTER(Sales, Sales[Budget] > 200))
+West = COUNTROWS(FILTER(Sales, RELATED(Customers[Area]) = "West"))
+Balance = SUMX(FILTER(Sales, Sales[Spent] >= 100), Sales[Budget] - Sales[Spent])`);
+  await label("Filter field").selectOption("0");
+  await label("Filter value").selectOption({ label: "A" });
+  await p.getByText("Grand total", { exact: true }).waitFor();
+  await shot("Filtered");
+  p.once("dialog", (d) => d.accept());
+  await click("Refresh report");
+  await p.waitForFunction(
+    () => document.querySelector('[aria-label="B3"]')?.value === "900",
+  );
+  for (const [k, v] of [
+    ["A3", "Grand total"],
+    ["C3", "500"],
+    ["D3", "3"],
+    ["E3", "300"],
+  ])
+    assert.equal(await label(k).inputValue(), v, k);
+  console.log(
+    "Merged row groups, conditional loops and rollback, KURT, TRIMMEAN, PERMUTATIONA, DAX filters and related lookups passed",
+  );
   console.log(
     "Table continuation, AVERAGEIFS, percentile ranks, VBA branches, matrix totals and row measures passed",
   );

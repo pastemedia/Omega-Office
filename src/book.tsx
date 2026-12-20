@@ -206,11 +206,7 @@ export function Book({ data, update, close, name, notice }) {
           if (n.hasAttribute("data-break")) continue;
           // Split simple tables only at row boundaries. Preserve the table's
           // column settings and repeat leading header rows on continuation pages.
-          if (
-            n.tagName === "TABLE" &&
-            !n.querySelector("table,[rowspan]:not([rowspan='1'])") &&
-            !n.tFoot
-          ) {
+          if (n.tagName === "TABLE" && !n.querySelector("table") && !n.tFoot) {
             const rows = Array.from<HTMLTableRowElement>(n.rows);
             let first = 0;
             while (
@@ -219,7 +215,25 @@ export function Book({ data, update, close, name, notice }) {
                 rows[first].dataset.repeat === "yes")
             )
               first++;
-            if (first < rows.length) {
+            // A row span can overlap another span. Move the connected rows as one unit.
+            function groupEnd(start: number, limit: number) {
+              let end = start + 1;
+              for (let i = start; i < end; i++) {
+                for (const cell of rows[i].cells) {
+                  end = Math.max(
+                    end,
+                    cell.rowSpan ? Math.min(limit, i + cell.rowSpan) : limit,
+                  );
+                }
+              }
+              return end;
+            }
+            const crossesHeader = rows
+              .slice(0, first)
+              .some((row, i) =>
+                Array.from(row.cells).some((cell) => i + cell.rowSpan > first),
+              );
+            if (!crossesHeader && first < rows.length) {
               function fragment(cont) {
                 const block = n.cloneNode(false);
                 for (const child of n.children)
@@ -234,19 +248,22 @@ export function Book({ data, update, close, name, notice }) {
                 return block.createTBody();
               }
               let part = fragment(false);
-              for (const row of rows.slice(first)) {
-                part.append(row);
+              for (let i = first; i < rows.length;) {
+                const end = groupEnd(i, rows.length);
+                const blockRows = rows.slice(i, end);
+                i = end;
+                part.append(...blockRows);
                 if (fits()) continue;
-                row.remove();
+                for (const row of blockRows) row.remove();
                 const cont = !!part.rows.length;
                 if (!cont) part.parentElement.remove();
                 fits();
                 if (body.childNodes.length) page();
                 part = fragment(cont);
-                part.append(row);
+                part.append(...blockRows);
                 if (!fits())
                   throw Error(
-                    "Table row too large on page " +
+                    "Table row or merged group too large on page " +
                       count +
                       ". Shorten the row or enlarge the page.",
                   );

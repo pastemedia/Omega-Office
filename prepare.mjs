@@ -18,7 +18,7 @@ if (
   throw Error("Incorrect FFmpeg checksum");
 const seen = new Set();
 let notices =
-  "Omega Office 0.15.0 · GPL-3.0-or-later\n\nIncludes FFmpeg from " +
+  "Omega Office 0.16.0 · GPL-3.0-or-later\n\nIncludes FFmpeg from " +
   url +
   " (GPL build). See https://ffmpeg.org/ and https://github.com/eugeneware/ffmpeg-static for source and build information.\n";
 function include(pkg, base = ".") {

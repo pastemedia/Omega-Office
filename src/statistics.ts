@@ -41,6 +41,13 @@ class Statistics extends FunctionPlugin {
       parameters: [r, r, { argumentType: A.NOERROR }],
       repeatLastArgs: 2,
     },
+    TRIMMEAN: { method: "stat", parameters: [r, n] },
+    PERMUTATIONA: { method: "stat", parameters: [n, n] },
+    KURT: {
+      method: "kurt",
+      parameters: [{ argumentType: A.ANY }],
+      repeatLastArgs: 1,
+    },
     ...methods(names, "stat", [r, n]),
     ...methods(["RANK", "RANK.EQ", "RANK.AVG"], "stat", [
       n,
@@ -147,10 +154,65 @@ class Statistics extends FunctionPlugin {
       },
     );
   }
+  kurt(ast, state) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata("KURT"),
+      (...args) => {
+        try {
+          const nums: number[] = [];
+          for (const arg of args) {
+            if (arg instanceof SimpleRangeValue) {
+              for (const v of read(arg))
+                if (Number.isFinite(v)) nums.push(v as number);
+            } else if (arg !== EmptyValue) {
+              if (!Number.isFinite(Number(arg))) return fail();
+              nums.push(Number(arg));
+            }
+          }
+          const count = nums.length;
+          if (count < 4) return fail(ErrorType.DIV_BY_ZERO);
+          const mean = nums.reduce((a, b) => a + b, 0) / count;
+          const variance =
+            nums.reduce((sum, v) => sum + (v - mean) ** 2, 0) / (count - 1);
+          if (!variance) return fail(ErrorType.DIV_BY_ZERO);
+          const fourth = nums.reduce(
+            (sum, v) => sum + ((v - mean) / Math.sqrt(variance)) ** 4,
+            0,
+          );
+          return (
+            ((count * (count + 1) * fourth) / (count - 1) -
+              3 * (count - 1) ** 2) /
+            ((count - 2) * (count - 3))
+          );
+        } catch (err) {
+          return err instanceof CellError ? err : fail();
+        }
+      },
+    );
+  }
   stat(ast, state) {
     const name = ast.procedureName;
     return this.runFunction(ast.args, state, this.metadata(name), (a, b, c) => {
       try {
+        if (name === "PERMUTATIONA") {
+          if (a < 0 || b < 0) return fail(ErrorType.NUM);
+          const v = Math.trunc(a) ** Math.trunc(b);
+          return Number.isFinite(v) ? v : fail(ErrorType.NUM);
+        }
+        if (name === "TRIMMEAN") {
+          if (b < 0 || b >= 1) return fail(ErrorType.NUM);
+          const nums = read(a)
+            .filter(Number.isFinite)
+            .sort((x, y) => x - y);
+          if (!nums.length) return fail(ErrorType.DIV_BY_ZERO);
+          const trim = Math.floor((nums.length * b) / 2);
+          return (
+            nums.slice(trim, nums.length - trim).reduce((x, y) => x + y, 0) /
+            (nums.length - 2 * trim)
+          );
+        }
         if (name === "NUMBERVALUE") {
           if (!b || !c || b[0] === c[0]) return fail();
           const t = a.replace(/\s/g, ""),

@@ -113,6 +113,11 @@ export function validate(p) {
             (k) => typeof m[k] === "string",
           ) &&
             m.measures.length <= 6000 &&
+            (m.filter == null ||
+              (Number.isInteger(m.filter) &&
+                m.filter >= -1 &&
+                m.filter < 100)) &&
+            (m.match == null || typeof m.match === "string") &&
             (m.split == null ||
               (Number.isInteger(m.split) && m.split >= -1 && m.split < 100)) &&
             ["many", "one", "group"].every(

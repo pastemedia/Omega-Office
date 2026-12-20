@@ -84,12 +84,45 @@ export function executeMacro(source, s, values) {
       throw Error("Invalid range");
     return r;
   }
-  function run(start, end, depth) {
+  function condition(code) {
+    const test = value(code);
+    if (!["boolean", "number"].includes(typeof test))
+      throw Error("Use a comparison or numeric condition");
+    return Boolean(test);
+  }
+  function run(start, end, depth): string | undefined {
     if (depth > 8) throw Error("Too many loops");
     for (let i = start; i < end; i++) {
       spend();
       const line = lines[i];
       if (line.length > 2048) throw Error("Statement too long");
+      const exit = line.match(/^Exit\s+(Do|For)$/i);
+      if (exit) return exit[1].toLowerCase();
+      const loop = line.match(/^Do(?:\s+(While|Until)\s+(.+))?$/i);
+      if (loop) {
+        let j = i + 1,
+          level = 1;
+        for (; j < end; j++) {
+          spend();
+          if (/^Do(?:\s|$)/i.test(lines[j])) level++;
+          if (/^Loop(?:\s|$)/i.test(lines[j]) && !--level) break;
+        }
+        const tail =
+          j < end && lines[j].match(/^Loop(?:\s+(While|Until)\s+(.+))?$/i);
+        if (!tail || (loop[1] && tail[1]))
+          throw Error("Use a matching Loop and at most one condition");
+        const repeat = (m) =>
+          !m[1] || condition(m[2]) === (m[1].toLowerCase() === "while");
+        while (repeat(loop)) {
+          spend();
+          const signal = run(i + 1, j, depth + 1);
+          if (signal === "do") break;
+          if (signal) return signal;
+          if (!repeat(tail)) break;
+        }
+        i = j;
+        continue;
+      }
       const branch = line.match(/^If\s+(.+?)\s+Then$/i);
       if (branch) {
         const arms = [{ test: branch[1], at: i }];
@@ -108,11 +141,9 @@ export function executeMacro(source, s, values) {
         }
         if (j === end) throw Error("Missing End If");
         for (const [k, arm] of arms.entries()) {
-          const pass = arm.test ? value(arm.test) : true;
-          if (typeof pass !== "boolean" && typeof pass !== "number")
-            throw Error("Use a comparison or numeric condition");
-          if (pass) {
-            run(arm.at + 1, arms[k + 1]?.at ?? j, depth + 1);
+          if (!arm.test || condition(arm.test)) {
+            const signal = run(arm.at + 1, arms[k + 1]?.at ?? j, depth + 1);
+            if (signal) return signal;
             break;
           }
         }
@@ -150,7 +181,9 @@ export function executeMacro(source, s, values) {
         for (let k = a; step > 0 ? k <= b : k >= b; k += step) {
           spend();
           vars.set(m[1].toLowerCase(), k);
-          run(i + 1, j, depth + 1);
+          const signal = run(i + 1, j, depth + 1);
+          if (signal === "for") break;
+          if (signal) return signal;
         }
         i = j;
         continue;
@@ -211,7 +244,7 @@ export function executeMacro(source, s, values) {
       });
     }
   }
-  run(0, lines.length, 0);
+  if (run(0, lines.length, 0)) throw Error("Exit outside matching loop");
   if (!writes.size) throw Error("No changes requested");
   return {
     keys: [...writes],
@@ -227,8 +260,9 @@ export function Macros({ s, values, change, notice }) {
       <summary>VBA worksheet macros</summary>
       <p>
         Preview text you trust on the active sheet. Supports Range, Cells,
-        variables, For…Next, If…Then…ElseIf…Else…End If, arithmetic, formulas
-        and basic formatting. No automatic execution or external access.
+        variables, Do…Loop (While or Until), Exit Do, Exit For, For…Next,
+        If…Then…ElseIf…Else…End If, arithmetic, formulas and basic formatting.
+        No automatic execution or external access.
       </p>
       <textarea
         aria-label="VBA source"
