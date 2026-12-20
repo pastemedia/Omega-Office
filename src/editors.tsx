@@ -1,3 +1,4 @@
+import { usePrintSections } from "./pagination";
 import { Diagram, Timing, animateItem } from "./diagram";
 import { WorkbookFind } from "./checks";
 import { Search as FindCells } from "lucide-react";
@@ -139,6 +140,7 @@ export function Writer({ data, update, name, notice }) {
     [panel, toggle] = useState(true),
     [pages, count] = useState(1),
     range = useRef<Range>(null);
+  usePrintSections(el, data, book);
   useLayoutEffect(() => {
     if (el.current!.innerHTML !== data.html) el.current!.innerHTML = data.html;
     const measure = () => {

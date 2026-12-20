@@ -111,8 +111,8 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
         Insert section break
       </button>
       <small>
-        These settings apply to DOCX. Writer uses one continuous layout. Word
-        may start a new page when orientation changes.
+        These settings apply to DOCX and new PDF pages. The editor scrolls
+        continuously. Word may start a new page when orientation changes.
       </small>
       {breaks.map((hr, i) => (
         <div className="flowRow" key={i}>

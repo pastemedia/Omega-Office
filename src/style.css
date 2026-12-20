@@ -2726,3 +2726,28 @@ body:has(.quiet) .dochead {
   min-width: 0;
   padding: 8px;
 }
+.printManuscript {
+  display: none;
+}
+@media print {
+  .screenManuscript {
+    display: none !important;
+  }
+  .printManuscript {
+    display: block !important;
+  }
+  .page tr {
+    break-inside: avoid;
+  }
+  .page thead {
+    display: table-header-group;
+  }
+  .page img {
+    break-inside: avoid;
+    max-width: 100%;
+  }
+}
+.desk .queryBox textarea {
+  padding: 10px;
+  resize: vertical;
+}

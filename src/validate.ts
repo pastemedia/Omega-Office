@@ -102,6 +102,24 @@ export function validate(p) {
         );
       if (s.printSettings?.printArea)
         valid(typeof s.printSettings.printArea === "string");
+      if (s.macroSource != null)
+        valid(
+          typeof s.macroSource === "string" && s.macroSource.length <= 16000,
+        );
+      if (s.modelReport) {
+        const m = s.modelReport;
+        valid(
+          ["source", "related", "ref", "relatedRef", "measures"].every(
+            (k) => typeof m[k] === "string",
+          ) &&
+            m.measures.length <= 6000 &&
+            ["many", "one", "group"].every(
+              (k) => Number.isInteger(m[k]) && m[k] >= 0 && m[k] < 100,
+            ) &&
+            rectangle(m.ref)?.size <= 50000 &&
+            (!m.related || rectangle(m.relatedRef)?.size <= 50000),
+        );
+      }
       if (s.query)
         valid(
           typeof s.query.source === "string" &&

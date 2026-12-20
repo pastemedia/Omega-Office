@@ -101,6 +101,12 @@ export function changeStructure(data, idx, action, cell, name = "") {
         s.tables?.length ||
         s.locked?.length ||
         Object.keys(s.names || {}).length ||
+        s.modelReport ||
+        data.some(
+          (t) =>
+            t.modelReport?.source === s.name ||
+            t.modelReport?.related === s.name,
+        ) ||
         s.query ||
         data.some(
           (a) =>
@@ -136,6 +142,10 @@ export function changeStructure(data, idx, action, cell, name = "") {
       const out = { ...a };
       if (action === "Rename") {
         if (i === idx) out.name = name;
+        if (a.modelReport?.source === s.name)
+          throw Error("A data model depends on this sheet name.");
+        if (a.modelReport?.related === s.name)
+          out.modelReport = { ...a.modelReport, related: name };
         if (a.query?.source === s.name)
           out.query = { ...a.query, source: name };
         if (a.query?.steps.some((t) => t.link?.sheet === s.name))

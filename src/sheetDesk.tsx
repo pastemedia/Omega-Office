@@ -1,3 +1,5 @@
+import { Macros } from "./macros";
+import { Model } from "./dataModel";
 import { GoalSeek, PasteSpecial } from "./sheetActions";
 import { Query } from "./query";
 import React, { useState, useEffect, useRef } from "react";
@@ -218,6 +220,7 @@ export function Desk({
       />
     </label>
   );
+  const [model, modelMode] = useState(false);
   const [query, transform] = useState(false);
   function append(a) {
     update([...data, a]);
@@ -449,6 +452,7 @@ export function Desk({
               tables: [],
               pivot: undefined,
               query: undefined,
+              modelReport: undefined,
             });
           })}
           <div className="row">
@@ -471,6 +475,7 @@ export function Desk({
       )}
       {tool === "Formulas" && (
         <>
+          <Macros {...{ s, values, change, notice }} />
           <GoalSeek {...{ data, idx, cell, change, notice }} />
           {input("Range name", name, rename)}
           {button("Define name", () => {
@@ -555,6 +560,18 @@ export function Desk({
         <button className="chosen" onClick={() => transform(true)}>
           {s.query ? "Edit & refresh query" : "Transform data"}
         </button>
+      )}
+      {tool === "Data" && (
+        <button onClick={() => modelMode(true)}>
+          {s.modelReport ? "Edit data model" : "Data model"}
+        </button>
+      )}
+      {model && (
+        <Model
+          {...{ s, data, idx, index, update, notice }}
+          refText={ref}
+          close={() => modelMode(false)}
+        />
       )}
       {query && (
         <Query

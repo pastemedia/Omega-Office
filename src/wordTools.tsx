@@ -390,6 +390,18 @@ export function WordTools({
             </div>
           ))}
           <small>Click a paragraph, then set its print and Word layout.</small>
+          {window.office?.printBytes &&
+            button("Count printed pages", async () => {
+              busy("Counting pages");
+              await document.fonts.ready;
+              const { PDFDocument } = await import("pdf-lib");
+              const pdf = await PDFDocument.load(
+                await window.office.printBytes(),
+              );
+              notice(
+                pdf.getPageCount() + " printed pages · current PDF layout",
+              );
+            })}
           <h3>Page numbering</h3>
           <label>
             Page numbers

@@ -1,4 +1,4 @@
-# Omega Office 0.13.0
+# Omega Office 0.14.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,36 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.14
+
+### Worksheet macros
+
+Open **Sheets → Formulas → VBA worksheet macros**. In Project Budget, review the sample that subtracts spent amounts from budgets. Choose **Preview macro** to inspect the first 30 targets. **Apply macro** commits the batch and stores the source in the Omega worksheet. Save a named version first.
+
+This is a bounded interpreter for pasted worksheet VBA. It supports one parameterless Sub, Dim, variables, arithmetic, text concatenation, For…Next with integer bounds, Range, Cells, Value, Value2, Formula assignments, ClearContents, NumberFormat, bold and italic. Read cells individually. Formula results recalculate after the batch. Locked cells and unsupported statements cancel the preview. There is no automatic execution, access to files, network or Windows automation, or execution of embedded VBA projects. Word VBA, events, forms and the full Office object model are unsupported.
+
+### Relationships and DAX measures
+
+Open **Sheets → Data**, enter a rectangle with a header row and choose **Data model**. Group by a field in that range, or choose another sheet and its range, select the matching many-to-one columns and group by a lookup field. Lookup keys must be unique and nonblank. Unmatched keys form a blank group. One lookup relationship per report is supported.
+
+In Project Budget try A1:C6 with these measures.
+
+```
+Total = SUM([Budget])
+Spent total = SUM([Spent])
+Utilization = DIVIDE([Spent total], [Total], 0)
+```
+
+Choose **Create report**. Reopen **Data → Edit data model** on the report tab to recalculate after source changes. Totals evaluate against all input rows. Measures can use earlier measures, arithmetic, SUM, MIN, MAX, AVERAGE, COUNT, COUNTA, COUNTBLANK, COUNTROWS, DISTINCTCOUNT and DIVIDE. Limits are 50,000 cells per source range, 100 columns, 2,000 groups and 12 measures. Definitions persist in Omega projects. XLSX receives worksheet results. This local model does not import or author native Power Pivot models, support the full DAX language, or run Power Query connections.
+
+### Pagination and formulas
+
+In **Writer → Word tools → Sections**, start a new page with different margins, columns or orientation. Standard PDF export uses the section settings. Continuous sections retain the current page dimensions. **Word tools → Pagination → Count printed pages** measures the desktop PDF. The editor estimate, book composition, Word pagination and PDF may differ.
+
+Sheets adds PERCENTILE, QUARTILE and their .INC and .EXC variants, RANK, RANK.EQ, RANK.AVG, MODE, MODE.SNGL, FORECAST, FORECAST.LINEAR, INTERCEPT, NUMBERVALUE, XIRR, TOROW and TOCOL. Use single ranges for MODE. Array functions reserve the full input size and support up to 100,000 cells. XIRR requires matching numeric cash flows and Excel serial dates. Iteration can fail to converge.
+
+After building, run `node tests/desk.mjs` on Linux with Chromium. The Windows stability workflow runs the same scenarios against the packaged Electron app using `node tests/windows.mjs`. These tests do not require Microsoft Office and do not certify Office parity.
 
 ## What's new in 0.13
 
@@ -57,7 +87,7 @@ Run `node tests/officeTools.mjs` after building with Chromium, python-docx and o
 
 ### Compatibility boundaries
 
-Keep original Office files and compare exported copies before replacing them. The built-in editors convert documents to Omega's editing model. They do not execute VBA, preserve every Word field, reproduce Word pagination exactly, or implement the full Excel function library, Power Query connectors or Data Model. See [the comparison](docs/Comparison.md) for details.
+Keep original Office files and compare exported copies before replacing them. The built-in editors convert documents to Omega's editing model. They do not execute embedded VBA, preserve every Word field, reproduce Word pagination exactly, or implement the full Excel function library, Power Query connectors or Data Model. See [the comparison](docs/Comparison.md) for details.
 
 ## What's new in 0.11
 
