@@ -1,4 +1,4 @@
-# Omega Office 0.14.0
+# Omega Office 0.15.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,44 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.15
+
+### Writer tables across pages
+
+**Book layout** now splits simple top-level tables between complete rows. Use **Table tools → Repeat header** to repeat the heading on continuation pages. DOCX import respects both enabled and disabled repeat flags. Nested tables, vertical merges, table footers and individual rows taller than the print area can still require manual splitting.
+
+### Worksheet conditions
+
+**Formulas → VBA worksheet macros** supports multiline If, ElseIf, Else and End If inside loops. Use one statement per line. Preview the result before applying. Try this example on Project Budget.
+
+```vb
+For i = 2 To 6
+  If Cells(i, 3).Value > Cells(i, 2).Value Then
+    Cells(i, 4).Value = "Over budget"
+  ElseIf Cells(i, 3).Value = Cells(i, 2).Value Then
+    Cells(i, 4).Value = "At budget"
+  Else
+    Cells(i, 4).Value = "Under budget"
+  End If
+Next i
+```
+
+### Pivot columns and row calculations
+
+Open **Data → Data model** and choose **Columns** to split measures by a source field. For example, group sales by region and split them by customer. Row and grand totals recalculate each measure from the underlying records. Up to 40 column groups and 50,000 results are supported. Reports are refreshable Omega worksheets. XLSX exports contain the calculated cells.
+
+DAX measures now support IF and five numeric row iterators. On Project Budget use A1:C6 with the following measures.
+
+```
+Remaining = SUMX(Budget, Budget[Budget] - Budget[Spent])
+Large items = SUMX(Budget, IF(Budget[Budget] > 2500, 1, 0))
+Average spent = AVERAGEX(Budget, Budget[Spent])
+```
+
+MINX, MAXX and COUNTX are also available. Use a single source table in each iterator. Nested iterators and external table expressions are unsupported.
+
+New worksheet formulas include AVERAGEIFS, PERCENTRANK, PERCENTRANK.INC and PERCENTRANK.EXC. For example, `=AVERAGEIFS(B2:B6,C2:C6,">2000")` averages budgets for rows with more than 2,000 spent.
 
 ## What's new in 0.14
 

@@ -28,7 +28,7 @@ import { calculator } from "./engine";
 export const addr = (x: number, y: number) => letter(x) + (y + 1);
 function excelFormula(text: string, writing: boolean) {
   return text.replace(
-    /"(?:""|[^"])*"|\b(?:_xlfn\.(?:_xlws\.)?)?(?:SEQUENCE|UNIQUE|SORT|FILTER|TEXTJOIN|XLOOKUP|CONCAT|XMATCH|TEXTAFTER|TEXTBEFORE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|TOROW|TOCOL|NUMBERVALUE|PERCENTILE\.INC|PERCENTILE\.EXC|QUARTILE\.INC|QUARTILE\.EXC|MODE\.SNGL|RANK\.EQ|RANK\.AVG|FORECAST\.LINEAR|LET|IFS|SWITCH|MAXIFS|MINIFS)(?=\()/gi,
+    /"(?:""|[^"])*"|\b(?:_xlfn\.(?:_xlws\.)?)?(?:SEQUENCE|UNIQUE|SORT|FILTER|TEXTJOIN|XLOOKUP|CONCAT|XMATCH|TEXTAFTER|TEXTBEFORE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|TOROW|TOCOL|NUMBERVALUE|PERCENTRANK\.INC|PERCENTRANK\.EXC|PERCENTILE\.INC|PERCENTILE\.EXC|QUARTILE\.INC|QUARTILE\.EXC|MODE\.SNGL|RANK\.EQ|RANK\.AVG|FORECAST\.LINEAR|LET|IFS|SWITCH|MAXIFS|MINIFS)(?=\()/gi,
     (token) => {
       if (token.startsWith('"')) return token;
       const fn = token.replace(/^_xlfn\.(?:_xlws\.)?/i, "").toUpperCase();

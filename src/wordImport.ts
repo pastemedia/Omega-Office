@@ -344,6 +344,12 @@ export async function richWord(zip, xml, m, layout) {
         if (item?.field) Object.assign(item, { paragraph, bookmark, align });
       }
   }
+  // Mammoth treats the presence of tblHeader as true even when Word disables it.
+  for (const flag of all(xml, "tblHeader"))
+    if (
+      ["0", "off", "false"].includes(flag.getAttribute("w:val")?.toLowerCase())
+    )
+      flag.remove();
   zip.file("word/document.xml", new XMLSerializer().serializeToString(xml));
   const html = (
     await m.convertToHtml(
@@ -360,7 +366,7 @@ export async function richWord(zip, xml, m, layout) {
         cells = all(row, "tc");
       if (
         all(row, "tblHeader").some(
-          (h) => !["false", "0"].includes(h.getAttribute("w:val")),
+          (h) => !["false", "0", "off"].includes(h.getAttribute("w:val")),
         )
       )
         r.dataset.repeat = "yes";
@@ -375,6 +381,12 @@ export async function richWord(zip, xml, m, layout) {
       });
     });
   });
+  for (const table of root.querySelectorAll("table")) {
+    for (const row of Array.from(table.rows)) {
+      if (row.dataset.repeat !== "yes") break;
+      table.createTHead().append(row);
+    }
+  }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes = [];
   while (walker.nextNode())

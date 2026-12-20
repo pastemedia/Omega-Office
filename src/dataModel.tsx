@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { expression } from "./expressions";
+import { compileExpression } from "./expressions";
 import { rectangle } from "./ranges";
 import { letter } from "./coordinates";
 import { sheet } from "./model";
@@ -83,61 +83,145 @@ export function report(data, values, cfg) {
     new Set(measures.map((m) => norm(m[0]))).size !== measures.length
   )
     throw Error("Enter 1–12 measures with unique names.");
+  const programs = measures.map(([, formula]) => compileExpression(formula));
+  const matrix = cfg.split != null && cfg.split !== -1;
+  if (matrix && !fact.fields[cfg.split]) throw Error("Check the column field");
+  const columns = new Map();
+  if (matrix)
+    for (const row of fact.rows) {
+      const val = row[cfg.split] ?? "(blank)";
+      columns.set(norm(val), val);
+    }
+  if (
+    columns.size > 40 ||
+    (columns.size + 1) * (groups.size + 2) * measures.length > 50000
+  )
+    throw Error(
+      "Choose fewer groups or columns (40 column groups and 50,000 results maximum).",
+    );
   let budget = 3000000;
   function compute(rows) {
     const prior = new Map();
-    return measures.map(([label, formula]) => {
-      const v = expression(formula, (token, args) => {
-        const name = token.toUpperCase();
-        if (args === null) {
-          const m = token.match(/^(.*?)\[([^\]]+)\]$/);
-          const qualifier = (m ? m[1] : token)
-            .replace(/^'|'$/g, "")
-            .replaceAll("''", "'");
-          if (qualifier && norm(qualifier) !== norm(cfg.source))
-            throw Error("Use columns from " + cfg.source);
-          if (!m) return { rows: true };
-          if (!qualifier && prior.has(norm(m[2]))) return prior.get(norm(m[2]));
-          const col = fact.fields.map(norm).indexOf(norm(m[2]));
-          if (col < 0) throw Error("Unknown column or measure " + token);
-          return { col };
+    return measures.map(([label], index) => {
+      function evaluate(row = null) {
+        function resolve(token, params) {
+          if (--budget < 0)
+            throw Error("Simplify the report or reduce the range.");
+          const fn = token.toUpperCase();
+          if (params && fn === "IF" && [2, 3].includes(params.length))
+            return params[0](resolve)
+              ? params[1](resolve)
+              : (params[2]?.(resolve) ?? null);
+          if (
+            params &&
+            ["SUMX", "AVERAGEX", "MINX", "MAXX", "COUNTX"].includes(fn)
+          ) {
+            if (row || params.length !== 2 || !params[0](resolve)?.rows)
+              throw Error("Use " + fn + "(Source, expression)");
+            let count = 0,
+              total = 0,
+              lo = Infinity,
+              hi = -Infinity;
+            for (const item of rows) {
+              const v = params[1](evaluate(item));
+              if (v == null) continue;
+              if (!Number.isFinite(v))
+                throw Error("Expected a numeric row expression");
+              count++;
+              total += v;
+              lo = Math.min(lo, v);
+              hi = Math.max(hi, v);
+            }
+            if (fn === "COUNTX") return count;
+            return count === 0
+              ? null
+              : fn === "SUMX"
+                ? total
+                : fn === "AVERAGEX"
+                  ? total / count
+                  : fn === "MINX"
+                    ? lo
+                    : hi;
+          }
+          const args = params === null ? null : params.map((p) => p(resolve));
+          const name = token.toUpperCase();
+          if (args === null) {
+            const m = token.match(/^(.*?)\[([^\]]+)\]$/);
+            const qualifier = (m ? m[1] : token)
+              .replace(/^'|'$/g, "")
+              .replaceAll("''", "'");
+            if (qualifier && norm(qualifier) !== norm(cfg.source))
+              throw Error("Use columns from " + cfg.source);
+            if (!m) return { rows: true };
+            if (!row && !qualifier && prior.has(norm(m[2])))
+              return prior.get(norm(m[2]));
+            const col = fact.fields.map(norm).indexOf(norm(m[2]));
+            if (col < 0) throw Error("Unknown column or measure " + token);
+            return row ? row[col] : { col };
+          }
+          if (name === "DIVIDE" && [2, 3].includes(args.length))
+            return args[1] === 0 ? (args[2] ?? null) : args[0] / args[1];
+          if (name === "COUNTROWS" && args.length === 1 && args[0]?.rows)
+            return rows.length;
+          if (args.length !== 1 || !Number.isInteger(args[0]?.col))
+            throw Error("Check DAX function " + token);
+          budget -= rows.length;
+          if (budget < 0)
+            throw Error("Reduce the number of measures or source rows");
+          const values = rows.map((r) => r[args[0].col]);
+          if (name === "DISTINCTCOUNT") return new Set(values.map(norm)).size;
+          if (name === "COUNTA") return values.filter((v) => v != null).length;
+          if (name === "COUNTBLANK")
+            return values.filter((v) => v == null || v === "").length;
+          const nums = values.filter(Number.isFinite);
+          if (name === "COUNT") return nums.length;
+          if (!["SUM", "MIN", "MAX", "AVERAGE"].includes(name))
+            throw Error("Unsupported function " + token);
+          if (!nums.length) return null;
+          if (name === "MIN") return Math.min(...nums);
+          if (name === "MAX") return Math.max(...nums);
+          return (
+            nums.reduce((a, b) => a + b, 0) /
+            (name === "AVERAGE" ? nums.length : 1)
+          );
         }
-        if (name === "DIVIDE" && [2, 3].includes(args.length))
-          return args[1] === 0 ? (args[2] ?? null) : args[0] / args[1];
-        if (name === "COUNTROWS" && args.length === 1 && args[0]?.rows)
-          return rows.length;
-        if (args.length !== 1 || !Number.isInteger(args[0]?.col))
-          throw Error("Check DAX function " + token);
-        budget -= rows.length;
-        if (budget < 0)
-          throw Error("Reduce the number of measures or source rows");
-        const values = rows.map((r) => r[args[0].col]);
-        if (name === "DISTINCTCOUNT") return new Set(values.map(norm)).size;
-        if (name === "COUNTA") return values.filter((v) => v != null).length;
-        if (name === "COUNTBLANK")
-          return values.filter((v) => v == null || v === "").length;
-        const nums = values.filter(Number.isFinite);
-        if (name === "COUNT") return nums.length;
-        if (!["SUM", "MIN", "MAX", "AVERAGE"].includes(name))
-          throw Error("Unsupported function " + token);
-        if (!nums.length) return null;
-        if (name === "MIN") return Math.min(...nums);
-        if (name === "MAX") return Math.max(...nums);
-        return (
-          nums.reduce((a, b) => a + b, 0) /
-          (name === "AVERAGE" ? nums.length : 1)
-        );
-      });
+        return resolve;
+      }
+      const v = programs[index](evaluate());
       if (v !== null && !Number.isFinite(v))
         throw Error("Measure must yield a number");
       prior.set(norm(label), v);
       return v;
     });
   }
+  function line(title, rows) {
+    const partitions = new Map();
+    if (matrix)
+      for (const row of rows) {
+        const key = norm(row[cfg.split] ?? "(blank)");
+        if (!partitions.has(key)) partitions.set(key, []);
+        partitions.get(key).push(row);
+      }
+    return [
+      title,
+      ...[...columns.keys()].flatMap((k) =>
+        partitions.has(k)
+          ? compute(partitions.get(k))
+          : measures.map(() => null),
+      ),
+      ...compute(rows),
+    ];
+  }
   return [
-    [dimension.fields[cfg.group], ...measures.map((m) => m[0])],
-    ...[...groups.values()].map((g) => [g.title, ...compute(g.rows)]),
-    ["Grand total", ...compute(fact.rows)],
+    [
+      dimension.fields[cfg.group],
+      ...[...columns.values()].flatMap((k) =>
+        measures.map(([label]) => k + " · " + label),
+      ),
+      ...measures.map(([label]) => (matrix ? "Total · " + label : label)),
+    ],
+    ...[...groups.values()].map((g) => line(g.title, g.rows)),
+    line("Grand total", fact.rows),
   ];
 }
 export function Model({ s, data, idx, index, refText, update, close, notice }) {
@@ -275,11 +359,27 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
             </>
           )}
           {pick("Group by", "group", right)}
+          <label>
+            Columns
+            <select
+              aria-label="Report columns"
+              value={cfg.split ?? -1}
+              onChange={(e) => patch({ split: +e.target.value })}
+            >
+              <option value={-1}>No split</option>
+              {left.map((field, i) => (
+                <option key={i} value={i}>
+                  {field}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <small>
           Enter one DAX measure per line. Use SUM, MIN, MAX, COUNT, COUNTA,
           COUNTBLANK, COUNTROWS, AVERAGE, DISTINCTCOUNT or DIVIDE. Reference
-          earlier measures in brackets.
+          earlier measures in brackets. For row calculations, use SUMX,
+          AVERAGEX, COUNTX, MINX, MAXX and IF.
         </small>
         <textarea
           style={{

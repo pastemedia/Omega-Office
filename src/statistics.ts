@@ -31,6 +31,16 @@ function read(range) {
 }
 class Statistics extends FunctionPlugin {
   static implementedFunctions: any = {
+    ...methods(["PERCENTRANK", "PERCENTRANK.INC", "PERCENTRANK.EXC"], "stat", [
+      r,
+      n,
+      { ...n, defaultValue: 3 },
+    ]),
+    AVERAGEIFS: {
+      method: "averageifs",
+      parameters: [r, r, { argumentType: A.NOERROR }],
+      repeatLastArgs: 2,
+    },
     ...methods(names, "stat", [r, n]),
     ...methods(["RANK", "RANK.EQ", "RANK.AVG"], "stat", [
       n,
@@ -96,6 +106,47 @@ class Statistics extends FunctionPlugin {
       },
     );
   }
+  averageifs(ast, state) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata("AVERAGEIFS"),
+      (range, ...criteria) => {
+        if (range.width() * range.height() * criteria.length > 2000000)
+          return fail();
+        const checks = [];
+        for (let i = 0; i < criteria.length; i += 2) {
+          const filter = criteria[i];
+          if (
+            filter.width() !== range.width() ||
+            filter.height() !== range.height()
+          )
+            return fail();
+          const criterion = this.interpreter.criterionBuilder.fromCellValue(
+            criteria[i + 1],
+            this.arithmeticHelper,
+          );
+          if (!criterion) return fail();
+          checks.push({
+            values: filter.valuesFromTopLeftCorner(),
+            test: criterion.lambda,
+          });
+        }
+        let total = 0,
+          count = 0;
+        const values = range.valuesFromTopLeftCorner();
+        for (let j = 0; j < values.length; j++) {
+          if (!checks.every((c) => c.test(c.values[j]))) continue;
+          if (values[j] instanceof CellError) return values[j];
+          if (Number.isFinite(values[j])) {
+            total += values[j];
+            count++;
+          }
+        }
+        return count ? total / count : fail(ErrorType.DIV_BY_ZERO);
+      },
+    );
+  }
   stat(ast, state) {
     const name = ast.procedureName;
     return this.runFunction(ast.args, state, this.metadata(name), (a, b, c) => {
@@ -113,6 +164,24 @@ class Statistics extends FunctionPlugin {
             : /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(v)
               ? Number(v) / 100 ** pct
               : fail();
+        }
+        if (name.startsWith("PERCENTRANK")) {
+          const nums = read(a)
+            .filter(Number.isFinite)
+            .sort((x, y) => x - y);
+          const digits = Math.trunc(c);
+          if (digits < 1 || nums.length < 2) return fail(ErrorType.NUM);
+          if (b < nums[0] || b > nums.at(-1)) return fail(ErrorType.NA);
+          const i = nums.findIndex((x) => x >= b);
+          const rank =
+            nums[i] === b
+              ? i
+              : i - 1 + (b - nums[i - 1]) / (nums[i] - nums[i - 1]);
+          const p = name.endsWith(".EXC")
+            ? (rank + 1) / (nums.length + 1)
+            : rank / (nums.length - 1);
+          const factor = 10 ** Math.min(digits, 15);
+          return Math.trunc(p * factor + 1e-12) / factor;
         }
         if (names.includes(name)) {
           const sorted = read(a)

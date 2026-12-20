@@ -90,6 +90,35 @@ export function executeMacro(source, s, values) {
       spend();
       const line = lines[i];
       if (line.length > 2048) throw Error("Statement too long");
+      const branch = line.match(/^If\s+(.+?)\s+Then$/i);
+      if (branch) {
+        const arms = [{ test: branch[1], at: i }];
+        let j = i + 1,
+          level = 1;
+        for (; j < end; j++) {
+          spend();
+          if (/^If\s+.+\s+Then$/i.test(lines[j])) level++;
+          if (/^End\s+If$/i.test(lines[j]) && !--level) break;
+          if (level !== 1) continue;
+          const alternate = lines[j].match(/^ElseIf\s+(.+?)\s+Then$/i);
+          if (alternate || /^Else$/i.test(lines[j])) {
+            if (!arms.at(-1).test) throw Error("Else must be the final branch");
+            arms.push({ test: alternate?.[1] ?? "", at: j });
+          }
+        }
+        if (j === end) throw Error("Missing End If");
+        for (const [k, arm] of arms.entries()) {
+          const pass = arm.test ? value(arm.test) : true;
+          if (typeof pass !== "boolean" && typeof pass !== "number")
+            throw Error("Use a comparison or numeric condition");
+          if (pass) {
+            run(arm.at + 1, arms[k + 1]?.at ?? j, depth + 1);
+            break;
+          }
+        }
+        i = j;
+        continue;
+      }
       let m = line.match(
         /^Dim\s+(\w+)(?: As (Long|Integer|Double|String|Variant))?$/i,
       );
@@ -198,8 +227,8 @@ export function Macros({ s, values, change, notice }) {
       <summary>VBA worksheet macros</summary>
       <p>
         Preview text you trust on the active sheet. Supports Range, Cells,
-        variables, For…Next, arithmetic, formulas and basic formatting. No
-        automatic execution or external access.
+        variables, For…Next, If…Then…ElseIf…Else…End If, arithmetic, formulas
+        and basic formatting. No automatic execution or external access.
       </p>
       <textarea
         aria-label="VBA source"

@@ -113,6 +113,8 @@ export function validate(p) {
             (k) => typeof m[k] === "string",
           ) &&
             m.measures.length <= 6000 &&
+            (m.split == null ||
+              (Number.isInteger(m.split) && m.split >= -1 && m.split < 100)) &&
             ["many", "one", "group"].every(
               (k) => Number.isInteger(m[k]) && m[k] >= 0 && m[k] < 100,
             ) &&

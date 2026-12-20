@@ -3,7 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { PDFDocument } from "pdf-lib";
 import Excel from "exceljs";
-import { Document, Packer, Paragraph } from "docx";
+import { Document, Packer, Paragraph, Table, TableCell, TableRow } from "docx";
 export async function scenarios(p, dir, native = false) {
   const click = (t) => p.getByText(t, { exact: true }).first().click();
   const label = (t) => p.getByLabel(t, { exact: true });
@@ -42,6 +42,46 @@ export async function scenarios(p, dir, native = false) {
   assert.ok(pages[0].getWidth() < pages[0].getHeight());
   assert.ok(pages[1].getWidth() > pages[1].getHeight());
   await home();
+  const rows = Array.from(
+    { length: 91 },
+    (_, i) =>
+      new TableRow({
+        tableHeader: i === 0,
+        children: [
+          new TableCell({
+            children: [new Paragraph(i ? "Item " + i : "Product list")],
+          }),
+        ],
+      }),
+  );
+  const longDoc = new Document({
+    sections: [{ children: [new Table({ rows })] }],
+  });
+  fs.writeFileSync(
+    path.join(dir, "Long table.docx"),
+    await Packer.toBuffer(longDoc),
+  );
+  await load("Long table.docx");
+  await p.locator(".page table").waitFor();
+  await click("Book layout");
+  await p.waitForFunction(
+    () => document.querySelector(".book .primary")?.disabled === false,
+  );
+  const fragments = p.locator(".leaf table");
+  assert.ok((await fragments.count()) > 1);
+  assert.equal(
+    await fragments.locator("thead").count(),
+    await fragments.count(),
+  );
+  assert.deepEqual(
+    (await fragments.locator("tbody tr").allTextContents()).map((t) =>
+      t.trim(),
+    ),
+    Array.from({ length: 90 }, (_, i) => "Item " + (i + 1)),
+  );
+  await shot("Table");
+  await click("← Editor");
+  await home();
   const book = new Excel.Workbook();
   const sales = book.addWorksheet("Sales"),
     regions = book.addWorksheet("Customers");
@@ -60,6 +100,10 @@ export async function scenarios(p, dir, native = false) {
     ["C", "East"],
   ]);
   const formulas = {
+    E8: 'AVERAGEIFS(B2:B6,A2:A6,"A",C2:C6,">=100")',
+    F8: "PERCENTRANK.INC(B2:B6,200)",
+    G8: "PERCENTRANK.EXC(B2:B6,200)",
+    H8: "PERCENTRANK(B2:B6,400)",
     E2: "PERCENTILE.INC(B2:B6,0.5)",
     E3: "RANK.AVG(200,B2:B6)",
     E4: "MODE.SNGL(B2:B6)",
@@ -82,6 +126,10 @@ export async function scenarios(p, dir, native = false) {
   await load("Metrics.xlsx");
   await p.locator(".sheetTabs").getByText("Sales").waitFor();
   for (const [k, v] of Object.entries({
+    E8: 350,
+    F8: 0.25,
+    G8: 0.333,
+    H8: 0.875,
     E2: 200,
     E3: 3.5,
     E4: 200,
@@ -106,6 +154,25 @@ export async function scenarios(p, dir, native = false) {
   await click("Preview macro");
   await p.getByText(/Unsupported statement/).waitFor();
   assert.equal(await label("D1").inputValue(), "");
+  await p.locator(".toast").click();
+  await editor.fill(`For i = 2 To 6
+  If Cells(i, 2).Value > 200 Then
+    Cells(i, 14).Value = "Large"
+  ElseIf Cells(i, 2).Value = 200 Then
+    Cells(i, 14).Value = "Medium"
+  Else
+    Cells(i, 14).Value = "Small"
+  End If
+Next i`);
+  await click("Preview macro");
+  await p.getByText("5 cells targeted").waitFor();
+  await click("Apply macro");
+  for (const [k, v] of [
+    ["N2", "Small"],
+    ["N3", "Medium"],
+    ["N6", "Large"],
+  ])
+    assert.equal(await label(k).inputValue(), v);
   await editor.fill(example);
   await click("Preview macro");
   await p.getByText("7 cells targeted").waitFor();
@@ -148,6 +215,29 @@ export async function scenarios(p, dir, native = false) {
   await click("Refresh report");
   await p.waitForFunction(
     () => document.querySelector('[aria-label="B4"]')?.value === "1400",
+  );
+  await click("Edit data model");
+  await label("Report columns").selectOption("0");
+  await label("DAX measures").fill(
+    "Balance = SUMX(Sales, Sales[Budget] - Sales[Spent])\nHigh = SUMX(Sales, IF(Sales[Budget] > 200, 1, 0))",
+  );
+  await p.getByText("Total · Balance", { exact: true }).waitFor();
+  await shot("Matrix");
+  p.once("dialog", (d) => d.accept());
+  await click("Refresh report");
+  await p.waitForFunction(
+    () => document.querySelector('[aria-label="H4"]')?.value === "600",
+  );
+  for (const [k, v] of [
+    ["B2", "450"],
+    ["D3", "75"],
+    ["F3", "75"],
+    ["H3", "150"],
+    ["I4", "2"],
+  ])
+    assert.equal(await label(k).inputValue(), v, k);
+  console.log(
+    "Table continuation, AVERAGEIFS, percentile ranks, VBA branches, matrix totals and row measures passed",
   );
   console.log(
     "Section PDF, formula calculations, macro isolation, DAX measures, relationship and report refresh passed",

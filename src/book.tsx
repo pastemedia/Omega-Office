@@ -204,6 +204,56 @@ export function Book({ data, update, close, name, notice }) {
           )
             page();
           if (n.hasAttribute("data-break")) continue;
+          // Split simple tables only at row boundaries. Preserve the table's
+          // column settings and repeat leading header rows on continuation pages.
+          if (
+            n.tagName === "TABLE" &&
+            !n.querySelector("table,[rowspan]:not([rowspan='1'])") &&
+            !n.tFoot
+          ) {
+            const rows = Array.from<HTMLTableRowElement>(n.rows);
+            let first = 0;
+            while (
+              first < rows.length &&
+              (rows[first].parentElement === n.tHead ||
+                rows[first].dataset.repeat === "yes")
+            )
+              first++;
+            if (first < rows.length) {
+              function fragment(cont) {
+                const block = n.cloneNode(false);
+                for (const child of n.children)
+                  if (
+                    child.tagName === "COLGROUP" ||
+                    (!cont && child.tagName === "CAPTION")
+                  )
+                    block.append(child.cloneNode(true));
+                for (let j = 0; j < first; j++)
+                  block.createTHead().append(rows[j].cloneNode(true));
+                body.append(block);
+                return block.createTBody();
+              }
+              let part = fragment(false);
+              for (const row of rows.slice(first)) {
+                part.append(row);
+                if (fits()) continue;
+                row.remove();
+                const cont = !!part.rows.length;
+                if (!cont) part.parentElement.remove();
+                fits();
+                if (body.childNodes.length) page();
+                part = fragment(cont);
+                part.append(row);
+                if (!fits())
+                  throw Error(
+                    "Table row too large on page " +
+                      count +
+                      ". Shorten the row or enlarge the page.",
+                  );
+              }
+              continue;
+            }
+          }
           for (let turn = 0; turn < 2000; turn++) {
             body.append(n);
             if (fits()) {
