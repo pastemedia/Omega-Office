@@ -1,3 +1,4 @@
+import "./office-launch.mjs";
 import { scenarios } from "./scenarios.mjs";
 // Launch the packaged app using a temporary Windows user data directory.
 import { _electron as electron } from "playwright-core";
@@ -101,5 +102,22 @@ await run(async (p) => {
     Array.from((await window.office.printBytes()).slice(0, 4)),
   );
   assert.deepEqual(magic, [37, 80, 68, 70]);
+});
+await run(async (p, app) => {
+  await app.evaluate(({ dialog }) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: ["C:\\Tests\\Demo.xlsm"],
+    });
+    dialog.showMessageBox = async () => ({ response: 0 });
+  });
+  await p.getByText("Open in Microsoft Office", { exact: true }).waitFor();
+  assert.match(
+    await p.evaluate(() => window.office.officeOriginal()),
+    /^(|Microsoft Excel was not found.*)$/,
+  );
+  console.log(
+    "Native Office picker cancellation or missing installation handled",
+  );
 });
 await run(async (p) => scenarios(p, profile, true));

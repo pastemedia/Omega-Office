@@ -89,6 +89,7 @@ with ZipFile("Orders.xlsx") as a,ZipFile("Preserve.xlsm","w") as b:
   await label("Original Office file").setInputFiles(
     path.join(dir, "Preserve.xlsm"),
   );
+  await p.getByText(/Power Pivot data retained/).waitFor();
   await label("Orders · B2").fill("77");
   await label("Orders · A2").fill("Coral");
   assert.equal(await label("Orders · C1").count(), 0);
@@ -107,6 +108,9 @@ s=load_workbook("Revised.xlsm").active
 assert s["B2"].value==77 and s["A2"].value=="Coral"
 assert s["C1"].value=="=XMATCH(100,B2:B4)"
 `);
+  await open("Preserve.xlsm");
+  await p.getByText(/Power Pivot data is omitted/).first().waitFor();
+  await home();
   await open("Book.docx");
   await p.locator(".page").waitFor();
   await click("Book layout");

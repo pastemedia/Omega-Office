@@ -237,7 +237,7 @@ export function calculator() {
         const { start: a, end: b } = range,
           key = letter(a.col) + (a.row + 1);
         if (
-          /^=(UNIQUE|FILTER|SORT|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|TOROW|TOCOL)\(/i.test(
+          /^=(UNIQUE|FILTER|SORT|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i.test(
             previous[a.sheet]?.cells[key] || "",
           ) &&
           (b.row - a.row + 1) * (b.col - a.col + 1) <= 100000

@@ -1,4 +1,4 @@
-# Omega Office 0.16.0
+# Omega Office 0.17.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,23 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.17
+
+### Choosing how to open a file
+
+- **Open file** imports an editable Omega project. Sheets warns when this would omit an embedded Power Pivot model. VBA projects remain inactive and are omitted from normal imports.
+- **Edit a copy** retains embedded model and VBA parts when editing supported worksheet inputs or text runs. Refresh dependent calculations and model data in Excel. An unchanged binary model can still contain older values.
+- **Open in Microsoft Office** on the Windows home screen opens an original local DOCX or DOCM in installed Word, or XLSX, XLSM or XLSB in installed Excel. Confirm only for trusted files. Word controls pagination and PDF output there. Excel handles native formulas, macros, DAX and Power Pivot according to your edition, installed components and security settings. Omega looks in standard Office 15 and 16 program folders including Microsoft 365 Click-to-Run. Office is optional and licensed separately. Save or export Omega edits first and select the resulting file if you want to open those edits in Office.
+
+### Offline editing
+
+- **Writer** imports and exports explicit paragraph widow control. Book layout measures rendered text lines to avoid splitting supported paragraphs with a single line on either page when the setting is enabled. Printer metrics and font substitution can still change pagination.
+- **Worksheet macros** support multiline Select Case with lists, inclusive To ranges, Is comparisons, Case Else and End Select. Use Preview macro before applying changes.
+- **Sheets** adds WRAPROWS, WRAPCOLS and EXPAND with optional padding. Use literal integer output dimensions, for example `=WRAPROWS(A1:A5,3,0)`.
+- **Data model** adds ALL(Source) and REMOVEFILTERS(Source) for source-wide totals, plus HASONEVALUE, DISTINCTCOUNTNOBLANK, AND, OR, NOT, BLANK, ISBLANK and COALESCE. For example, `Share = DIVIDE([Revenue], CALCULATE([Revenue], ALL(Sales)))` compares a group to the entire source including rows outside the report filter.
+
+The Windows regression run covers Omega's built-in calculations, layout and Office routing with simulated hosts. It does not verify an installed Office edition or run embedded VBA.
 
 ## What's new in 0.16
 

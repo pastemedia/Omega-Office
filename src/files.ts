@@ -28,7 +28,7 @@ import { calculator } from "./engine";
 export const addr = (x: number, y: number) => letter(x) + (y + 1);
 function excelFormula(text: string, writing: boolean) {
   return text.replace(
-    /"(?:""|[^"])*"|\b(?:_xlfn\.(?:_xlws\.)?)?(?:SEQUENCE|UNIQUE|SORT|FILTER|TEXTJOIN|XLOOKUP|CONCAT|XMATCH|TEXTAFTER|TEXTBEFORE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|TOROW|TOCOL|PERMUTATIONA|NUMBERVALUE|PERCENTRANK\.INC|PERCENTRANK\.EXC|PERCENTILE\.INC|PERCENTILE\.EXC|QUARTILE\.INC|QUARTILE\.EXC|MODE\.SNGL|RANK\.EQ|RANK\.AVG|FORECAST\.LINEAR|LET|IFS|SWITCH|MAXIFS|MINIFS)(?=\()/gi,
+    /"(?:""|[^"])*"|\b(?:_xlfn\.(?:_xlws\.)?)?(?:SEQUENCE|UNIQUE|SORT|FILTER|TEXTJOIN|XLOOKUP|CONCAT|XMATCH|TEXTAFTER|TEXTBEFORE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL|PERMUTATIONA|NUMBERVALUE|PERCENTRANK\.INC|PERCENTRANK\.EXC|PERCENTILE\.INC|PERCENTILE\.EXC|QUARTILE\.INC|QUARTILE\.EXC|MODE\.SNGL|RANK\.EQ|RANK\.AVG|FORECAST\.LINEAR|LET|IFS|SWITCH|MAXIFS|MINIFS)(?=\()/gi,
     (token) => {
       if (token.startsWith('"')) return token;
       const fn = token.replace(/^_xlfn\.(?:_xlws\.)?/i, "").toUpperCase();
@@ -387,6 +387,10 @@ export async function openFile(file: File) {
         if (ext === "xlsm")
           s.warning =
             "XLSM imported as a copy. Macros are omitted and never run.";
+        if (normalized.embeddedModel)
+          s.warning =
+            (s.warning ? s.warning + " " : "") +
+            "Power Pivot data is omitted from this import and its exports. Use Edit a copy on the original to retain the model.";
         s.names = {};
         for (const { name, ranges } of wb.definedNames.model) {
           if (ranges.length !== 1 || name.startsWith("_xlnm.")) continue;
@@ -815,7 +819,7 @@ export async function word(d: any, reviewer = "") {
         keepNext: n.style.breakAfter === "avoid" || undefined,
         keepLines: n.style.breakInside === "avoid" || undefined,
         pageBreakBefore: n.style.breakBefore === "page" || undefined,
-        widowControl: !!d.widows,
+        widowControl: n.style.widows ? +n.style.widows >= 2 : !!d.widows,
         before: twips(n.style.marginTop),
         after: twips(n.style.marginBottom),
         line: /(?:pt|px)$/.test(n.style.lineHeight)

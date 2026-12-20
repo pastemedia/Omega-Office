@@ -57,6 +57,7 @@ export function report(data, values, cfg) {
       lookup.set(k, row);
     }
   }
+  const allRows = fact.rows;
   if (cfg.filter != null && cfg.filter >= 0) {
     if (!fact.fields[cfg.filter]) throw Error("Check filter field");
     if (cfg.match != null) {
@@ -140,6 +141,18 @@ export function report(data, values, cfg) {
             if (!Number.isInteger(ref?.col))
               throw Error("Expected a lookup column");
             return lookup.get(norm(row[cfg.many]))?.[ref.col] ?? null;
+          }
+          if (params && (fn === "ALL" || fn === "REMOVEFILTERS")) {
+            if (row || params.length !== 1 || !params[0](resolve)?.rows)
+              throw Error("Use " + fn + "(Source)");
+            return { rows: allRows };
+          }
+          if (params && fn === "COALESCE") {
+            for (const p of params) {
+              const v = p(resolve);
+              if (v != null) return v;
+            }
+            return null;
           }
           if (params && fn === "FILTER") {
             const source = params[0]?.(resolve)?.rows;
@@ -229,6 +242,13 @@ export function report(data, values, cfg) {
             if (col < 0) throw Error("Unknown column or measure " + token);
             return row ? row[col] : { col };
           }
+          if (name === "BLANK" && !args.length) return null;
+          if (name === "ISBLANK" && args.length === 1) return args[0] == null;
+          if (["AND", "OR"].includes(name) && args.length === 2)
+            return name === "AND"
+              ? Boolean(args[0] && args[1])
+              : Boolean(args[0] || args[1]);
+          if (name === "NOT" && args.length === 1) return !args[0];
           if (name === "DIVIDE" && [2, 3].includes(args.length))
             return args[1] === 0 ? (args[2] ?? null) : args[0] / args[1];
           if (name === "COUNTROWS" && args.length === 1 && args[0]?.rows)
@@ -239,6 +259,10 @@ export function report(data, values, cfg) {
           if (budget < 0)
             throw Error("Reduce the number of measures or source rows");
           const values = scope.map((r) => r[args[0].col]);
+          if (name === "HASONEVALUE")
+            return new Set(values.map(norm)).size === 1;
+          if (name === "DISTINCTCOUNTNOBLANK")
+            return new Set(values.filter((v) => v != null).map(norm)).size;
           if (name === "DISTINCTCOUNT") return new Set(values.map(norm)).size;
           if (name === "COUNTA") return values.filter((v) => v != null).length;
           if (name === "COUNTBLANK")
@@ -498,7 +522,8 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           COUNTBLANK, COUNTROWS, AVERAGE, DISTINCTCOUNT or DIVIDE. Reference
           earlier measures in brackets. For row calculations, use SUMX,
           AVERAGEX, COUNTX, MINX, MAXX, RELATED and IF. Use FILTER inside
-          CALCULATE to narrow the current group.
+          CALCULATE to narrow the current group. ALL(Source) restores every
+          source row.
         </small>
         <textarea
           style={{

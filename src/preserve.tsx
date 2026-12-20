@@ -221,7 +221,18 @@ async function read(file: File) {
       await zip.generateAsync({ type: "blob", compression: "DEFLATE" }),
     );
   }
-  return { entries, macro, word, save, skipped, name: file.name, file };
+  const embeddedModel =
+    !word && paths.some((p) => /^xl\/model\/[^/]+\.data$/i.test(p));
+  return {
+    entries,
+    macro,
+    embeddedModel,
+    word,
+    save,
+    skipped,
+    name: file.name,
+    file,
+  };
 }
 export function Preserve({ notice }) {
   const picker = useRef<HTMLInputElement>(null);
@@ -303,6 +314,8 @@ export function Preserve({ notice }) {
             <small>
               Other parts, including external links, remain in the copy. Only
               edit files you trust.{" "}
+              {model.embeddedModel &&
+                "Power Pivot data retained. Refresh the model in Excel after editing source values. "}
               {model.macro &&
                 "VBA is retained and never run here. Macros may run in Office."}
             </small>

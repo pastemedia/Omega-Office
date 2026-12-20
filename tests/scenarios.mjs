@@ -62,8 +62,16 @@ export async function scenarios(p, dir, native = false) {
         ],
       }),
   );
+  const passage = "Pagination across pages preserves each word. ".repeat(130);
   const longDoc = new Document({
-    sections: [{ children: [new Table({ rows })] }],
+    sections: [
+      {
+        children: [
+          new Table({ rows }),
+          new Paragraph({ text: passage, widowControl: true }),
+        ],
+      },
+    ],
   });
   fs.writeFileSync(
     path.join(dir, "Long table.docx"),
@@ -71,6 +79,7 @@ export async function scenarios(p, dir, native = false) {
   );
   await load("Long table.docx");
   await p.locator(".page table").waitFor();
+  await p.locator('.page p[style*="widows"]').first().waitFor();
   await click("Book layout");
   await p.waitForFunction(
     () => document.querySelector(".book .primary")?.disabled === false,
@@ -92,6 +101,31 @@ export async function scenarios(p, dir, native = false) {
     assert.equal((await fragment.locator("tbody tr").count()) % 3, 0);
   }
   await shot("Table");
+  const fragmentsText = await p
+    .locator(".leaf .typeset > p")
+    .evaluateAll((nodes) =>
+      nodes.map((n) => {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        return {
+          text: n.textContent,
+          lines: new Set(
+            [...range.getClientRects()]
+              .filter((r) => r.width > 0)
+              .map((r) => Math.round(r.top)),
+          ).size,
+        };
+      }),
+    );
+  assert.ok(fragmentsText.length > 1);
+  assert.ok(fragmentsText.every((f) => f.lines >= 2));
+  assert.equal(
+    fragmentsText
+      .map((f) => f.text)
+      .join("")
+      .trim(),
+    passage.trim(),
+  );
   await click("← Editor");
   await home();
   const book = new Excel.Workbook();
@@ -112,6 +146,9 @@ export async function scenarios(p, dir, native = false) {
     ["C", "East"],
   ]);
   const formulas = {
+    A11: "WRAPROWS(B2:B6,3,-1)",
+    E11: "WRAPCOLS(B2:B6,3,-2)",
+    H11: "EXPAND(B2:C3,3,3,-3)",
     E9: "TRIMMEAN(B2:B6,0.4)",
     F9: "PERMUTATIONA(4,3)",
     G9: "KURT(K2:K5)",
@@ -143,6 +180,15 @@ export async function scenarios(p, dir, native = false) {
   await load("Metrics.xlsx");
   await p.locator(".sheetTabs").getByText("Sales").waitFor();
   for (const [k, v] of Object.entries({
+    A11: 100,
+    B12: 500,
+    C12: -1,
+    E13: 200,
+    F11: 300,
+    F13: -2,
+    H11: 100,
+    I12: 125,
+    J13: -3,
     E9: 700 / 3,
     F9: 64,
     G9: -1.2,
@@ -217,6 +263,27 @@ Cells(7, 14).Value = i + j`);
   await click("Preview macro");
   await click("Apply macro");
   assert.equal(await label("N7").inputValue(), "7");
+  await editor.fill(`For i = 2 To 6
+  Select Case Cells(i, 2).Value
+  Case 1 To 100
+    Cells(i,14).Value = 1
+  Case 200, 300
+    Cells(i,14).Value = 2
+  Case Is > 400
+    Cells(i,14).Value = 3
+  Case Else
+    Cells(i,14).Value = 4
+  End Select
+Next i`);
+  await click("Preview macro");
+  await click("Apply macro");
+  for (const [k, v] of [
+    ["N2", "1"],
+    ["N3", "2"],
+    ["N5", "2"],
+    ["N6", "3"],
+  ])
+    assert.equal(await label(k).inputValue(), v);
   await editor.fill(example);
   await click("Preview macro");
   await p.getByText("7 cells targeted").waitFor();
@@ -285,7 +352,11 @@ Cells(7, 14).Value = i + j`);
   await label("DAX measures").fill(`Revenue = SUM(Sales[Budget])
 Large = CALCULATE([Revenue], FILTER(Sales, Sales[Budget] > 200))
 West = COUNTROWS(FILTER(Sales, RELATED(Customers[Area]) = "West"))
-Balance = SUMX(FILTER(Sales, Sales[Spent] >= 100), Sales[Budget] - Sales[Spent])`);
+Balance = SUMX(FILTER(Sales, Sales[Spent] >= 100), Sales[Budget] - Sales[Spent])
+All revenue = CALCULATE([Revenue], ALL(Sales))
+Single = IF(HASONEVALUE(Sales[Customer]), 1, 0)
+Count = CALCULATE(DISTINCTCOUNTNOBLANK(Sales[Customer]), REMOVEFILTERS(Sales))
+Default = COALESCE(BLANK(), 42)`);
   await label("Filter field").selectOption("0");
   await label("Filter value").selectOption({ label: "A" });
   await p.getByText("Grand total", { exact: true }).waitFor();
@@ -300,8 +371,15 @@ Balance = SUMX(FILTER(Sales, Sales[Spent] >= 100), Sales[Budget] - Sales[Spent])
     ["C3", "500"],
     ["D3", "3"],
     ["E3", "300"],
+    ["F3", "1400"],
+    ["G3", "1"],
+    ["H3", "3"],
+    ["I3", "42"],
   ])
     assert.equal(await label(k).inputValue(), v, k);
+  console.log(
+    "Widow control, Select Case, WRAPROWS, WRAPCOLS, EXPAND, DAX filter removal and blanks passed",
+  );
   console.log(
     "Merged row groups, conditional loops and rollback, KURT, TRIMMEAN, PERMUTATIONA, DAX filters and related lookups passed",
   );

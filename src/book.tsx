@@ -9,6 +9,14 @@ const trims = {
   Letter: [215.9, 279.4],
 };
 const mm = (v) => v + "mm";
+function hasTwoLines(node: HTMLElement) {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const rects = Array.from(range.getClientRects()).filter(
+    (r) => r.width > 0 && r.height > 0,
+  );
+  return rects.some((r) => r.top >= rects[0].bottom - 1);
+}
 function divide(node, n) {
   const range = document.createRange();
   range.selectNodeContents(node);
@@ -26,6 +34,11 @@ function divide(node, n) {
     }
     const el = node.cloneNode(false);
     el.append(range.cloneContents());
+    if (first) el.style.marginBottom = "0";
+    else {
+      el.style.marginTop = "0";
+      el.style.textIndent = "0";
+    }
     return el;
   };
   return [part(true), part(false)];
@@ -317,6 +330,33 @@ export function Book({ data, update, close, name, notice }) {
                   best = mid;
                   lo = mid + 1;
                 } else hi = mid - 1;
+              }
+              // Measure both fragments at the actual print width, including
+              // inline font changes. Keep at least two lines on each side.
+              if (
+                best >= 0 &&
+                (n.style.widows ? +n.style.widows >= 2 : data.widows)
+              ) {
+                let low = 0,
+                  high = best;
+                best = -1;
+                while (low <= high) {
+                  const mid = (low + high) >> 1,
+                    suffix = divide(n, cuts[mid])[1];
+                  body.append(suffix);
+                  const enough = hasTwoLines(suffix);
+                  suffix.remove();
+                  if (enough) {
+                    best = mid;
+                    low = mid + 1;
+                  } else high = mid - 1;
+                }
+                if (best >= 0) {
+                  const prefix = divide(n, cuts[best])[0];
+                  body.append(prefix);
+                  if (!hasTwoLines(prefix)) best = -1;
+                  prefix.remove();
+                }
               }
               if (best >= 0) {
                 const [a, b] = divide(n, cuts[best]);

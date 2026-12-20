@@ -14,7 +14,17 @@ const range = { argumentType: A.RANGE },
   any = { argumentType: A.ANY };
 const bad = () => new CellError(ErrorType.VALUE);
 const missing = () => new CellError(ErrorType.NA);
-const arrays = ["TAKE", "DROP", "CHOOSEROWS", "CHOOSECOLS", "HSTACK", "VSTACK"];
+const arrays = [
+  "WRAPROWS",
+  "WRAPCOLS",
+  "EXPAND",
+  "TAKE",
+  "DROP",
+  "CHOOSEROWS",
+  "CHOOSECOLS",
+  "HSTACK",
+  "VSTACK",
+];
 const integer = (ast) =>
   ast?.type === "NUMBER"
     ? ast.value
@@ -24,6 +34,16 @@ const integer = (ast) =>
 function dimensions(name, sizes, args) {
   if (!sizes.length) return null;
   const { width: w, height: h } = sizes[0];
+  if (name.startsWith("WRAP")) {
+    if (w > 1 && h > 1) return null;
+    const count = args[0],
+      other = Math.ceil((w * h) / count);
+    return name === "WRAPROWS" ? [count, other] : [other, count];
+  }
+  if (name === "EXPAND") {
+    const [height, width = w] = args;
+    return width < w || height < h ? null : [width, height];
+  }
   if (name === "HSTACK" || name === "VSTACK") {
     const vertical = name === "VSTACK";
     return sizes.reduce(
@@ -53,13 +73,34 @@ class Modern extends FunctionPlugin {
           method: "array",
           sizeOfResultArrayMethod: "size",
           vectorizationForbidden: true,
-          ...(name.endsWith("STACK")
-            ? { parameters: [range], repeatLastArgs: 1 }
-            : name.startsWith("CHOOSE")
-              ? { parameters: [range, number], repeatLastArgs: 1 }
-              : {
-                  parameters: [range, number, { ...number, optionalArg: true }],
-                }),
+          ...(name.startsWith("WRAP")
+            ? {
+                parameters: [
+                  range,
+                  number,
+                  { argumentType: A.SCALAR, optionalArg: true },
+                ],
+              }
+            : name === "EXPAND"
+              ? {
+                  parameters: [
+                    range,
+                    number,
+                    { ...number, optionalArg: true },
+                    { argumentType: A.SCALAR, optionalArg: true },
+                  ],
+                }
+              : name.endsWith("STACK")
+                ? { parameters: [range], repeatLastArgs: 1 }
+                : name.startsWith("CHOOSE")
+                  ? { parameters: [range, number], repeatLastArgs: 1 }
+                  : {
+                      parameters: [
+                        range,
+                        number,
+                        { ...number, optionalArg: true },
+                      ],
+                    }),
         },
       ]),
     ),
@@ -117,6 +158,33 @@ class Modern extends FunctionPlugin {
       const r = args[0],
         data = r.data,
         nums = args.slice(1);
+      if (name === "EXPAND" || name.startsWith("WRAP")) {
+        const dims = dimensions(
+          name,
+          [{ width: r.width(), height: r.height() }],
+          nums,
+        );
+        if (
+          !dims ||
+          !dims.every((d) => Number.isInteger(d) && d > 0) ||
+          dims[0] * dims[1] > 100000
+        )
+          return bad();
+        const [w, h] = dims,
+          pad = args[name === "EXPAND" ? 3 : 2] ?? missing();
+        const vector = data.flat();
+        return SimpleRangeValue.onlyValues(
+          Array.from({ length: h }, (_, y) =>
+            Array.from({ length: w }, (_, x) => {
+              const v =
+                name === "EXPAND"
+                  ? data[y]?.[x]
+                  : vector[name === "WRAPROWS" ? y * w + x : x * h + y];
+              return v === EmptyValue ? 0 : (v ?? pad);
+            }),
+          ),
+        );
+      }
       if (ranges === args) {
         const [w, h] = dimensions(
           name,

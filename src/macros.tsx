@@ -96,6 +96,78 @@ export function executeMacro(source, s, values) {
       spend();
       const line = lines[i];
       if (line.length > 2048) throw Error("Statement too long");
+      const select = line.match(/^Select\s+Case\s+(.+)$/i);
+      if (select) {
+        const subject = value(select[1]);
+        const arms: { when: string; at: number }[] = [];
+        let j = i + 1,
+          level = 1;
+        for (; j < end; j++) {
+          spend();
+          if (/^Select\s+Case\s+/i.test(lines[j])) level++;
+          if (/^End\s+Select$/i.test(lines[j]) && !--level) break;
+          const arm = lines[j].match(/^Case\s+(.+)$/i);
+          if (level === 1 && arm) {
+            if (/^else$/i.test(arms.at(-1)?.when ?? ""))
+              throw Error("Case Else must come last");
+            arms.push({ when: arm[1], at: j });
+          }
+        }
+        if (j === end || arms[0]?.at !== i + 1)
+          throw Error("Expected Case and End Select");
+        function matches(clause: string) {
+          spend();
+          const comparison = clause.match(/^Is\s*(<=|>=|<>|=|<|>)\s*(.+)$/i);
+          if (comparison) {
+            const rhs = value(comparison[2]);
+            switch (comparison[1]) {
+              case "<":
+                return subject < rhs;
+              case ">":
+                return subject > rhs;
+              case "<=":
+                return subject <= rhs;
+              case ">=":
+                return subject >= rhs;
+              case "<>":
+                return subject !== rhs;
+              default:
+                return subject === rhs;
+            }
+          }
+          const range = clause.match(
+            /^(.+?)\s+To\s+(?=(?:[^"]*"[^"]*")*[^"]*$)(.+)$/i,
+          );
+          return range
+            ? subject >= value(range[1]) && subject <= value(range[2])
+            : subject === value(clause);
+        }
+        for (const [k, arm] of arms.entries()) {
+          // Ignore commas within string literals and function arguments.
+          let quoted = false,
+            nesting = 0,
+            start = 0,
+            pass = /^else$/i.test(arm.when);
+          for (let a = 0; !pass && a <= arm.when.length; a++) {
+            const c = arm.when[a];
+            if (c === '"') quoted = !quoted;
+            if (quoted) continue;
+            if (c === "(") nesting++;
+            if (c === ")") nesting--;
+            if (!nesting && (c === "," || c == null)) {
+              pass = matches(arm.when.slice(start, a).trim());
+              start = a + 1;
+            }
+          }
+          if (pass) {
+            const signal = run(arm.at + 1, arms[k + 1]?.at ?? j, depth + 1);
+            if (signal) return signal;
+            break;
+          }
+        }
+        i = j;
+        continue;
+      }
       const exit = line.match(/^Exit\s+(Do|For)$/i);
       if (exit) return exit[1].toLowerCase();
       const loop = line.match(/^Do(?:\s+(While|Until)\s+(.+))?$/i);
@@ -260,9 +332,9 @@ export function Macros({ s, values, change, notice }) {
       <summary>VBA worksheet macros</summary>
       <p>
         Preview text you trust on the active sheet. Supports Range, Cells,
-        variables, Do…Loop (While or Until), Exit Do, Exit For, For…Next,
-        If…Then…ElseIf…Else…End If, arithmetic, formulas and basic formatting.
-        No automatic execution or external access.
+        variables, Select Case, Do…Loop (While or Until), Exit Do, Exit For,
+        For…Next, If…Then…ElseIf…Else…End If, arithmetic, formulas and basic
+        formatting. No automatic execution or external access.
       </p>
       <textarea
         aria-label="VBA source"

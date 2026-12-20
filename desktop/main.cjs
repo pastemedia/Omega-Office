@@ -278,3 +278,9 @@ ipcMain.on("advance", (e, key) => {
     win.webContents.send("advance", key);
 });
 app.on("before-quit", () => presenter?.close());
+
+ipcMain.handle("officeOriginal", async (event) => {
+  if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame)
+    throw Error("Main window required");
+  return require("./office.cjs").openOriginal(win, dialog);
+});

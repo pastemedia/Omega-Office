@@ -540,6 +540,24 @@ function App() {
             </button>
           ))}
           <div style={{ flex: 1 }} />
+          {(window as any).office?.officeOriginal && (
+            <button
+              title="Choose a local file for full VBA, Power Pivot, Excel calculation or Word pagination in installed Office"
+              onClick={async () => {
+                try {
+                  const result = await (window as any).office.officeOriginal();
+                  if (result) notice(result);
+                } catch {
+                  notice(
+                    "Could not launch Microsoft Office. Check the desktop installation.",
+                  );
+                }
+              }}
+            >
+              <Files />
+              Open in Microsoft Office
+            </button>
+          )}
           <button onClick={() => show(true)}>
             <Settings2 />
             Settings
@@ -830,7 +848,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.16 · GPL v3 or later</p>
+            <p>Omega Office 0.17 · GPL v3 or later</p>
             <button onClick={() => show(false)}>Done</button>
           </div>
         </div>

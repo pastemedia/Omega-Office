@@ -249,6 +249,13 @@ export async function richWord(zip, xml, m, layout) {
     const indent = all(pp, "ind")[0],
       spacing = all(pp, "spacing")[0],
       paragraph = {};
+    const widow = all(pp, "widowControl")[0];
+    if (widow) {
+      const lines = ["0", "off", "false"].includes(widow.getAttribute("w:val"))
+        ? "1"
+        : "2";
+      Object.assign(paragraph, { widows: lines, orphans: lines });
+    }
     const bookmark = all(p, "bookmarkStart")
       .map((b) => b.getAttribute("w:name"))
       .find((n) => /^[a-z][a-z0-9_]{0,39}$/i.test(n || ""));

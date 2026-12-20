@@ -349,6 +349,9 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
   }
   return {
     notes,
+    embeddedModel: Object.keys(zip.files).some((p) =>
+      /^xl\/model\/[^/]+\.data$/i.test(p),
+    ),
     bytes: changed ? await zip.generateAsync({ type: "arraybuffer" }) : bytes,
   };
 }
