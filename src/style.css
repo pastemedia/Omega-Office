@@ -1978,13 +1978,15 @@ body:has(.quiet) .dochead {
 .sheetGrid tr.frozen td,
 .sheetGrid tr.frozen th {
   position: sticky;
-  top: 29px;
+  top: var(--frozen-top, 29px);
   z-index: 3;
   border-bottom: 2px solid #96bbae;
 }
-.sheetGrid tbody th,
-.sheetGrid tr.frozen th {
+.sheetGrid tbody th {
   z-index: 5;
+}
+.sheetGrid tr.frozen th {
+  z-index: 6;
 }
 .sheetGrid.pinnedX tr > td[data-cell]:nth-child(2),
 .sheetGrid.pinnedX thead th:nth-child(2) {
@@ -1995,11 +1997,11 @@ body:has(.quiet) .dochead {
 }
 .sheetGrid thead th,
 .sheetGrid.pinnedX thead th:nth-child(2) {
-  z-index: 6;
+  z-index: 7;
 }
 .sheetGrid thead th:first-child {
   left: 0;
-  z-index: 7;
+  z-index: 9;
 }
 .fillHandle {
   position: absolute;
@@ -2658,4 +2660,69 @@ body:has(.quiet) .dochead {
 }
 .workbookFind .row {
   margin-top: 14px;
+}
+.outlineGroup {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+.outlineGroup > button {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.outlineGroup .row button {
+  width: auto;
+  flex: 1;
+  justify-content: center;
+  padding: 6px;
+}
+.desk details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 0;
+}
+.desk details[open] {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.preserve {
+  width: min(820px, 92vw);
+  max-height: 90vh;
+  overflow: auto;
+  text-align: left;
+  white-space: normal;
+  font-size: 14px;
+}
+.preserve h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.preserve p {
+  line-height: 1.5;
+}
+.preserve .line10 input {
+  flex: 1;
+  padding: 10px;
+}
+.copyRows {
+  overflow: auto;
+  max-height: 43vh;
+  border-block: 1px solid var(--line);
+}
+.copyRows label {
+  display: grid;
+  grid-template-columns: 28% 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 6px;
+}
+.copyRows label span {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.copyRows input {
+  min-width: 0;
+  padding: 8px;
 }

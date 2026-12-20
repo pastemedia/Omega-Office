@@ -1,3 +1,9 @@
+import {
+  ArrowUp,
+  ArrowDown,
+  IndentIncrease,
+  IndentDecrease,
+} from "lucide-react";
 import React, { useState } from "react";
 import { diffWordsWithSpace } from "diff";
 import { clean } from "./model";
@@ -58,6 +64,47 @@ export function Review({ data, update, cmd, el, notice, range }) {
   const revise = (o) => update({ ...data, ...o });
   const root = parse(data.html),
     headings = Array.from(root.querySelectorAll("h1,h2,h3,h4,h5,h6"));
+  function organize(i, action) {
+    const selected = headings[i];
+    if (selected.parentElement !== root)
+      return notice("Use a heading outside nested content");
+    const level = Number(selected.tagName[1]);
+    const siblings = headings.filter(
+      (n) => n.parentElement === root && Number(n.tagName[1]) <= level,
+    );
+    const pos = siblings.indexOf(selected),
+      next = siblings[pos + 1];
+    const nodes = [];
+    for (let n = selected; n && n !== next; n = n.nextSibling as Element)
+      nodes.push(n);
+    if (action === "up" || action === "down") {
+      const peer = action === "up" ? siblings[pos - 1] : next;
+      if (!peer || peer.tagName !== selected.tagName)
+        return notice("No adjacent heading at this level");
+      const before = action === "up" ? peer : siblings[pos + 2] || null;
+      for (const n of nodes) root.insertBefore(n, before);
+    } else {
+      const delta = action === "promote" ? -1 : 1;
+      const group = nodes.filter((n) => /^H[1-6]$/.test(n.nodeName));
+      if (
+        group.some(
+          (n) => +n.nodeName[1] + delta < 1 || +n.nodeName[1] + delta > 6,
+        )
+      )
+        return notice("Heading levels must stay between 1 and 6");
+      for (const n of group) {
+        const h = document.createElement("h" + (+n.nodeName[1] + delta));
+        for (const a of n.attributes) h.setAttribute(a.name, a.value);
+        h.append(...n.childNodes);
+        n.replaceWith(h);
+      }
+    }
+    root
+      .querySelectorAll("sup[data-note]")
+      .forEach((n, i) => (n.textContent = String(i + 1)));
+    range.current = null;
+    revise({ html: root.innerHTML });
+  }
   const changes =
     data.baseline != null
       ? diffWordsWithSpace(parse(data.baseline).textContent, root.textContent, {
@@ -250,17 +297,41 @@ export function Review({ data, update, cmd, el, notice, range }) {
         dangerouslySetInnerHTML={{ __html: notes(root).innerHTML }}
       />
       <h3>Outline</h3>
+      <small>
+        Move a heading with its text and subheadings, or change the level of the
+        whole group.
+      </small>
       {headings.map((h, i) => (
-        <button
-          key={i}
-          onClick={() =>
-            el.current
-              .querySelectorAll("h1,h2,h3,h4,h5,h6")
-              [i]?.scrollIntoView({ block: "center" })
-          }
-        >
-          {h.textContent}
-        </button>
+        <div key={i} className="outlineGroup">
+          <button
+            style={{ paddingLeft: 8 + (+h.tagName[1] - 1) * 10 }}
+            onClick={() =>
+              el.current
+                .querySelectorAll("h1,h2,h3,h4,h5,h6")
+                [i]?.scrollIntoView({ block: "center" })
+            }
+          >
+            {h.textContent || "Untitled heading"}
+          </button>
+          {h.parentElement === root && (
+            <div className="row">
+              {[
+                ["up", ArrowUp],
+                ["down", ArrowDown],
+                ["promote", IndentDecrease],
+                ["demote", IndentIncrease],
+              ].map(([action, Icon]: any) => (
+                <button
+                  title={action + " · " + h.textContent}
+                  key={action}
+                  onClick={() => organize(i, action)}
+                >
+                  <Icon />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       ))}
     </aside>
   );

@@ -28,7 +28,7 @@ import { calculator } from "./engine";
 export const addr = (x: number, y: number) => letter(x) + (y + 1);
 function excelFormula(text: string, writing: boolean) {
   return text.replace(
-    /"(?:""|[^"])*"|\b(?:_xlfn\.(?:_xlws\.)?)?(?:SEQUENCE|UNIQUE|SORT|FILTER|TEXTJOIN|XLOOKUP|LET|IFS|SWITCH|MAXIFS|MINIFS)(?=\()/gi,
+    /"(?:""|[^"])*"|\b(?:_xlfn\.(?:_xlws\.)?)?(?:SEQUENCE|UNIQUE|SORT|FILTER|TEXTJOIN|XLOOKUP|CONCAT|XMATCH|TEXTAFTER|TEXTBEFORE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|LET|IFS|SWITCH|MAXIFS|MINIFS)(?=\()/gi,
     (token) => {
       if (token.startsWith('"')) return token;
       const fn = token.split(".").pop().toUpperCase();
@@ -313,7 +313,14 @@ export async function openFile(file: File) {
         );
 
       const line = +tag("spacing")?.getAttribute("w:line");
-      if (line >= 240 && line <= 720) layout.spacing = line / 240;
+      if (
+        line >= 240 &&
+        line <= 720 &&
+        !["exact", "atLeast"].includes(
+          tag("spacing")?.getAttribute("w:lineRule"),
+        )
+      )
+        layout.spacing = line / 240;
       if (tag("ins") || tag("del")) {
         const version = (original: boolean) => {
           const doc = xml.cloneNode(true) as XMLDocument;
@@ -575,13 +582,19 @@ export async function word(d: any, reviewer = "") {
   let options: any = {};
   const margin = Math.round(d.margin * 15);
   let runs: any[] = [];
+  function twips(v: string) {
+    if (!v || !Number.isFinite(parseFloat(v))) return undefined;
+    return Math.round(parseFloat(v) * (v.endsWith("pt") ? 20 : 15));
+  }
   const flush = () => {
     if (runs.length)
       children.push(
         new D.Paragraph({
           ...options,
           spacing: {
-            line: Math.round((d.spacing ?? 1.55) * 240),
+            line: options.line ?? Math.round((d.spacing ?? 1.55) * 240),
+            lineRule: options.lineRule,
+            before: options.before,
             after: options.after,
           },
           children: runs,
@@ -595,7 +608,7 @@ export async function word(d: any, reviewer = "") {
       return;
     }
     const t = n.tagName,
-      block = /^(P|DIV|LI|H[1-6]|PRE|TR)$/.test(t);
+      block = /^(P|DIV|LI|H[1-6]|PRE|TR|BLOCKQUOTE)$/.test(t);
     if (t === "HR" && n.dataset.section && n.parentElement === el) {
       flush();
       const margin = Math.round(
@@ -803,16 +816,26 @@ export async function word(d: any, reviewer = "") {
         keepLines: n.style.breakInside === "avoid" || undefined,
         pageBreakBefore: n.style.breakBefore === "page" || undefined,
         widowControl: !!d.widows,
-        after: n.style.marginBottom
-          ? Math.round(parseFloat(n.style.marginBottom) * 15)
+        before: twips(n.style.marginTop),
+        after: twips(n.style.marginBottom),
+        line: /(?:pt|px)$/.test(n.style.lineHeight)
+          ? twips(n.style.lineHeight)
+          : +n.style.lineHeight > 0
+            ? Math.round(+n.style.lineHeight * 240)
+            : undefined,
+        lineRule: /(?:pt|px)$/.test(n.style.lineHeight)
+          ? n.dataset.lineRule === "atLeast"
+            ? "atLeast"
+            : "exact"
           : undefined,
         indent:
-          n.style.textIndent || n.style.marginLeft
+          n.style.textIndent || n.style.marginLeft || n.style.marginRight
             ? {
-                firstLine: Math.round(
-                  (parseFloat(n.style.textIndent) || 0) * 15,
-                ),
-                left: Math.round((parseFloat(n.style.marginLeft) || 0) * 15),
+                ...((twips(n.style.textIndent) || 0) < 0
+                  ? { hanging: -twips(n.style.textIndent) }
+                  : { firstLine: twips(n.style.textIndent) }),
+                left: twips(n.style.marginLeft),
+                right: twips(n.style.marginRight),
               }
             : undefined,
         alignment: {
@@ -911,11 +934,13 @@ export async function word(d: any, reviewer = "") {
           n.style.fontStyle === "italic" || style.italics || /^(I|EM)$/.test(t),
         size: n.style.fontSize?.endsWith("pt")
           ? Math.round(parseFloat(n.style.fontSize) * 2)
-          : /^H[1-6]$/.test(t)
-            ? [0, 44, 36, 30, 26, 24, 22][+t[1]]
-            : t === "FONT" && n.size
-              ? [0, 15, 20, 24, 27, 36, 48, 72][+n.size]
-              : style.size,
+          : n.style.fontSize?.endsWith("px")
+            ? Math.round(parseFloat(n.style.fontSize) * 1.5)
+            : /^H[1-6]$/.test(t)
+              ? [0, 44, 36, 30, 26, 24, 22][+t[1]]
+              : t === "FONT" && n.size
+                ? [0, 15, 20, 24, 27, 36, 48, 72][+n.size]
+                : style.size,
         font: n.face || n.style.fontFamily?.replace(/["']/g, "") || style.font,
         strike: style.strike || ["S", "STRIKE", "DEL"].includes(t),
         subScript: t === "SUB" || style.subScript,

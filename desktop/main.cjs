@@ -55,7 +55,7 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => app.quit());
 async function choose(name) {
   const ext = name.split(".").pop().toLowerCase();
-  if (!/^(docx|odt|rtf|epub|ods|xlsx|pptx|pdf|txt|png|csv|omega|zip|mp4)$/.test(ext))
+  if (!/^(docx|docm|xlsm|odt|rtf|epub|ods|xlsx|pptx|pdf|txt|png|csv|omega|zip|mp4)$/.test(ext))
     throw Error("Invalid format");
   const { filePath } = await dialog.showSaveDialog(win, {
     defaultPath: name.replace(/[<>:"/\\|?*]/g, "_"),
@@ -83,6 +83,7 @@ ipcMain.handle("save", async (_, name, data) => {
           preferCSSPageSize: true,
         })),
     );
+  return !!dest;
 });
 ipcMain.handle(
   "begin",

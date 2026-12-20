@@ -1,3 +1,5 @@
+import { Paragraphs } from "./paragraphs";
+import { Pilcrow } from "lucide-react";
 import { AccessCheck } from "./checks";
 import { SectionTools, Equations, Grammar } from "./manuscriptTools";
 import { Accessibility, Sigma, SpellCheck, FileStack } from "lucide-react";
@@ -18,6 +20,7 @@ import { diffWordsWithSpace } from "diff";
 const modes = [
   [Bookmark, "References"],
   [Accessibility, "Accessibility"],
+  [Pilcrow, "Paragraphs"],
   [LayoutTemplate, "Pagination"],
   [FileStack, "Sections"],
   [Sigma, "Equations"],
@@ -248,6 +251,9 @@ export function WordTools({
           </button>
         ))}
       </div>
+      {mode === "Paragraphs" && (
+        <Paragraphs {...{ el, range, sync, notice, data }} />
+      )}
       {mode === "Accessibility" && <AccessCheck {...{ el, sync, data }} />}
       {mode === "Equations" && (
         <Equations {...{ el, range, cmd, sync, notice, data }} />

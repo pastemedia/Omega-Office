@@ -267,11 +267,24 @@ export async function richWord(zip, xml, m, layout) {
     for (const [node, attr, k] of [
       [indent, "firstLine", "textIndent"],
       [indent, "left", "marginLeft"],
+      [indent, "right", "marginRight"],
+      [spacing, "before", "marginTop"],
       [spacing, "after", "marginBottom"],
     ] as const) {
       const v = node?.getAttribute("w:" + attr);
       if (v != null && Number.isFinite(+v)) paragraph[k] = +v / 15 + "px";
     }
+    const hanging = Number(indent?.getAttribute("w:hanging"));
+    if (hanging > 0) paragraph["textIndent"] = -hanging / 15 + "px";
+    const line = Number(spacing?.getAttribute("w:line")),
+      rule = spacing?.getAttribute("w:lineRule");
+    if (line > 0 && line <= 4000)
+      paragraph["lineHeight"] =
+        rule === "exact" || rule === "atLeast"
+          ? line / 15 + "px"
+          : String(line / 240);
+    if (rule === "atLeast" && line > 0)
+      paragraph["--word-line-rule"] = "atLeast";
     const align = {
       both: "justify",
       center: "center",
@@ -395,7 +408,11 @@ export async function richWord(zip, xml, m, layout) {
           b.textContent = String(++i);
           return b;
         }
-        if (p) Object.assign(p.style, item.paragraph);
+        if (p && item.paragraph) {
+          const { "--word-line-rule": rule, ...styles } = item.paragraph;
+          if (rule === "atLeast") p.dataset.lineRule = rule;
+          Object.assign(p.style, styles);
+        }
         if (p && item.align) p.style.textAlign = item.align;
         const span = document.createElement("span");
         span.textContent = item.text;

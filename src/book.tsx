@@ -176,6 +176,16 @@ export function Book({ data, update, close, name, notice }) {
             n = p;
           }
           if (n.nodeType !== 1) continue;
+          if (n.hasAttribute("data-section")) {
+            const kind = n.dataset.section;
+            if (kind !== "Continuous" && body.childNodes.length) page();
+            if (
+              (kind === "Odd page" && count % 2 === 0) ||
+              (kind === "Even page" && count % 2 === 1)
+            )
+              page();
+            continue;
+          }
           if (n.tagName === "H1") {
             chapter = n.textContent;
             if (
@@ -188,7 +198,9 @@ export function Book({ data, update, close, name, notice }) {
           }
           if (
             body.childNodes.length &&
-            (n.tagName === "H1" || n.hasAttribute("data-break"))
+            (n.tagName === "H1" ||
+              n.hasAttribute("data-break") ||
+              n.style.breakBefore === "page")
           )
             page();
           if (n.hasAttribute("data-break")) continue;
@@ -201,7 +213,20 @@ export function Book({ data, update, close, name, notice }) {
             }
             n.remove();
             fits();
+            const prior = body.lastElementChild;
             if (
+              prior?.style.breakAfter === "avoid" &&
+              prior.previousElementSibling
+            ) {
+              prior.remove();
+              fits();
+              page();
+              body.append(prior);
+              fits();
+              continue;
+            }
+            if (
+              (n.style.breakInside !== "avoid" || !body.childNodes.length) &&
               n.matches("p,div,pre,blockquote") &&
               !n.querySelector("img,table,sup") &&
               n.textContent.length > 40

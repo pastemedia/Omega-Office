@@ -5,6 +5,9 @@ import { sheet } from "./model";
 import { calculate } from "./files";
 const operations = [
   "Trim spaces",
+  "Left join",
+  "Inner join",
+  "Append rows",
   "Uppercase",
   "Lowercase",
   "Convert to number",
@@ -32,7 +35,8 @@ function transform(data, q) {
     throw Error(
       "Select headings plus data, up to 30,000 cells and 100 columns.",
     );
-  const raw = calculate(data)[i];
+  const grids = calculate(data),
+    raw = grids[i];
   const read = (y) =>
     Array.from(
       { length: r.right - r.x + 1 },
@@ -42,7 +46,78 @@ function transform(data, q) {
   let rows = Array.from({ length: r.bottom - r.y }, (_, j) =>
     read(j + r.y + 1),
   );
-  for (const { op, col, arg } of q.steps) {
+  for (const { op, col, arg, link } of q.steps) {
+    if (["Left join", "Inner join", "Append rows"].includes(op)) {
+      const at = data.findIndex((s) => s.name === link?.sheet),
+        region = rectangle(link?.ref || "");
+      if (
+        at < 0 ||
+        at === i ||
+        data[at].query ||
+        data[at].pivot ||
+        !region ||
+        region.size > 30000 ||
+        region.bottom === region.y ||
+        region.right - region.x >= 100
+      )
+        throw Error(
+          "Choose a different source worksheet and a range with headings.",
+        );
+      const other = grids[at],
+        readRow = (y) =>
+          Array.from(
+            { length: region.right - region.x + 1 },
+            (_, x) => other[y]?.[region.x + x] ?? "",
+          );
+      const titles = readRow(region.y).map(String);
+      const lookup = Array.from({ length: region.bottom - region.y }, (_, j) =>
+        readRow(region.y + 1 + j),
+      );
+      if (op === "Append rows") {
+        if (
+          head.length !== titles.length ||
+          head.some((t, j) => titles[j] !== t)
+        )
+          throw Error("Append requires matching headings in the same order.");
+        if ((rows.length + lookup.length + 1) * head.length > 30000)
+          throw Error("Append exceeds 30,000 cells.");
+        rows = rows.concat(lookup);
+        continue;
+      }
+      const key = link.key;
+      if (
+        !Number.isInteger(key) ||
+        key < 0 ||
+        key >= titles.length ||
+        col < 0 ||
+        col >= head.length
+      )
+        throw Error("Choose valid key columns.");
+      const norm = (v) => (typeof v === "string" ? v.trim().toLowerCase() : v);
+      const groups = new Map();
+      for (const row of lookup) {
+        const k = norm(row[key]);
+        if (k === "") continue;
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(row.filter((_, i) => i !== key));
+      }
+      const names = titles
+        .filter((_, i) => i !== key)
+        .map((t) => link.sheet + "." + t);
+      head.push(...names);
+      if (head.length > 100) throw Error("Join exceeds 100 columns.");
+      const joined = [];
+      for (const row of rows) {
+        const matches =
+          groups.get(norm(row[col])) ??
+          (op === "Left join" ? [names.map(() => "")] : []);
+        if ((joined.length + matches.length + 1) * head.length > 30000)
+          throw Error("Join exceeds 30,000 cells.");
+        for (const m of matches) joined.push([...row, ...m]);
+      }
+      rows = joined;
+      continue;
+    }
     if (!Number.isInteger(col) || col < 0 || col >= head.length)
       throw Error("Check column for " + op);
     const str = (row) => String(row[col] ?? "");
@@ -118,6 +193,15 @@ export function Query({ s, data, idx, index, update, refText, notice, close }) {
     [col, select] = useState(0),
     [op, choose] = useState(operations[0]),
     [arg, type] = useState("");
+  const options = data.filter(
+    (t) => t.name !== q.source && !t.query && !t.pivot,
+  );
+  const [link, relate] = useState({
+    sheet: options[0]?.name || "",
+    ref: "A1:B10",
+    key: 0,
+  });
+  const linked = ["Left join", "Inner join", "Append rows"].includes(op);
   const result = React.useMemo(() => {
     try {
       return transform(data, q);
@@ -198,6 +282,47 @@ export function Query({ s, data, idx, index, update, refText, notice, close }) {
               <option key={o}>{o}</option>
             ))}
           </select>
+          {linked && (
+            <>
+              <select
+                aria-label="Related sheet"
+                value={link.sheet}
+                onChange={(e) => relate({ ...link, sheet: e.target.value })}
+              >
+                {options.map((t) => (
+                  <option key={t.name}>{t.name}</option>
+                ))}
+              </select>
+              <input
+                aria-label="Related range"
+                value={link.ref}
+                onChange={(e) =>
+                  relate({ ...link, ref: e.target.value.toUpperCase() })
+                }
+              />
+              {op !== "Append rows" && (
+                <label>
+                  Related key column
+                  <input
+                    style={{ width: 65 }}
+                    type="number"
+                    min={1}
+                    max={100}
+                    aria-label="Related key column"
+                    value={link.key + 1}
+                    onChange={(e) =>
+                      relate({ ...link, key: +e.target.value - 1 })
+                    }
+                  />
+                </label>
+              )}
+              <small>
+                {!options.length
+                  ? "Add a second source sheet first."
+                  : "Include headings. Key numbers start at 1 within the related range. Joins ignore case and outer spaces, skip blank keys and return every match."}
+              </small>
+            </>
+          )}
           {takes.includes(op) && (
             <input
               placeholder="Value or separator"
@@ -210,9 +335,12 @@ export function Query({ s, data, idx, index, update, refText, notice, close }) {
             disabled={
               !head.length ||
               q.steps.length >= 30 ||
+              (linked && !link.sheet) ||
               (takes.includes(op) && !arg)
             }
-            onClick={() => steps([...q.steps, { op, col, arg }])}
+            onClick={() =>
+              steps([...q.steps, { op, col, arg, ...(linked ? { link } : {}) }])
+            }
           >
             Add step
           </button>
@@ -222,7 +350,16 @@ export function Query({ s, data, idx, index, update, refText, notice, close }) {
             <b>
               {i + 1}. {step.op}
             </b>{" "}
-            · Column {step.col + 1} {takes.includes(step.op) && step.arg}
+            · Column {step.col + 1}{" "}
+            {step.link &&
+              " ↔ " +
+                step.link.sheet +
+                " " +
+                step.link.ref +
+                (step.op === "Append rows"
+                  ? ""
+                  : " · key " + (step.link.key + 1))}{" "}
+            {takes.includes(step.op) && step.arg}
             <div className="grow" />
             <button
               disabled={!i}

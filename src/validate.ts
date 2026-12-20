@@ -112,6 +112,11 @@ export function validate(p) {
             s.query.steps.every(
               (k) =>
                 typeof k.op === "string" &&
+                (!k.link ||
+                  (typeof k.link.sheet === "string" &&
+                    typeof k.link.ref === "string" &&
+                    rectangle(k.link.ref)?.size <= 30000 &&
+                    Number.isInteger(k.link.key))) &&
                 typeof k.arg === "string" &&
                 Number.isInteger(k.col),
             ),

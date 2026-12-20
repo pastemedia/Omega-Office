@@ -1,4 +1,4 @@
-# Omega Office 0.11.0
+# Omega Office 0.13.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,48 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.13
+
+### Keep the original Office package
+
+Choose **Edit a copy** on Home to make targeted changes to a trusted DOCX, DOCM, XLSX or XLSM. Search for an original value, paragraph or cell address. Change text or numeric values and choose **Save edited copy**. Use a different filename. Changes in this dialog are temporary until saved.
+
+- Writer lists separate text runs, including ordinary headers and footers. Word can split a sentence across several runs. Field results and content controls are excluded.
+- Sheets edits stored text and numeric inputs. It skips protected sheets, formulas and rich text. Dates can appear as serial numbers. The workbook requests a full recalculation on open. Check links, validation, dependent formulas, pivot caches and data refresh in Excel.
+- This mode rewrites changed XML parts and keeps unrelated package entries, including embedded media, model parts and macro projects. It does not execute or edit VBA. Existing macros, embedded objects and external links can still act when opened elsewhere. Use trusted files only. Encrypted and package-signed documents are unsupported. Limits include 64 MB compressed, 160 MB expanded and 5,000 entries.
+- **Open file** continues to convert into a fully editable Omega project. That conversion can omit advanced Office content. Keep your original files.
+
+### Writer pagination
+
+Book layout respects paragraph page breaks, keeps lines together when they fit on a page and attempts to keep the next paragraph with its predecessor. Section markers support next, even and odd pages. The book uses one trim size and its own typesetting engine. Word's page count and line wrapping can differ.
+
+### Sheets relationships and formulas
+
+In **Data → Transform data**, choose **Left join** to keep every source row or **Inner join** for matched rows only. Choose the main key column, related worksheet, related range with headings, and the key column number within it. Duplicate keys return all matches. Blank keys are excluded. Text keys ignore letter case and surrounding spaces. Use **Append rows** for ranges with identical headings. Review the preview, load a new sheet and refresh from that sheet when input changes. The query remains in the Omega project. Excel export includes the results. These local operations do not implement Power Pivot, DAX or external connectors.
+
+New functions include CONCAT, TEXTBEFORE, TEXTAFTER, XMATCH, HSTACK, VSTACK, CHOOSECOLS, CHOOSEROWS, TAKE and DROP. For TAKE and DROP use literal row and column counts. XMATCH supports exact and nearest-value searches, without wildcard matching. Dynamic arrays have a 100,000-cell limit. Use a compatible Excel version for modern formulas.
+
+Run `node tests/compatibility.mjs` after building to test targeted edits, page breaks, worksheet joins and saved formula results. The binary preservation test uses inert placeholders. Native Word, Excel, VBA execution and live model refresh are outside the automated checks.
+
+## What's new in 0.12
+
+### Writer
+
+- **Word tools → Paragraphs** applies settings to one paragraph or a selection. Blank fields leave the corresponding settings alone. Use **Copy paragraph settings**, select a new passage and choose **Apply to selection** to reuse a layout. Set left and right indents, space before and after, alignment and line spacing. A left indent of 24 pt and a first line of −12 pt create a hanging indent. Word export uses native paragraph properties. The editing canvas approximates minimum line height as fixed spacing.
+- **Review → Outline** moves a whole section up or down among neighboring headings of the same level. Promote or demote a heading together with its subheadings. The controls operate on top-level headings in the document body. Save a named version before reorganizing a manuscript.
+
+### Sheets
+
+- **Cells → Paste Special** copies a range to a destination on the current worksheet. Choose values, formulas and constants, formats, or contents with formats. Relative formula references follow the destination. Transpose swaps rows and columns. Skip blanks preserves destination values under empty source cells. Add, subtract, multiply and divide operate on numeric cells. Invalid targets cancel the batch. Use up to 20,000 cells and unmerge source and destination first.
+- **Formulas → Goal Seek** searches for one numeric input to reach a formula result. In Project Budget, set B7 to 15000 by changing B2. Preview the proposed 3800 and choose **Apply solution** to commit. The solver uses up to 60 secant iterations. A solution is not guaranteed for discontinuous, volatile or non-numeric formulas. The resulting input and original formula are saved to XLSX.
+- **Cells → Freeze above and left** pins rows and columns before the first cell of Range. Choose C3 for two rows and two columns, A2 for the top row, or B1 for the first column. New freezes support up to 8 columns and 20 rows. The view is saved in XLSX.
+
+Run `node tests/officeTools.mjs` after building with Chromium, python-docx and openpyxl installed. The suite checks DOCX layout and chapter order, formula relocation, numeric solving, failed arithmetic paste, visible frozen headers and saved Excel views.
+
+### Compatibility boundaries
+
+Keep original Office files and compare exported copies before replacing them. The built-in editors convert documents to Omega's editing model. They do not execute VBA, preserve every Word field, reproduce Word pagination exactly, or implement the full Excel function library, Power Query connectors or Data Model. See [the comparison](docs/Comparison.md) for details.
 
 ## What's new in 0.11
 

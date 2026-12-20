@@ -1,3 +1,4 @@
+import { Preserve } from "./preserve";
 import { Versions } from "./versions";
 import { History } from "lucide-react";
 import { Chart, series } from "./charts";
@@ -591,6 +592,7 @@ function App() {
                   onChange={(e) => query(e.target.value)}
                 />
               </div>
+              <Preserve notice={notice} />
               <button className="primary" onClick={() => file.current?.click()}>
                 <FolderOpen />
                 Open file
@@ -828,7 +830,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.11 · GPL v3 or later</p>
+            <p>Omega Office 0.13 · GPL v3 or later</p>
             <button onClick={() => show(false)}>Done</button>
           </div>
         </div>

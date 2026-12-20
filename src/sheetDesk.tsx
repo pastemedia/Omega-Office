@@ -1,3 +1,4 @@
+import { GoalSeek, PasteSpecial } from "./sheetActions";
 import { Query } from "./query";
 import React, { useState, useEffect, useRef } from "react";
 import {
@@ -255,6 +256,7 @@ export function Desk({
         input("Range", ref, (v) => setRef(v.toUpperCase()))}
       {tool === "Cells" && (
         <>
+          <PasteSpecial {...{ data, idx, values, r, change, notice }} />
           <h3>Fill & protect</h3>
           {input("Extend to", fill, (v) => target(v.toUpperCase()))}
           {tick("Continue number series", series, sequence)}
@@ -331,6 +333,32 @@ export function Desk({
                     },
               }),
           )}
+          {button("Freeze above and left", () => {
+            checkRange(r);
+            if (!r.x && !r.y)
+              throw Error("Choose a cell below or to the right of A1");
+            if (r.x > 8 || r.y > 20)
+              throw Error("Freeze up to 8 columns and 20 rows");
+            if (
+              s.merges?.some((m) => {
+                const a = rectangle(m);
+                return a.x < r.x && a.right >= r.x;
+              })
+            )
+              throw Error("Unmerge cells across the freeze boundary first");
+            change({
+              freeze: {
+                state: "frozen",
+                xSplit: r.x,
+                ySplit: r.y,
+                topLeftCell: r.a,
+              },
+            });
+          })}
+          <small>
+            Use the first cell of Range as the first scrolling cell. Choose A2
+            for the top row or B1 for the first column.
+          </small>
           <h3>Styles</h3>
           {input("Accent", colour, pick, "color")}
           {button("Banded rows", () =>
@@ -443,6 +471,7 @@ export function Desk({
       )}
       {tool === "Formulas" && (
         <>
+          <GoalSeek {...{ data, idx, cell, change, notice }} />
           {input("Range name", name, rename)}
           {button("Define name", () => {
             checkRange(r);

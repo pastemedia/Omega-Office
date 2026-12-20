@@ -863,8 +863,9 @@ export function Sheets({ data, update, idx, index, notice }) {
     focus(k);
     setEnd(k);
     requestAnimationFrame(() => {
-      box.current.scrollTop = yPos(Math.max(0, y - 3));
-      box.current.scrollLeft = xs[Math.max(0, colNum(k) - 3)];
+      box.current.scrollTop = yPos(Math.max(0, y - Math.max(3, freezeY)));
+      box.current.scrollLeft =
+        xs[Math.max(0, colNum(k) - Math.max(3, freezeX))];
       setLeft(lookup(box.current.scrollLeft, COLUMNS, (x) => xs[x]));
       scroll(lookup(box.current.scrollTop, MAX, yPos));
       requestAnimationFrame(() => {
@@ -961,24 +962,33 @@ export function Sheets({ data, update, idx, index, notice }) {
     n > 0 ? (
       <td style={{ minWidth: n, width: n, border: 0 }} aria-hidden="true" />
     ) : null;
-  const freezeX = !!s.freeze?.xSplit,
-    freezeY = !!s.freeze?.ySplit;
-  const before = pad(xs[start] - (freezeX && start ? width(0) : 0)),
+  // Keep frozen bands mounted when the scrolling range is virtualized.
+  const freezeX = Math.min(
+    cols,
+    Math.max(0, Math.floor(+s.freeze?.xSplit || 0)),
+  );
+  const freezeY = Math.min(
+    rows,
+    length,
+    Math.max(0, Math.floor(+s.freeze?.ySplit || 0)),
+  );
+  const before = pad(xs[start] - xs[Math.min(start, freezeX)]),
     after = pad(xs[COLUMNS] - xs[start + headers.length]);
-  const visible = freezeX && start ? ["A", ...headers] : headers;
-  const firstVisible =
-    freezeY && first
-      ? [
-          0,
-          ...Array.from(
-            { length: Math.min(rows, length - first) },
-            (_, i) => first + i,
-          ),
-        ]
-      : Array.from(
-          { length: Math.min(rows, length - first) },
-          (_, i) => first + i,
-        );
+  const visible = [
+    ...Array.from({ length: Math.min(freezeX, start) }, (_, i) => letter(i)),
+    ...headers,
+  ];
+  const firstVisible = [
+    ...Array.from({ length: Math.min(freezeY, first) }, (_, i) => i),
+    ...Array.from(
+      { length: Math.min(rows, length - first) },
+      (_, i) => first + i,
+    ),
+  ];
+  const pinnedHeight = (n) =>
+    matches
+      ? matches.slice(0, n).reduce((h, y) => h + rowHeight(y), 0)
+      : yPos(n);
   const query = String(s.cells[cell] || "")
     .match(/^=([A-Za-z]+)$/)?.[1]
     ?.toUpperCase();
@@ -1246,6 +1256,9 @@ export function Sheets({ data, update, idx, index, notice }) {
                       style={{
                         width: width(colNum(c)),
                         minWidth: width(colNum(c)),
+                        ...(colNum(c) < freezeX
+                          ? { left: 48 + xs[colNum(c)], zIndex: 8 }
+                          : {}),
                       }}
                     >
                       {c}
@@ -1263,16 +1276,16 @@ export function Sheets({ data, update, idx, index, notice }) {
             <tbody>
               {firstVisible.map((n, i) => {
                 const y = matches ? matches[n] : n;
-                const frozen = freezeY && n === 0;
+                const frozen = n < freezeY;
                 return (
                   <React.Fragment key={y}>
-                    {first > 0 && n === first && (
+                    {first > freezeY && n === first && (
                       <tr
                         aria-hidden="true"
                         style={{
                           height:
                             (matches ? first * 28 : yPos(first)) -
-                            (freezeY ? rowHeight(0) : 0),
+                            pinnedHeight(freezeY),
                         }}
                       >
                         <td
@@ -1287,7 +1300,14 @@ export function Sheets({ data, update, idx, index, notice }) {
                     )}
                     <tr
                       className={frozen ? "frozen" : ""}
-                      style={{ height: rowHeight(y) }}
+                      style={
+                        {
+                          height: rowHeight(y),
+                          "--frozen-top": frozen
+                            ? 29 + pinnedHeight(n) + "px"
+                            : undefined,
+                        } as React.CSSProperties
+                      }
                     >
                       <th>
                         {y + 1}
@@ -1347,6 +1367,13 @@ export function Sheets({ data, update, idx, index, notice }) {
                               }
                               style={{
                                 ...s.styles[secondary ? merged.a : k],
+                                ...(x < freezeX
+                                  ? {
+                                      position: "sticky",
+                                      left: 48 + xs[x],
+                                      zIndex: frozen ? 4 : 2,
+                                    }
+                                  : {}),
                                 ...paint(
                                   y ? s.rules?.[c] : null,
                                   values[y]?.[x],
