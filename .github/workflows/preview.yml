@@ -35,7 +35,7 @@ jobs:
       - name: Check desktop startup and recovery
         run: node tests/windows.mjs
   attach:
-    if: always() && github.ref == 'refs/heads/main' && !cancelled()
+    if: success() && github.ref == 'refs/heads/main' && !cancelled()
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -52,7 +52,8 @@ jobs:
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
-          test "$(gh release view v0.8.0 --repo "$repo" --json isDraft --jq .isDraft)" = true
+          release=490232738
+          gh api "repos/$repo/releases/$release" | jq -e '.draft and .tag_name == "v0.8.0" and .target_commitish == env.GITHUB_SHA and (.assets | length == 0)'
           unzip -tq OmegaOffice-Source.zip
           unzip -Z1 OmegaOffice-Portable-x64.zip > ../portable.txt
           grep -Fx 'Omega Office.exe' ../portable.txt
@@ -61,4 +62,7 @@ jobs:
           gh api repos/handsontable/hyperformula/tarball/3.1.0 > HyperFormula-3.1.0.tar.gz
           for file in *.tar.gz; do tar -tzf "$file" >/dev/null; done
           sha256sum *.exe *.zip *.tar.gz | tee SHA256SUMS
-          gh release upload v0.8.0 --repo "$repo" *.exe *.zip *.tar.gz SHA256SUMS
+          for file in *.exe *.zip *.tar.gz SHA256SUMS; do
+            curl --fail-with-body -sS -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+              --data-binary "@$file" "https://uploads.github.com/repos/$repo/releases/$release/assets?name=$file" | jq -e '.state == "uploaded"'
+          done
