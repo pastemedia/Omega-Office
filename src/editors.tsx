@@ -1,3 +1,6 @@
+import { Diagram, Timing, animateItem } from "./diagram";
+import { WorkbookFind } from "./checks";
+import { Search as FindCells } from "lucide-react";
 import { calculator, formulaNames } from "./engine";
 import { region, extend, each, editing, keyAt } from "./workbookTools";
 import { Ribbon, Desk } from "./sheetDesk";
@@ -662,7 +665,25 @@ export function Sheets({ data, update, idx, index, notice }) {
     [suggest, showSuggestions] = useState(false);
   const drag = useRef<any>(null);
   const selected = region(cell, end);
-  const values = useMemo(() => engine.run(data)[idx] || [], [data, idx]),
+  const [finding, find] = useState<false | "replace" | "find">(false),
+    [destination, travel] = useState(null);
+  useEffect(() => {
+    const shortcut = (e) => {
+      if (e.key === "Escape") find(false);
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        ["f", "h"].includes(e.key.toLowerCase()) &&
+        !document.querySelector(".historyDialog")
+      ) {
+        e.preventDefault();
+        find(e.key.toLowerCase() === "h" ? "replace" : "find");
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+  const calculated = useMemo(() => engine.run(data), [data]);
+  const values = calculated[idx] || [],
     raw = useMemo(() => grid(s), [s]);
   const change = (o) =>
     update(data.map((a, i) => (i === idx ? { ...s, ...o } : a)));
@@ -820,6 +841,12 @@ export function Sheets({ data, update, idx, index, notice }) {
     search("");
     inspect("");
   }, [idx]);
+  useEffect(() => {
+    if (destination && idx === destination.i && !filter) {
+      go(destination.k);
+      travel(null);
+    }
+  }, [destination, idx, filter]);
   function go(k) {
     k = k.trim().toUpperCase();
     const range = rectangle(k);
@@ -958,6 +985,27 @@ export function Sheets({ data, update, idx, index, notice }) {
 
   return (
     <>
+      {finding && (
+        <WorkbookFind
+          key={finding}
+          startReplace={finding === "replace"}
+          apply={(next, count) => {
+            update(next);
+            find(false);
+            notice("Updated " + count + " cells");
+          }}
+          data={data}
+          results={calculated}
+          idx={idx}
+          close={() => find(false)}
+          jump={(hit) => {
+            find(false);
+            search("");
+            index(hit.i);
+            travel(hit);
+          }}
+        />
+      )}
       <Ribbon
         {...{
           tool,
@@ -977,6 +1025,9 @@ export function Sheets({ data, update, idx, index, notice }) {
         </div>
       )}
       <div className={"tools sheetCommands" + (focusMode ? " quietSheet" : "")}>
+        <button title="Find in workbook (Ctrl+F)" onClick={() => find("find")}>
+          <FindCells />
+        </button>
         <button onClick={() => inspect(mode === "Format" ? "" : "Format")}>
           Format range
         </button>
@@ -1554,12 +1605,28 @@ export function SlideView({
   s,
   select = null,
   motion = false,
+  cue = Infinity,
   previous = null,
   selected = -1,
   move = null,
 }: any) {
   const drag = useRef<any>(null),
     stage = useRef<HTMLDivElement>(null);
+  const played = useRef(new Map());
+  useLayoutEffect(() => {
+    if (!motion || matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return;
+    stage.current.querySelectorAll<HTMLElement>(".item").forEach((node, i) => {
+      const item = s.items[i];
+      if ((item.cue || 0) > cue) {
+        played.current.get(i)?.cancel();
+        played.current.delete(i);
+        return;
+      }
+      if (!played.current.has(i))
+        played.current.set(i, animateItem(node, item));
+    });
+  }, [motion, cue, s]);
   useLayoutEffect(() => {
     if (
       !motion ||
@@ -1649,6 +1716,7 @@ export function SlideView({
             });
           }}
           style={{
+            display: motion && (it.cue || 0) > cue ? "none" : undefined,
             animationDelay: motion ? (it.delay ?? 0) + "s" : undefined,
             animationDuration: motion ? (it.duration ?? 0.65) + "s" : undefined,
             color: it.color,
@@ -1679,6 +1747,7 @@ export function SlideView({
   );
 }
 export function Slides({ data, update: commit, idx, index }) {
+  const [cue, advance] = useState(0);
   const [speaker, setSpeaker] = useState(false);
   const update = (slides) =>
     commit(
@@ -1726,7 +1795,20 @@ export function Slides({ data, update: commit, idx, index }) {
     sel(s.items.length);
     toggle(true);
   }
+  function nextCue() {
+    const next = s.items
+      .map((it) => it.cue || 0)
+      .filter((k) => k > cue)
+      .sort((a, b) => a - b)[0];
+    if (next) advance(next);
+    else if (idx === data.length - 1) play(false);
+    else jump(idx + 1);
+  }
+  useEffect(() => {
+    if (!show) advance(0);
+  }, [show]);
   function jump(i) {
+    advance(0);
     index(i);
     sel(-1);
   }
@@ -1740,13 +1822,23 @@ export function Slides({ data, update: commit, idx, index }) {
     if (!show) return;
     function key(e) {
       if (e.key === "Escape") play(false);
-      else if (["ArrowRight", " ", "Enter"].includes(e.key))
-        idx === data.length - 1 ? play(false) : jump(idx + 1);
-      else if (e.key === "ArrowLeft") jump(Math.max(0, idx - 1));
+      else if (["ArrowRight", " ", "Enter"].includes(e.key)) {
+        e.preventDefault();
+        nextCue();
+      } else if (e.key === "ArrowLeft") {
+        if (cue)
+          advance(
+            Math.max(
+              0,
+              ...s.items.map((i) => i.cue || 0).filter((c) => c < cue),
+            ),
+          );
+        else jump(Math.max(0, idx - 1));
+      }
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [show, idx]);
+  }, [show, idx, cue]);
   return (
     <>
       <div className="tools">
@@ -1774,6 +1866,7 @@ export function Slides({ data, update: commit, idx, index }) {
         >
           <Trash2 />
         </button>
+        <Diagram insert={insert} />
         <button onClick={() => add(textBox())}>
           <Type />
           Text
@@ -1968,9 +2061,11 @@ export function Slides({ data, update: commit, idx, index }) {
             {item && (
               <>
                 <h3>Animation</h3>
+                <Timing {...{ item, n, edit }} />
                 <label>
                   Entrance
                   <select
+                    aria-label="Entrance"
                     value={item.enter ?? "None"}
                     onChange={(e) => edit(n, { enter: e.target.value })}
                   >
@@ -2054,13 +2149,14 @@ export function Slides({ data, update: commit, idx, index }) {
         ))}
       </div>
       {show && (
-        <div
-          className="present"
-          onClick={() =>
-            idx === data.length - 1 ? play(false) : jump(idx + 1)
-          }
-        >
-          <SlideView key={idx} s={s} motion previous={data[idx - 1]} />
+        <div className="present" onClick={nextCue}>
+          <SlideView
+            key={idx}
+            s={s}
+            cue={cue}
+            motion
+            previous={data[idx - 1]}
+          />
           <button
             onClick={(e) => {
               e.stopPropagation();

@@ -1,3 +1,4 @@
+import { Slicers } from "./query";
 import { formats } from "./ranges";
 import {
   letter,
@@ -62,6 +63,12 @@ export function summary(data, config, name) {
   const groups = new Map<string, Map<string, number[]>>(),
     columns = new Set<string>();
   for (const record of rows) {
+    if (
+      Object.entries<any>(config.filters || {}).some(
+        ([i, arr]) => arr.length && !arr.includes(String(record?.[i] ?? "")),
+      )
+    )
+      continue;
     if (record?.[row] == null || record[row] === "") continue;
     let label = String(record[row]);
     if (["Year", "Month", "Quarter"].includes(config.period)) {
@@ -107,6 +114,8 @@ export function summary(data, config, name) {
   if (config.sort === "Label") ordered.sort((a, b) => a[0].localeCompare(b[0]));
   if (config.sort === "Largest")
     ordered.sort((a, b) => total(b[1]) - total(a[1]));
+  if (columns.size * groups.size > 250000)
+    throw Error("Reduce pivot size with fewer groups");
   const grand = ordered.reduce((v, [, g]) => v + total(g), 0);
   if (config.totals) {
     const sums = new Map<string, number[]>();
@@ -122,18 +131,30 @@ export function summary(data, config, name) {
     [...columns].forEach((c, i) => {
       const vs = g.get(c) ?? [],
         sum = vs.reduce((a, b) => a + b, 0);
+      const median = () => {
+        const sorted = [...vs].sort((a, b) => a - b);
+        return (
+          (sorted[Math.floor((vs.length - 1) / 2)] +
+            sorted[Math.floor(vs.length / 2)]) /
+          2
+        );
+      };
       const result =
-        op === "Count"
-          ? vs.length
-          : !vs.length
-            ? null
-            : op === "Sum"
-              ? sum
-              : op === "Average"
-                ? sum / vs.length
-                : op === "Min"
-                  ? vs.reduce((a, b) => Math.min(a, b))
-                  : vs.reduce((a, b) => Math.max(a, b));
+        op === "Median" && vs.length
+          ? median()
+          : op === "Distinct numbers"
+            ? new Set(vs).size
+            : op === "Count"
+              ? vs.length
+              : !vs.length
+                ? null
+                : op === "Sum"
+                  ? sum
+                  : op === "Average"
+                    ? sum / vs.length
+                    : op === "Min"
+                      ? vs.reduce((a, b) => Math.min(a, b))
+                      : vs.reduce((a, b) => Math.max(a, b));
       if (op === "% of grand total") {
         (out.formats ??= {})[addr(i + 1, y + 1)] = "0.00%";
         set(i + 1, y + 1, grand ? sum / grand : null);
@@ -165,13 +186,14 @@ export function Analysis({
     sort: "Source",
     totals: true,
   });
-  function build(refresh = false) {
+  const [slicing, filter] = useState(false);
+  function build(refresh = false, filters = s.pivot?.filters) {
     try {
       let i = 1;
       while (data.some((a) => a.name.toLowerCase() === "pivot " + i)) i++;
       let result = summary(
         data,
-        refresh ? s.pivot : { ...form, source: s.name },
+        refresh ? { ...s.pivot, filters } : { ...form, source: s.name },
         refresh ? s.name : "Pivot " + i,
       );
       update(
@@ -179,6 +201,7 @@ export function Analysis({
           ? data.map((a, k) => (k === idx ? result : a))
           : [...data, result],
       );
+      filter(false);
       toggle(false);
       if (!refresh) index(data.length);
     } catch (e) {
@@ -218,7 +241,18 @@ export function Analysis({
         ))}
       </select>
       {s.pivot ? (
-        <button onClick={() => build(true)}>Refresh pivot</button>
+        <>
+          <button onClick={() => build(true)}>Refresh pivot</button>
+          <button onClick={() => filter(true)}>Slicers</button>
+          {slicing && (
+            <Slicers
+              data={data}
+              s={s}
+              apply={(f) => build(true, f)}
+              close={() => filter(false)}
+            />
+          )}
+        </>
       ) : (
         <button
           className="chosen"
@@ -286,6 +320,8 @@ export function Analysis({
                   "Count",
                   "Min",
                   "Max",
+                  "Median",
+                  "Distinct numbers",
                   "% of grand total",
                 ].map((o) => (
                   <option key={o}>{o}</option>

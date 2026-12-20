@@ -2077,7 +2077,7 @@ body:has(.quiet) .dochead {
   padding: 8px;
   min-height: 32px;
 }
-.desk button:not(.chosen) {
+.desk button:not(.chosen, .primary) {
   background: color-mix(in srgb, #099f79 7%, var(--panel));
   border: 1px solid var(--line);
 }
@@ -2319,4 +2319,343 @@ body:has(.quiet) .dochead {
   background: var(--sel);
   color: var(--blue);
   box-shadow: inset 0 0 0 1px var(--blue);
+}
+.historyShade {
+  z-index: 60;
+  backdrop-filter: blur(5px);
+}
+.historyDialog,
+.workbookFind {
+  width: min(850px, 94vw);
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 22px 72px #14223536;
+}
+.historyShade header,
+.historyShade footer,
+.historyTop,
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.historyShade header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.historyShade h2,
+.historyShade h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.historyShade header > svg,
+.foundCells strong {
+  color: var(--blue);
+}
+.versionsBody {
+  display: grid;
+  grid-template-columns: 275px 1fr;
+  height: min(62vh, 520px);
+}
+.versionsBody > aside,
+.versionsBody > section,
+.versionsBody form,
+.accessIssue {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.versionsBody > aside {
+  padding: 18px;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+.versionsBody > aside > * {
+  flex-shrink: 0;
+}
+.versionsBody input {
+  width: 100%;
+  padding: 10px;
+}
+.versionsBody > aside > button {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  padding: 13px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.versionsBody > aside > button.chosen {
+  background: var(--panel);
+  box-shadow: 0 2px 8px #233f6315;
+}
+.versionsBody > section {
+  padding: 22px;
+  min-width: 0;
+  min-height: 0;
+  gap: 16px;
+  overflow: auto;
+  font-size: 14px;
+}
+.historyTop {
+  overflow-wrap: anywhere;
+}
+.historyTop .preview {
+  width: 150px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+}
+.versionDiff {
+  flex: 1;
+  min-height: 80px;
+  overflow: auto;
+  font-size: 14px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--side);
+}
+.versionDiff ins {
+  background: #b8edd8;
+  color: #075538;
+  text-decoration: none;
+}
+.versionDiff del {
+  background: #ffd6dd;
+  color: #912838;
+}
+.historyShade small {
+  font-size: 12px;
+  opacity: 0.84;
+}
+.workbookFind {
+  width: min(610px, 90vw);
+  padding: 18px;
+}
+.workbookFind header {
+  padding: 0 0 12px;
+  border: none;
+}
+.workbookFind > input {
+  width: 100%;
+  padding: 12px;
+  font-size: 15px;
+}
+.filters {
+  padding: 15px 0;
+  font-size: 13px;
+}
+.filters label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.foundCells {
+  max-height: 43vh;
+  overflow: auto;
+  margin-top: 8px;
+}
+.foundCells button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 175px 1fr 20px;
+  text-align: left;
+  gap: 10px;
+  padding: 11px;
+  font-size: 13px;
+}
+.foundCells span,
+.foundCells strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.foundCells button:hover {
+  background: var(--sel);
+}
+.accessIssue {
+  background: var(--side);
+  border-radius: 12px;
+  padding: 11px;
+}
+.accessIssue img {
+  width: 100%;
+  height: 96px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.accessIssue > button:first-child {
+  justify-content: space-between;
+  font-weight: 600;
+  text-align: left;
+  white-space: normal;
+}
+.accessIssue small {
+  overflow-wrap: anywhere;
+}
+.wordModes button:last-child:nth-child(odd) {
+  grid-column: 1/-1;
+}
+@media print {
+  .historyShade {
+    display: none !important;
+  }
+}
+.mathPreview {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--side);
+  border-radius: 12px;
+  overflow: auto;
+}
+[data-equation] {
+  display: inline-block;
+  font-family: "Cambria Math", Georgia, serif;
+  font-size: 1.15em;
+  vertical-align: middle;
+  line-height: 1.25;
+  white-space: pre;
+}
+[data-equation="Fraction"] {
+  display: inline-flex;
+  flex-direction: column;
+  text-align: center;
+}
+[data-equation="Fraction"] > span:first-child {
+  border-bottom: 1px solid;
+  padding: 0 4px;
+}
+[data-equation="Root"] > span {
+  border-top: 1px solid;
+}
+.symbols {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 3px;
+}
+.symbols button {
+  padding: 5px;
+  background: var(--side);
+  font-size: 16px;
+}
+.page hr[data-section] {
+  border: none;
+  border-top: 2px dashed #819ac0;
+  margin: 20px 0;
+  break-after: page;
+}
+.page hr[data-section="Continuous"] {
+  break-after: auto;
+}
+@media print {
+  .page hr[data-section] {
+    border: none;
+    margin: 0;
+  }
+}
+.queryBox {
+  width: min(760px, 92vw);
+  max-height: 80vh;
+  overflow: auto;
+  font-size: 14px;
+  white-space: normal;
+  color: var(--ink);
+  text-transform: none;
+}
+.queryBox h2 {
+  margin: 0 0 15px;
+}
+.line10,
+.slice10 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+.line10 select {
+  max-width: 190px;
+}
+.queryBox .line10 button {
+  width: auto;
+  padding: 8px 12px;
+}
+.queryBox .line10 textarea {
+  width: 210px;
+  resize: vertical;
+  padding: 14px;
+  line-height: 1.7;
+}
+.scroll10,
+.slice10 {
+  overflow: auto;
+  max-height: 35vh;
+  background: var(--side);
+  border-radius: 10px;
+  padding: 10px;
+}
+.slice10 button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.scroll10 table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+.scroll10 td {
+  border: 1px solid var(--line);
+  padding: 7px;
+  white-space: nowrap;
+}
+.scroll10 tr:first-child {
+  background: #145b53;
+  color: white;
+}
+.pivot {
+  max-height: 85vh;
+  overflow: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .present [data-enter] {
+    animation: none !important;
+  }
+}
+.workbookFind {
+  max-height: 90vh;
+  overflow: auto;
+}
+.workbookFind > input + input {
+  margin-top: 8px;
+}
+.replaceHit {
+  display: grid;
+  grid-template-columns: 20px minmax(90px, 1fr) 2fr;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  cursor: pointer;
+}
+.replaceHit span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.replaceHit ins {
+  background: #17ab8333;
+  text-decoration: none;
+}
+.replaceHit del {
+  background: #ef657333;
+}
+.workbookFind .row {
+  margin-top: 14px;
 }

@@ -202,7 +202,7 @@ try {
   await click("Studio Portfolio");
   await p.getByLabel("Transition", { exact: true }).selectOption("Wipe");
   await p.locator(".slides .item").first().click();
-  await p.getByLabel("Entrance").selectOption("Rise");
+  await p.getByLabel("Entrance", { exact: true }).selectOption("Rise");
   await p.getByLabel("Speaker notes").fill("Present the portfolio");
   await shot("Presentation");
   const movie = path.join(dir, "embed.mp4");
@@ -253,19 +253,23 @@ try {
   await click("Edit frames");
   await shot("Video");
   await click("Done");
-  await p.locator(".panel select").first().selectOption("Zoom in");
+  await p.getByLabel("Motion", { exact: true }).selectOption("Zoom in");
+  await p.getByLabel("Transition", { exact: true }).selectOption("Iris");
   const grip = await p.locator(".timeline .right").first().boundingBox();
-  const duration = await p.locator("input[type=number]").inputValue();
+  const duration = await p.getByLabel("Seconds", { exact: true }).inputValue();
   await p.mouse.move(grip.x + 4, grip.y + 12);
   await p.mouse.down();
   await p.mouse.move(grip.x - 45, grip.y + 12, { steps: 8 });
   await p.mouse.up();
-  assert.notEqual(await p.locator("input[type=number]").inputValue(), duration);
-  await p.locator("input[type=number]").fill("1");
+  assert.notEqual(
+    await p.getByLabel("Seconds", { exact: true }).inputValue(),
+    duration,
+  );
+  await p.getByLabel("Seconds", { exact: true }).fill("1");
   await p.getByTitle("Later").click();
   await p.locator(".timeline button").first().click();
-  await p.locator(".panel select").first().selectOption("Pan left");
-  await p.locator("input[type=number]").fill("1");
+  await p.getByLabel("Motion", { exact: true }).selectOption("Pan left");
+  await p.getByLabel("Seconds", { exact: true }).fill("1");
   await p.exposeFunction("send", async (k, ...args) => {
     if (k === "frame") args[0] = Buffer.from(args[0], "base64");
     if (k === "begin" && args[1]) args[1] = Buffer.from(args[1], "base64");

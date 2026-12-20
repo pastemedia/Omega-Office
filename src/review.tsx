@@ -57,7 +57,7 @@ export function Review({ data, update, cmd, el, notice, range }) {
     [checked, mark] = useState(false);
   const revise = (o) => update({ ...data, ...o });
   const root = parse(data.html),
-    headings = Array.from(root.querySelectorAll("h1,h2,h3"));
+    headings = Array.from(root.querySelectorAll("h1,h2,h3,h4,h5,h6"));
   const changes =
     data.baseline != null
       ? diffWordsWithSpace(parse(data.baseline).textContent, root.textContent, {
@@ -255,7 +255,7 @@ export function Review({ data, update, cmd, el, notice, range }) {
           key={i}
           onClick={() =>
             el.current
-              .querySelectorAll("h1,h2,h3")
+              .querySelectorAll("h1,h2,h3,h4,h5,h6")
               [i]?.scrollIntoView({ block: "center" })
           }
         >

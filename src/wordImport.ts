@@ -1,3 +1,4 @@
+import { equation } from "./manuscriptTools";
 import { parse } from "./review";
 const all = (node, name): Element[] =>
   Array.from(node?.getElementsByTagNameNS("*", name) ?? []);
@@ -10,7 +11,75 @@ export async function richWord(zip, xml, m, layout) {
   const mark = (entry) => token + marks.push(entry) + "Z";
   const warnings = [];
   if (all(xml, "sectPr").length > 1)
-    warnings.push("Multiple Word sections use one page layout.");
+    warnings.push(
+      "Check section breaks in Word. Writer approximates section margins, headers and page sizes.",
+    );
+  const sections = all(xml, "sectPr");
+  for (let i = 0; i < sections.length - 1; i++) {
+    const p = sections[i].parentElement?.parentElement,
+      next = sections[i + 1];
+    if (p?.localName !== "p") continue;
+    const section =
+      { oddPage: "Odd page", evenPage: "Even page", continuous: "Continuous" }[
+        value(next, "type")
+      ] || "Next page";
+    const run = xml.createElementNS(p.namespaceURI, "w:r"),
+      t = xml.createElementNS(p.namespaceURI, "w:t");
+    t.textContent = mark({
+      section,
+      cols: all(next, "cols")[0]?.getAttribute("w:num") || "1",
+      land: String(
+        all(next, "pgSz")[0]?.getAttribute("w:orient") === "landscape",
+      ),
+      margin:
+        Math.round(
+          (+all(next, "pgMar")[0]?.getAttribute("w:left") * 25.4) / 1440,
+        ) || 18,
+    });
+    run.append(t);
+    p.append(run);
+  }
+  for (const m of all(xml, "oMath")) {
+    const txt = (n) =>
+      all(n, "t")
+        .map((t) => t.textContent)
+        .join("");
+    const get = (k) => txt(all(m, k)[0]);
+    let kind = "Expression",
+      a = txt(m),
+      b = "";
+    if (all(m, "f").length) {
+      kind = "Fraction";
+      a = get("num");
+      b = get("den");
+    } else if (all(m, "rad").length) {
+      kind = "Root";
+      a = get("e");
+      b = get("deg");
+    } else if (all(m, "sSup").length) {
+      kind = "Power";
+      a = get("e");
+      b = get("sup");
+    } else if (all(m, "sSub").length) {
+      kind = "Subscript";
+      a = get("e");
+      b = get("sub");
+    }
+    const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+      r = xml.createElementNS(ns, "w:r"),
+      t = xml.createElementNS(ns, "w:t");
+    const flat = Array.from(m.children).length > 1 && kind !== "Expression";
+    if (flat || all(m, "m").length || all(m, "nary").length)
+      warnings.push("Complex math was simplified to text.");
+    t.textContent = mark({
+      math: flat ? ["Expression", txt(m), ""] : [kind, a, b],
+    });
+    r.append(t);
+    m.replaceWith(r);
+  }
+  for (const group of all(xml, "oMathPara"))
+    group.replaceWith(...Array.from(group.children));
+
   if (all(xml, "ins").length || all(xml, "del").length)
     warnings.push("Word revision history is flattened.");
   if (
@@ -306,6 +375,14 @@ export async function richWord(zip, xml, m, layout) {
       ...parts.map((v, k) => {
         if (!(k % 2)) return v;
         const item = marks[+v - 1];
+        if (item.math)
+          return equation(item.math[0], item.math[1], item.math[2]);
+        if (item.section) {
+          const hr = document.createElement("hr");
+          Object.assign(hr.dataset, item);
+          hr.title = item.section;
+          return hr;
+        }
         if (item.page) {
           const b = document.createElement("hr");
           b.dataset.break = "1";
@@ -334,20 +411,22 @@ export async function richWord(zip, xml, m, layout) {
       }),
     );
   }
-  root.querySelectorAll("p:has(>hr[data-break])").forEach((p) => {
-    const parts = Array.from(p.childNodes),
-      out = [];
-    let copy = p.cloneNode(false);
-    for (const n of parts) {
-      if (n instanceof HTMLHRElement) {
-        if (copy.hasChildNodes()) out.push(copy);
-        out.push(n);
-        copy = p.cloneNode(false);
-      } else copy.appendChild(n);
-    }
-    if (copy.hasChildNodes()) out.push(copy);
-    p.replaceWith(...out);
-  });
+  root
+    .querySelectorAll("p:has(>hr[data-break]),p:has(>hr[data-section])")
+    .forEach((p) => {
+      const parts = Array.from(p.childNodes),
+        out = [];
+      let copy = p.cloneNode(false);
+      for (const n of parts) {
+        if (n instanceof HTMLHRElement) {
+          if (copy.hasChildNodes()) out.push(copy);
+          out.push(n);
+          copy = p.cloneNode(false);
+        } else copy.appendChild(n);
+      }
+      if (copy.hasChildNodes()) out.push(copy);
+      p.replaceWith(...out);
+    });
   return root.innerHTML;
 }
 export function hex(s) {

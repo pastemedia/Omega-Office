@@ -102,6 +102,26 @@ export function validate(p) {
         );
       if (s.printSettings?.printArea)
         valid(typeof s.printSettings.printArea === "string");
+      if (s.query)
+        valid(
+          typeof s.query.source === "string" &&
+            typeof s.query.ref === "string" &&
+            rectangle(s.query.ref)?.size <= 30000 &&
+            Array.isArray(s.query.steps) &&
+            s.query.steps.length <= 30 &&
+            s.query.steps.every(
+              (k) =>
+                typeof k.op === "string" &&
+                typeof k.arg === "string" &&
+                Number.isInteger(k.col),
+            ),
+        );
+      if (s.pivot?.filters)
+        valid(
+          Object.values(s.pivot.filters).every(
+            (v) => Array.isArray(v) && v.every((t) => typeof t === "string"),
+          ),
+        );
       if (s.merges)
         valid(
           Array.isArray(s.merges) &&
@@ -153,7 +173,9 @@ export function validate(p) {
         );
       for (let it of slide.items)
         valid(
-          (!it.video || /^data:video\/mp4;base64,/i.test(it.video)) &&
+          (it.cue == null ||
+            (Number.isInteger(it.cue) && it.cue >= 0 && it.cue <= 20)) &&
+            (!it.video || /^data:video\/mp4;base64,/i.test(it.video)) &&
             [it.x, it.y, it.w, it.h].every(Number.isFinite) &&
             (it.src
               ? picture(it.src)

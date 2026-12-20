@@ -560,6 +560,7 @@ export async function openFile(file: File) {
   );
 }
 export async function word(d: any, reviewer = "") {
+  const parts: any[] = [];
   let revision = 0,
     bookmark = 0;
   const used = new Set<string>();
@@ -595,6 +596,50 @@ export async function word(d: any, reviewer = "") {
     }
     const t = n.tagName,
       block = /^(P|DIV|LI|H[1-6]|PRE|TR)$/.test(t);
+    if (t === "HR" && n.dataset.section && n.parentElement === el) {
+      flush();
+      const margin = Math.round(
+        (Math.max(5, Math.min(45, +n.dataset.margin || 18)) * 1440) / 25.4,
+      );
+      parts.push({
+        at: children.length,
+        columns: [1, 2, 3].includes(+n.dataset.cols) ? +n.dataset.cols : 1,
+        landscape: n.dataset.land === "true",
+        type:
+          {
+            "Odd page": "oddPage",
+            "Even page": "evenPage",
+            Continuous: "continuous",
+          }[n.dataset.section] || "nextPage",
+        margin,
+      });
+      return;
+    }
+    if (t === "SPAN" && n.dataset.equation) {
+      const run = (v) => [new D.MathRun(v || "")];
+      const base = run(n.dataset.base),
+        arg = run(n.dataset.arg);
+      let m: any = base[0];
+      switch (n.dataset.equation) {
+        case "Fraction":
+          m = new D.MathFraction({ numerator: base, denominator: arg });
+          break;
+        case "Root":
+          m = new D.MathRadical({
+            children: base,
+            degree: n.dataset.arg ? arg : undefined,
+          });
+          break;
+        case "Power":
+          m = new D.MathSuperScript({ children: base, superScript: arg });
+          break;
+        case "Subscript":
+          m = new D.MathSubScript({ children: base, subScript: arg });
+          break;
+      }
+      runs.push(new D.Math({ children: [m] }));
+      return;
+    }
     if (t === "SPAN" && reviewer && n.dataset.revision) {
       const Run =
         n.dataset.revision === "insert" ? D.InsertedTextRun : D.DeletedTextRun;
@@ -820,6 +865,11 @@ export async function word(d: any, reviewer = "") {
       c.getContext("2d")!.drawImage(n, 0, 0);
       runs.push(
         new D.ImageRun({
+          altText: {
+            name: "Picture",
+            description: n.alt || "",
+            title: n.title || "",
+          },
           type: "png",
           data: Uint8Array.from(atob(c.toDataURL().split(",")[1]), (s) =>
             s.charCodeAt(0),
@@ -909,16 +959,22 @@ export async function word(d: any, reviewer = "") {
       comments: comments.length ? { children: comments } : undefined,
       features: { updateFields: true },
       sections: [
-        {
-          children: d.toc
-            ? [
-                new D.TableOfContents("Contents", {
-                  hyperlink: true,
-                  headingStyleRange: "1-3",
-                }),
-                ...children,
-              ]
-            : children,
+        { at: 0, columns: d.columns, landscape: d.landscape, margin },
+        ...parts,
+      ].map((part, i) => {
+        const content = children.slice(part.at, parts[i]?.at);
+        const margin = part.margin;
+        return {
+          children:
+            !i && d.toc
+              ? [
+                  new D.TableOfContents("Contents", {
+                    hyperlink: true,
+                    headingStyleRange: "1-3",
+                  }),
+                  ...content,
+                ]
+              : content,
           headers:
             d.header || d.titlePage
               ? {
@@ -933,14 +989,15 @@ export async function word(d: any, reviewer = "") {
                 }
               : undefined,
           properties: {
-            titlePage: d.titlePage,
-            column: { count: d.columns ?? 1, space: 390, equalWidth: true },
+            type: part.type,
+            titlePage: !i && d.titlePage,
+            column: { count: part.columns ?? 1, space: 390, equalWidth: true },
             page: {
               size: {
                 ...(d.paper === "Letter"
                   ? { width: 12240, height: 15840 }
                   : { width: 11906, height: 16838 }),
-                orientation: d.landscape
+                orientation: part.landscape
                   ? D.PageOrientation.LANDSCAPE
                   : D.PageOrientation.PORTRAIT,
               },
@@ -950,10 +1007,9 @@ export async function word(d: any, reviewer = "") {
                 top: margin,
                 bottom: margin,
                 ...Object.fromEntries(
-                  Object.entries<number>(d.insets || {}).map(([k, v]) => [
-                    k,
-                    Math.round(v * 15),
-                  ]),
+                  Object.entries<number>(i ? {} : d.insets || {}).map(
+                    ([k, v]) => [k, Math.round(v * 15)],
+                  ),
                 ),
               },
             },
@@ -991,8 +1047,8 @@ export async function word(d: any, reviewer = "") {
                   }),
                 }
               : undefined,
-        },
-      ],
+        };
+      }),
     }),
   );
 }

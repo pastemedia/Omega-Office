@@ -296,7 +296,11 @@ export async function library(
     op === "getAll" || op === "recover" ? "readonly" : "readwrite",
   );
   const s = t.objectStore(stores[0]);
-  if (op === "delete") t.objectStore("recovery").delete(value);
+  if (op === "delete") {
+    const store = t.objectStore("recovery");
+    store.delete(value);
+    store.delete(versionRange(value));
+  }
   const r =
     op === "getAll"
       ? s.getAll()
@@ -308,6 +312,39 @@ export async function library(
   return new Promise<any>((resolve, reject) => {
     t.oncomplete = () => resolve(r.result);
     t.onabort = () => reject(t.error);
+  });
+}
+// Compound keys keep named versions separate from the existing string checkpoint keys.
+const versionRange = (id) => IDBKeyRange.bound([id], [id, []]);
+export async function versions(id, op = "list", key?, entry?) {
+  const tx = (await db).transaction(
+    "recovery",
+    op === "get" || op === "list" ? "readonly" : "readwrite",
+  );
+  const s = tx.objectStore("recovery");
+  const req =
+    op === "list"
+      ? s.getAllKeys(versionRange(id))
+      : op === "add"
+        ? s.add({
+            id: [id, Date.now(), entry.title, uid()],
+            project: entry.project,
+          })
+        : op === "delete"
+          ? s.delete(key)
+          : s.get(key);
+  return new Promise<any>((resolve, reject) => {
+    tx.onabort = () => reject(tx.error);
+    tx.oncomplete = () => {
+      const r: any = req.result;
+      resolve(
+        op === "list"
+          ? r.reverse().map((key) => ({ key, time: key[1], title: key[2] }))
+          : op === "get"
+            ? r?.project
+            : r,
+      );
+    };
   });
 }
 declare global {

@@ -1,3 +1,4 @@
+import { Query } from "./query";
 import React, { useState, useEffect, useRef } from "react";
 import {
   BarChart3,
@@ -216,6 +217,7 @@ export function Desk({
       />
     </label>
   );
+  const [query, transform] = useState(false);
   function append(a) {
     update([...data, a]);
     index(data.length);
@@ -418,6 +420,7 @@ export function Desk({
               names: {},
               tables: [],
               pivot: undefined,
+              query: undefined,
             });
           })}
           <div className="row">
@@ -518,6 +521,18 @@ export function Desk({
               </small>
             ))}
         </>
+      )}
+      {tool === "Data" && (
+        <button className="chosen" onClick={() => transform(true)}>
+          {s.query ? "Edit & refresh query" : "Transform data"}
+        </button>
+      )}
+      {query && (
+        <Query
+          {...{ data, idx, index, update, s, notice }}
+          refText={ref}
+          close={() => transform(false)}
+        />
       )}
       {tool === "Data" && (
         <>

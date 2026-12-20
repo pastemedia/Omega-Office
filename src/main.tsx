@@ -1,3 +1,5 @@
+import { Versions } from "./versions";
+import { History } from "lucide-react";
 import { Chart, series } from "./charts";
 import { grid } from "./files";
 import React, { useEffect, useState, useRef, useMemo } from "react";
@@ -240,6 +242,7 @@ function App() {
     }
   }, [msg]);
   const savedAt = useRef(new Map<string, number>());
+  const [historyOpen, historyMode] = useState(false);
   const [state, status] = useState("Autosave");
   const seq = useRef(0);
   async function restore() {
@@ -275,6 +278,7 @@ function App() {
     save(d);
   }
   function select(id = "") {
+    historyMode(false);
     activate(id);
     index(0);
     menu(false);
@@ -363,9 +367,11 @@ function App() {
   useEffect(() => {
     function keys(e) {
       if (e.key === "Escape") {
+        historyMode(false);
         show(false);
         menu(false);
       }
+      if (historyOpen) return;
       if (e.ctrlKey || e.metaKey) {
         if (e.key === "o") {
           e.preventDefault();
@@ -460,7 +466,13 @@ function App() {
                 <button
                   title="Delete"
                   onClick={() => {
-                    if (confirm("Delete " + d.name + " from this device?")) {
+                    if (
+                      confirm(
+                        "Delete " +
+                          d.name +
+                          " and its saved versions from this device?",
+                      )
+                    ) {
                       library("delete", d.id);
                       setDocs(docs.filter((x) => x.id !== d.id));
                       setTabs(tabs.filter((id) => id !== d.id));
@@ -688,6 +700,16 @@ function App() {
               </small>
               <div className="grow" />
               <button
+                title="Version history"
+                onClick={() => {
+                  menu(false);
+                  historyMode(true);
+                }}
+              >
+                <History />
+                Versions
+              </button>
+              <button
                 title="Open previous checkpoint as a copy"
                 onClick={restore}
               >
@@ -780,6 +802,13 @@ function App() {
           </>
         )}
       </section>
+      {historyOpen && p && (
+        <Versions
+          key={p.id}
+          {...{ p, open, notice, Preview }}
+          close={() => historyMode(false)}
+        />
+      )}
       {settings && (
         <div className="shade" onClick={() => show(false)}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>
@@ -799,7 +828,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.8 · GPL v3 or later</p>
+            <p>Omega Office 0.11 · GPL v3 or later</p>
             <button onClick={() => show(false)}>Done</button>
           </div>
         </div>

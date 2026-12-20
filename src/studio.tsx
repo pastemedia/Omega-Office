@@ -284,6 +284,15 @@ export function Studio({
       {picture && el.current.contains(picture) && (
         <div className="selectionBox">
           <h3>Picture</h3>
+          <input
+            aria-label="Alt text"
+            placeholder="Alt text"
+            value={picture.alt}
+            onChange={(e) => {
+              picture.alt = e.target.value;
+              sync();
+            }}
+          />
           <label>
             Width
             <input

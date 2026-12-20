@@ -3,7 +3,7 @@ export function at(a, t) {
   const points = [
     { time: 0, frame: a.frames[0] },
     ...(a.keys || []),
-    { time: 1, frame: a.frames[1] },
+    { time: 1, frame: a.frames[1], ease: a.endEase },
   ];
   const right = Math.max(
     1,
@@ -12,7 +12,20 @@ export function at(a, t) {
   const u = points[right - 1],
     v = points[right];
   const f = Math.min(1, Math.max(0, (t - u.time) / (v.time - u.time)));
-  const mix = a.smooth ? f * f * (3 - 2 * f) : f;
+  const mix =
+    v.ease === "Hold"
+      ? f >= 1
+        ? 1
+        : 0
+      : v.ease === "Ease in"
+        ? f * f * f
+        : v.ease === "Ease out"
+          ? 1 - (1 - f) ** 3
+          : v.ease === "Linear"
+            ? f
+            : v.ease === "Smooth" || a.smooth
+              ? f * f * (3 - 2 * f)
+              : f;
   return u.frame.map((x, i) => x + (v.frame[i] - x) * mix);
 }
 export function grade(a) {
@@ -28,6 +41,22 @@ export function grade(a) {
 }
 export function Effects({ a, change, t, seek }) {
   const keys = a.keys || [];
+  const easing = (val, set) => (
+    <label>
+      Incoming curve
+      <select
+        aria-label="Incoming curve"
+        value={val || "Default"}
+        onChange={(e) => set(e.target.value)}
+      >
+        {["Default", "Linear", "Smooth", "Ease in", "Ease out", "Hold"].map(
+          (m) => (
+            <option key={m}>{m}</option>
+          ),
+        )}
+      </select>
+    </label>
+  );
   const save = (next) => change({ keys: next, motion: "Custom" });
   const inside =
     t > 0 && t < 1 && !keys.some((k) => Math.abs(k.time - t) < 0.001);
@@ -67,7 +96,26 @@ export function Effects({ a, change, t, seek }) {
         Add keyframe
       </button>
       {keys.map((k, j) => (
-        <div key={k.time}>
+        <div key={j}>
+          <label>
+            Position {Math.round(k.time * 100)}%
+            <input
+              aria-label="Keyframe position"
+              type="range"
+              min={(keys[j - 1]?.time ?? 0) + 0.001}
+              max={(keys[j + 1]?.time ?? 1) - 0.001}
+              value={k.time}
+              step=".001"
+              onChange={(e) => {
+                const time = +e.target.value;
+                save(keys.map((key, i) => (i === j ? { ...key, time } : key)));
+                seek(time);
+              }}
+            />
+          </label>
+          {easing(k.ease, (ease) =>
+            save(keys.map((key, i) => (i === j ? { ...key, ease } : key))),
+          )}
           <button onClick={() => seek(k.time)}>
             Go to {(k.time * a.duration).toFixed(2)}s
           </button>
@@ -103,6 +151,11 @@ export function Effects({ a, change, t, seek }) {
           </button>
         </div>
       ))}
+      <small>Final camera segment</small>
+      {easing(a.endEase, (endEase) => change({ endEase }))}
+      <button onClick={() => change({ keys: [], endEase: "Default" })}>
+        Clear intermediate frames
+      </button>
     </details>
   );
 }

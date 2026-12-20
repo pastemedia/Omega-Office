@@ -1,3 +1,6 @@
+import { AccessCheck } from "./checks";
+import { SectionTools, Equations, Grammar } from "./manuscriptTools";
+import { Accessibility, Sigma, SpellCheck, FileStack } from "lucide-react";
 import React, { useState, useMemo } from "react";
 import {
   Bookmark,
@@ -14,7 +17,11 @@ import JSZip from "jszip";
 import { diffWordsWithSpace } from "diff";
 const modes = [
   [Bookmark, "References"],
+  [Accessibility, "Accessibility"],
   [LayoutTemplate, "Pagination"],
+  [FileStack, "Sections"],
+  [Sigma, "Equations"],
+  [SpellCheck, "Grammar"],
   [Mail, "Mail merge"],
   [FilePenLine, "Revisions"],
 ];
@@ -49,7 +56,7 @@ function revisions(data, author) {
     if (
       [p, a[i]].some((n) =>
         n.querySelector(
-          "br,img,a,sup,[data-comment],[data-merge],[data-ref],[data-caption]",
+          "br,img,a,sup,[data-equation],[data-comment],[data-merge],[data-ref],[data-caption]",
         ),
       )
     )
@@ -241,6 +248,14 @@ export function WordTools({
           </button>
         ))}
       </div>
+      {mode === "Accessibility" && <AccessCheck {...{ el, sync, data }} />}
+      {mode === "Equations" && (
+        <Equations {...{ el, range, cmd, sync, notice, data }} />
+      )}
+      {mode === "Grammar" && <Grammar {...{ el, sync }} />}
+      {mode === "Sections" && (
+        <SectionTools {...{ el, paragraph, sync, notice, data }} />
+      )}
       {mode === "References" && (
         <>
           <h3>Paragraph bookmarks</h3>

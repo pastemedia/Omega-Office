@@ -101,6 +101,8 @@ export function changeStructure(data, idx, action, cell, name = "") {
         s.tables?.length ||
         s.locked?.length ||
         Object.keys(s.names || {}).length ||
+        s.query ||
+        data.some((a) => a.query?.source === s.name) ||
         s.pivot ||
         data.some((a) => a.pivot?.source === s.name)
       )
@@ -130,6 +132,8 @@ export function changeStructure(data, idx, action, cell, name = "") {
       const out = { ...a };
       if (action === "Rename") {
         if (i === idx) out.name = name;
+        if (a.query?.source === s.name)
+          out.query = { ...a.query, source: name };
         if (a.pivot?.source === s.name)
           out.pivot = { ...a.pivot, source: name };
       }

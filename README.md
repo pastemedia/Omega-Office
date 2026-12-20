@@ -1,8 +1,8 @@
-# Omega Office 0.8.0
+# Omega Office 0.11.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
-**[Download the Windows x64 preview](https://github.com/pastemedia/Omega-Office/releases/tag/v0.8.0)** · [Build from source](#build-and-test) · [License](LICENSE)
+**[Previous public preview (0.8.0)](https://github.com/pastemedia/Omega-Office/releases/tag/v0.8.0)** · [Build from source](#build-and-test) · [License](LICENSE)
 
 ![Omega Office home with Writer, Sheets, Slides and Video](docs/home.png)
 
@@ -17,7 +17,50 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
 
-## What's new in 0.8
+## What's new in 0.11
+
+**Replace across worksheets.** Press Ctrl+H in Sheets or choose **Replace text** from workbook search. Enter the text and its replacement. Clear **All sheets** to work only on the current tab. Review the before and after text and uncheck cells to keep. **Replace selected** applies one batch of up to 200 cells. A blank replacement removes the matching text. Search is literal and replaces every match in each selected cell.
+
+The preview includes plain text only. It excludes formulas, numbers and notes. Locked cells, generated query and pivot sheets, secondary merged cells, replacements beginning with an equals sign and edits that violate supported validation rules are skipped. Refresh derived sheets after editing their sources.
+
+**Compare versions.** Save a named version before editing, then reopen **Versions** to review changes. Writer flags changes to typography, headers, footers and layout alongside text differences. Sheets reports changes to styles, number formats, notes and sheet settings. Slides identifies changes to objects, backgrounds, transitions and speaker notes. Video highlights timing, motion, media, captions and soundtrack changes. Slides and scenes are compared by position. The summary is selective and the worksheet preview is limited to about 100 differences.
+
+See the [comparison with Microsoft 365, LibreOffice and Google Workspace](docs/Comparison.md). Run `node tests/productivity.mjs` after building to exercise the new controls.
+
+## What's new in 0.10
+
+This local preview adds eight tools. Keep the Omega project for further editing and export a separate Office copy for sharing. Windows installation and Microsoft Office rendering still need native testing.
+
+### Writer
+
+- Open **Word tools → Sections** to start a new section after a paragraph. Choose a continuous, next-page, odd-page or even-page break, orientation, margins and one to three columns. Check the exported DOCX in Word for final pagination. The continuous canvas and print view approximate breaks and do not reproduce section layouts.
+- In **Equations**, choose an expression, fraction, root, power or subscript. Insert the result or select an existing equation to edit it. DOCX uses Office Math. Complex nested equations may flatten or be skipped on import.
+- Open **Grammar** to review English suggestions and apply or ignore them individually. Local rules cover common mistakes such as repeated words, agreement, spacing and capitalization. Suggestions can be wrong, especially for names and technical terms.
+
+### Sheets
+
+- Under **Data**, enter a rectangular range with column headings and select **Transform data**. Add steps to clean, split, filter or sort values. Check the first eight output rows and load to a new tab. Edit and refresh from that tab after source changes. Refresh replaces the output including manual edits. The fixed source range supports up to 30,000 cells and 100 columns, with up to 30 steps.
+- Choose median or a distinct number count when creating a pivot table. Use **Slicers** on the pivot tab to combine multiple selections within and across fields. Each field displays up to 500 choices. XLSX gets the results. The local transformation steps and slicers are specific to Omega projects and use workbook data only.
+
+### Slides and Video
+
+- In **Slides**, select an object to set entrance timing, a click group and an optional follow-up animation. Advance through groups in **Present** with a click or Right Arrow. Left Arrow steps back. Keep the Omega project for animation playback.
+- Choose **Diagram** for a process, timeline, hierarchy, cycle or stairs. Enter three to six short labels, select a palette and optionally reveal items on click. PPTX contains editable shapes and text without a native SmartArt model or Omega animation sequence.
+- In **Video**, select a scene before the last one. Try Iris, Blinds, Curtain, directional wipes, a dip to black or white, or Zoom through. Adjust blend duration and easing, then use **Show midpoint**. The blend is capped at half the scene duration. Open **Colour & keyframes** to adjust intermediate camera positions and incoming curves. Preview and MP4 use the same renderer.
+
+After building, run `node tests/studio.mjs` with Chromium, Python, python-docx and python-pptx installed. The suite checks these tools including DOCX reimport, pivot values and editable PPTX objects.
+
+## What's new in 0.9
+
+- **Versions** works in Writer, Sheets, Slides and Video. Name the current version before making changes. Select a version to see a thumbnail and compare with the current project. **Open as copy** creates a separate project. The original stays unchanged. The most recent automatic recovery checkpoint also appears here. Delete individual named versions using the trash button. Deleting the project removes its history. Versions store full local copies, which can use substantial disk space for video projects. Export a separate Omega project for off-device backup. History itself stays on this device.
+- **Writer → Word tools → Accessibility** identifies missing picture descriptions, skipped and empty headings, unclear link labels, tables without marked headings and broken bookmark references. Inspect each suggestion before applying it. Use the picture inspector to edit existing alt text. DOCX stores picture descriptions. Review now navigates all six heading levels. These checks do not certify accessibility.
+- **Sheets → Ctrl+F** searches displayed values, formulas or notes on the active sheet or across the workbook. Match case or require the entire cell. Click a result to clear row filtering and go to the cell. The search shows up to 200 matches at a time.
+
+Version comparisons focus on body text in Writer, cell contents including formulas in Sheets, and changed positions in Slides and Video. They omit formatting-only changes to text and cells, and project-wide movie settings. Text comparisons have size and time limits. Open a copy for a complete inspection.
+
+Run `node tests/productivity.mjs` after building to check these workflows in Chromium with Python, python-docx and openpyxl. See [the feature comparison](docs/Comparison.md) for scope and limitations.
+
+## Writer improvements in 0.8
 
 In Writer, choose **Word tools** to open the advanced inspector. Use the regular inspector for page geometry, body text and default headers and footers. Heading styles now run from Heading 1 to Heading 6. The automatic contents list continues to use levels 1–3.
 
@@ -85,7 +128,7 @@ Crop marks add a 6.35 mm strip around each page. Booklet order adds blank pages 
 
 ### File exchange limits
 
-DOCX is the preferred editable interchange format. Check conversion warnings for mixed sections, comments, equations and embedded objects. A single document layout is applied. Native shapes, dates and authors of revisions, multilevel numbering, style inheritance and complex fields may change. ODT and RTF are basic text exchange options. They omit pictures and advanced formatting. Import of unencrypted Word 97–2003 DOC attempts to extract main story text only. A DOCX conversion is preferable. Reflowable EPUB uses headings for navigation and supports embedded PNG and JPEG. Proofread before distribution.
+DOCX is the preferred editable interchange format. Check conversion warnings for mixed sections, comments, equations and embedded objects. The first section uses the document layout. Later sections support a subset of Word settings. Native shapes, dates and authors of revisions, multilevel numbering, style inheritance and complex fields may change. ODT and RTF are basic text exchange options. They omit pictures and advanced formatting. Import of unencrypted Word 97–2003 DOC attempts to extract main story text only. A DOCX conversion is preferable. Reflowable EPUB uses headings for navigation and supports embedded PNG and JPEG. Proofread before distribution.
 
 For additional regression checks on Linux, install Pandoc as well as the dependencies listed below. After building, run `node tests/writer.mjs`. This exercises selected editing and conversion workflows, including a synthetic binary Word fixture. Run `node tests/long-writer.mjs` for a 1,000-paragraph save, reopen and recovery test. Native Windows and Microsoft Office application validation are still required.
 
@@ -150,4 +193,4 @@ For the cross-built installer use the checked Electron 42.11.18 win32-x64 archiv
 
 Run `node icons.mjs` to regenerate the original SVG, PNG and ICO icon families. All sample illustrations are generated locally. No Microsoft Office installation, cloud account, telemetry service or remote fonts are required.
 
-Omega Office source is licensed under GPL-3.0-or-later. See LICENSE and THIRD-PARTY.txt. HyperFormula 3.1.0 uses its GPLv3 option. Electron includes its own Chromium notices. FFmpeg is a separate executable from ffmpeg-static b6.0. Review the third-party licenses, collect and provide the exact corresponding third-party sources and build scripts, and check applicable codec distribution requirements before public binary redistribution. The preview is unsigned. The release includes source archives for [HyperFormula 3.1.0](https://github.com/handsontable/hyperformula/tree/3.1.0) and [FFmpeg 6.0](https://github.com/FFmpeg/FFmpeg/tree/ea3d24bbe3c58b171e55fe2151fc7ffaca3ab3d2). See the [FFmpeg Windows configuration](docs/FFmpeg-build.txt) and [upstream distribution](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.0). The combined app uses GPLv3 because HyperFormula uses GPL-3.0-only. Component licenses are listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+Omega Office source is licensed under GPL-3.0-or-later. See LICENSE and THIRD-PARTY.txt. HyperFormula 3.1.0 uses its GPLv3 option. Electron includes its own Chromium notices. FFmpeg is a separate executable from ffmpeg-static b6.0. Review the third-party licenses, collect and provide the exact corresponding third-party sources and build scripts, and check applicable codec distribution requirements before public binary redistribution. The preview is unsigned. The previous 0.8 release includes source archives for [HyperFormula 3.1.0](https://github.com/handsontable/hyperformula/tree/3.1.0) and [FFmpeg 6.0](https://github.com/FFmpeg/FFmpeg/tree/ea3d24bbe3c58b171e55fe2151fc7ffaca3ab3d2). See the [FFmpeg Windows configuration](docs/FFmpeg-build.txt) and [upstream distribution](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.0). The combined app uses GPLv3 because HyperFormula uses GPL-3.0-only. Component licenses are listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).

@@ -79,19 +79,50 @@ async function draw(c, scenes, time, titles: any[] = [], overlays: any[] = []) {
     x.globalAlpha = 1;
   }
   await layer(s, elapsed / s.duration);
-  const blend = Math.min(0.6, s.duration / 2);
+  const blend = Math.min(clamp(+s.blend || 0.6, 0.1, 3), s.duration / 2);
   if (
     i < scenes.length - 1 &&
     elapsed > s.duration - blend &&
     s.transition !== "Cut"
   ) {
     let a = (elapsed - s.duration + blend) / blend;
-    await layer(
-      scenes[i + 1],
-      0,
-      s.transition === "Slide" ? 1 : a,
-      s.transition === "Slide" ? (1 - a) * w : 0,
-    );
+    const effect = s.transition;
+    const f = s.transitionEase ? a * a * (3 - 2 * a) : a;
+    x.save();
+    try {
+      if (effect === "Dip to black" || effect === "Dip to white") {
+        if (f >= 0.5) await layer(scenes[i + 1], 0);
+        x.globalAlpha = 1 - Math.abs(2 * f - 1);
+        x.fillStyle = effect === "Dip to black" ? "black" : "white";
+        x.fillRect(0, 0, w, h);
+      } else if (effect === "Zoom through") {
+        x.translate(w / 2, h / 2);
+        x.scale(1.35 - 0.35 * f, 1.35 - 0.35 * f);
+        x.translate(-w / 2, -h / 2);
+        await layer(scenes[i + 1], 0, f);
+      } else if (
+        ["Wipe right", "Wipe up", "Iris", "Blinds", "Curtain"].includes(effect)
+      ) {
+        x.beginPath();
+        if (effect === "Iris")
+          x.arc(w / 2, h / 2, (Math.hypot(w, h) * f) / 2, 0, 2 * Math.PI);
+        if (effect === "Wipe right") x.rect(0, 0, w * f, h);
+        if (effect === "Wipe up") x.rect(0, h * (1 - f), w, h * f);
+        if (effect === "Curtain") x.rect((w * (1 - f)) / 2, 0, w * f, h);
+        if (effect === "Blinds")
+          for (let j = 0; j < 10; j++) x.rect((w * j) / 10, 0, (w * f) / 10, h);
+        x.clip();
+        await layer(scenes[i + 1], 0);
+      } else
+        await layer(
+          scenes[i + 1],
+          0,
+          effect === "Slide" ? 1 : f,
+          effect === "Slide" ? (1 - f) * w : 0,
+        );
+    } finally {
+      x.restore();
+    }
   }
   for (const a of overlays) {
     if (time < a.start || time >= a.start + a.duration) continue;
@@ -237,6 +268,7 @@ export default function Video({ data, update, idx, index, notice, name }) {
       {
         ...s,
         frames: [s.frames[0], mid],
+        endEase: keys.find((k) => k.time >= fraction)?.ease ?? s.endEase,
         keys: keys
           .filter((k) => k.time < fraction)
           .map((k) => ({ ...k, time: k.time / fraction })),
@@ -667,6 +699,7 @@ export default function Video({ data, update, idx, index, notice, name }) {
                 <label>
                   Motion
                   <select
+                    aria-label="Motion"
                     value={s.motion}
                     onChange={(e) =>
                       change({
@@ -723,6 +756,7 @@ export default function Video({ data, update, idx, index, notice, name }) {
                 <label>
                   Seconds
                   <input
+                    aria-label="Seconds"
                     type="number"
                     readOnly={!!s.video}
                     min="1"
@@ -737,14 +771,68 @@ export default function Video({ data, update, idx, index, notice, name }) {
                 <label>
                   Transition
                   <select
+                    aria-label="Transition"
                     value={s.transition}
                     onChange={(e) => change({ transition: e.target.value })}
                   >
                     <option>Dissolve</option>
                     <option>Slide</option>
+                    {[
+                      "Wipe right",
+                      "Wipe up",
+                      "Iris",
+                      "Blinds",
+                      "Curtain",
+                      "Dip to black",
+                      "Dip to white",
+                      "Zoom through",
+                    ].map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
                     <option>Cut</option>
                   </select>
                 </label>
+                {s.transition !== "Cut" && idx < scenes.length - 1 && (
+                  <>
+                    <label>
+                      Blend seconds
+                      <input
+                        aria-label="Blend seconds"
+                        type="number"
+                        min=".1"
+                        max="3"
+                        step=".1"
+                        value={s.blend ?? 0.6}
+                        onChange={(e) =>
+                          change({ blend: clamp(+e.target.value, 0.1, 3) })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Ease transition
+                      <input
+                        type="checkbox"
+                        checked={!!s.transitionEase}
+                        onChange={(e) =>
+                          change({ transitionEase: e.target.checked })
+                        }
+                      />
+                    </label>
+                    <small>Blend capped at half the scene length.</small>
+                    <button
+                      onClick={() => {
+                        edit(false);
+                        seek(
+                          total(scenes.slice(0, idx + 1)) -
+                            Math.min(s.blend ?? 0.6, s.duration / 2) / 2,
+                        );
+                        play(false);
+                      }}
+                    >
+                      Show midpoint
+                    </button>
+                  </>
+                )}
                 <textarea
                   placeholder="Add a caption"
                   value={s.caption}
