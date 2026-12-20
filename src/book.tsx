@@ -43,6 +43,38 @@ function divide(node, n) {
   };
   return [part(true), part(false)];
 }
+function folioText(n: number, format: string) {
+  if (n < 1 || n > 32767 || !Number.isInteger(n)) return String(n);
+  let text = "";
+  if (format === "upperRoman" || format === "lowerRoman") {
+    for (const [k, v] of [
+      [1000, "M"],
+      [900, "CM"],
+      [500, "D"],
+      [400, "CD"],
+      [100, "C"],
+      [90, "XC"],
+      [50, "L"],
+      [40, "XL"],
+      [10, "X"],
+      [9, "IX"],
+      [5, "V"],
+      [4, "IV"],
+      [1, "I"],
+    ] as const)
+      while (n >= k) {
+        text += v;
+        n -= k;
+      }
+  } else if (format === "upperLetter" || format === "lowerLetter") {
+    while (n) {
+      n--;
+      text = String.fromCharCode(65 + (n % 26)) + text;
+      n = Math.floor(n / 26);
+    }
+  } else return String(n);
+  return format.startsWith("lower") ? text.toLowerCase() : text;
+}
 export function Book({ data, update, close, name, notice }) {
   const opts = {
     trim: "A5",
@@ -111,6 +143,8 @@ export function Book({ data, update, close, name, notice }) {
       await document.fonts.ready;
       if (!active) return;
       const map = [];
+      const numberOf = (i: number) =>
+        folioText((data.pageStart ?? 1) + i - 1, data.pageFormat ?? "decimal");
       function layout() {
         host.replaceChildren();
         let body,
@@ -160,7 +194,7 @@ export function Book({ data, update, close, name, notice }) {
           folio.className = "folio";
           folio.style.bottom = mm(opts.bleed + 6);
           folio.style.textAlign = even ? "left" : "right";
-          folio.textContent = [data.footer, count]
+          folio.textContent = [data.footer, numberOf(count)]
             .filter(Boolean)
             .join("   ·   ");
           block.append(head, body, foot, folio);
@@ -196,7 +230,7 @@ export function Book({ data, update, close, name, notice }) {
           body.append(...chain);
           for (const el of chain)
             if (el.dataset.headingNumber != null)
-              map[+el.dataset.headingNumber] = count;
+              map[+el.dataset.headingNumber] = numberOf(count);
           fits();
           return true;
         }
@@ -316,7 +350,7 @@ export function Book({ data, update, close, name, notice }) {
             body.append(n);
             if (fits()) {
               if (n.dataset.headingNumber != null)
-                map[+n.dataset.headingNumber] = count;
+                map[+n.dataset.headingNumber] = numberOf(count);
               break;
             }
             n.remove();
@@ -640,6 +674,37 @@ export function Book({ data, update, close, name, notice }) {
               />
             </label>
           ))}
+          <h3>Page numbering</h3>
+          <label>
+            Start at
+            <input
+              aria-label="First page number"
+              type="number"
+              min={0}
+              max={32767}
+              value={data.pageStart ?? 1}
+              onChange={(e) =>
+                update({
+                  ...data,
+                  pageStart: Math.max(
+                    0,
+                    Math.min(32767, Math.trunc(+e.target.value)),
+                  ),
+                })
+              }
+            />
+          </label>
+          <select
+            aria-label="Number style"
+            value={data.pageFormat ?? "decimal"}
+            onChange={(e) => update({ ...data, pageFormat: e.target.value })}
+          >
+            <option value="decimal">1, 2, 3</option>
+            <option value="lowerRoman">i, ii, iii</option>
+            <option value="upperRoman">I, II, III</option>
+            <option value="lowerLetter">a, b, c</option>
+            <option value="upperLetter">A, B, C</option>
+          </select>
           <h3>Master pages</h3>
           <select
             aria-label="Master"

@@ -29,9 +29,14 @@ export function executeMacro(source, s, values) {
     .map((t) => t.replace(/'(?=(?:[^"]*"[^"]*")*[^"]*$).*$/, "").trim())
     .filter((t) => t && !t.startsWith("'"));
   if (/^option explicit$/i.test(lines[0])) lines.shift();
+  function assign(name: string, value: any) {
+    const slot = vars.get(name);
+    if (slot) slot.value = value;
+    else vars.set(name, { value });
+  }
   const procedures = new Map<
     string,
-    { kind: string; params: string[]; body: string[] }
+    { kind: string; params: { name: string; byRef: boolean }[]; body: string[] }
   >();
   let entry = "";
   if (/^(?:(?:private|public)\s+)?(?:sub|function)\s/i.test(lines[0])) {
@@ -47,13 +52,19 @@ export function executeMacro(source, s, values) {
             const m = p
               .trim()
               .match(
-                /^ByVal\s+(\w+)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Boolean))?$/i,
+                /^(?:(ByVal|ByRef)\s+)?(\w+)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Boolean))?$/i,
               );
-            if (!m) throw Error("Use explicit ByVal parameters");
-            return m[1].toLowerCase();
+            if (!m) throw Error("Expected a named parameter");
+            return {
+              name: m[2].toLowerCase(),
+              byRef: m[1]?.toLowerCase() !== "byval",
+            };
           })
         : [];
-      if (procedures.has(name) || new Set(params).size !== params.length)
+      if (
+        procedures.has(name) ||
+        new Set(params.map((p) => p.name)).size !== params.length
+      )
         throw Error("Duplicate procedure or parameter");
       const start = ++i;
       while (i < lines.length && !/^end\s+(?:sub|function)$/i.test(lines[i]))
@@ -67,7 +78,7 @@ export function executeMacro(source, s, values) {
     if (!entry) throw Error("Include a parameterless Sub");
   }
   let calls = 0;
-  function invoke(id: string, args: any[], kind: string) {
+  function invoke(id: string, args: any[], kind: string, names: string[] = []) {
     spend();
     const proc = procedures.get(id);
     if (!proc || proc.kind !== kind || proc.params.length !== args.length)
@@ -77,12 +88,19 @@ export function executeMacro(source, s, values) {
       oldVars = vars;
     try {
       lines = proc.body;
-      vars = new Map(proc.params.map((k, i) => [k, args[i]]));
+      vars = new Map(
+        proc.params.map((p, i) => [
+          p.name,
+          p.byRef && oldVars.has(names[i])
+            ? oldVars.get(names[i])
+            : { value: args[i] },
+        ]),
+      );
       const signal = run(0, lines.length, 0);
       if (signal && signal !== kind) throw Error("Exit outside matching block");
       if (kind === "function" && !vars.has(id))
         throw Error("Function did not return a value");
-      return vars.get(id);
+      return vars.get(id)?.value;
     } finally {
       lines = oldLines;
       vars = oldVars;
@@ -98,11 +116,12 @@ export function executeMacro(source, s, values) {
         /\b((?:Range|Cells)\([^()]*\))\.Value2?\b(?=(?:[^"]*"[^"]*")*[^"]*$)/gi,
         "$1",
       ),
-      (name, args) => {
+      (name, args, names) => {
         const id = name.toLowerCase();
-        if (args && procedures.has(id)) return invoke(id, args, "function");
+        if (args && procedures.has(id))
+          return invoke(id, args, "function", names);
         if (!args) {
-          if (vars.has(id)) return vars.get(id);
+          if (vars.has(id)) return vars.get(id)?.value;
           if (["true", "false"].includes(id)) return id === "true";
         }
         if (args && ["range", "cells"].includes(id)) {
@@ -234,13 +253,16 @@ export function executeMacro(source, s, values) {
           let nesting = 0,
             quoted = false,
             start = 1;
-          const args = [];
+          const args = [],
+            names = [];
           for (let k = 1; k < call[2].length; k++) {
             const c = call[2][k];
             if (c === '"') quoted = !quoted;
             if (quoted) continue;
             if (!nesting && (c === "," || c === ")")) {
-              args.push(value(call[2].slice(start, k)));
+              const arg = call[2].slice(start, k).trim();
+              names.push(arg.toLowerCase());
+              args.push(value(arg));
               start = k + 1;
               if (c === ")" && start !== call[2].length)
                 throw Error("Invalid Call");
@@ -248,7 +270,7 @@ export function executeMacro(source, s, values) {
             else if (c === ")") nesting--;
           }
           if (start !== call[2].length) throw Error("Invalid Call");
-          invoke(call[1].toLowerCase(), args, "sub");
+          invoke(call[1].toLowerCase(), args, "sub", names);
         }
         continue;
       }
@@ -310,7 +332,7 @@ export function executeMacro(source, s, values) {
         /^Dim\s+(\w+)(?: As (Long|Integer|Double|String|Variant))?$/i,
       );
       if (m) {
-        vars.set(m[1].toLowerCase(), m[2]?.toLowerCase() === "string" ? "" : 0);
+        assign(m[1].toLowerCase(), m[2]?.toLowerCase() === "string" ? "" : 0);
         continue;
       }
       m = line.match(
@@ -336,7 +358,7 @@ export function executeMacro(source, s, values) {
           throw Error("Use integer loop bounds and a nonzero step");
         for (let k = a; step > 0 ? k <= b : k >= b; k += step) {
           spend();
-          vars.set(m[1].toLowerCase(), k);
+          assign(m[1].toLowerCase(), k);
           const signal = run(i + 1, j, depth + 1);
           if (signal === "for") break;
           if (signal) return signal;
@@ -346,7 +368,7 @@ export function executeMacro(source, s, values) {
       }
       m = line.match(/^(?:Let\s+)?(\w+)\s*=\s*(.+)$/i);
       if (m) {
-        vars.set(m[1].toLowerCase(), value(m[2]));
+        assign(m[1].toLowerCase(), value(m[2]));
         continue;
       }
       m = line.match(

@@ -244,11 +244,23 @@ export function report(data, values, cfg) {
               : (params[2]?.(resolve) ?? null);
           if (
             params &&
-            ["SUMX", "AVERAGEX", "MINX", "MAXX", "COUNTX"].includes(fn)
+            [
+              "SUMX",
+              "AVERAGEX",
+              "MINX",
+              "MAXX",
+              "COUNTX",
+              "MEDIANX",
+              "PRODUCTX",
+              "GEOMEANX",
+            ].includes(fn)
           ) {
             const source = params[0]?.(resolve)?.rows;
             if (row || params.length !== 2 || !Array.isArray(source))
               throw Error("Use " + fn + "(Source, expression)");
+            const sample: number[] = [];
+            let product = 1,
+              logSum = 0;
             let count = 0,
               total = 0,
               lo = Infinity,
@@ -259,12 +271,24 @@ export function report(data, values, cfg) {
               if (v == null) continue;
               if (!Number.isFinite(v))
                 throw Error("Expected a numeric row expression");
+              if (fn === "MEDIANX") sample.push(v);
+              if (fn === "PRODUCTX") product *= v;
+              if (fn === "GEOMEANX") {
+                if (v <= 0) throw Error("GEOMEANX requires positive values");
+                logSum += Math.log(v);
+              }
               count++;
               total += v;
               lo = Math.min(lo, v);
               hi = Math.max(hi, v);
             }
             if (fn === "COUNTX") return count;
+            if (count && fn === "PRODUCTX") return product;
+            if (count && fn === "GEOMEANX") return Math.exp(logSum / count);
+            if (count && fn === "MEDIANX") {
+              sample.sort((a, b) => a - b);
+              return (sample[(count - 1) >> 1] + sample[count >> 1]) / 2;
+            }
             return count === 0
               ? null
               : fn === "SUMX"
@@ -307,6 +331,12 @@ export function report(data, values, cfg) {
               ? Boolean(args[0] && args[1])
               : Boolean(args[0] || args[1]);
           if (name === "NOT" && args.length === 1) return !args[0];
+          if (name === "ABS" && args.length === 1) return Math.abs(args[0]);
+          if (name === "INT" && args.length === 1) return Math.floor(args[0]);
+          if (name === "POWER" && args.length === 2) return args[0] ** args[1];
+          if (name === "SQRT" && args.length === 1) return Math.sqrt(args[0]);
+          if (name === "MOD" && args.length === 2)
+            return args[0] - args[1] * Math.floor(args[0] / args[1]);
           if (name === "DIVIDE" && [2, 3].includes(args.length))
             return args[1] === 0 ? (args[2] ?? null) : args[0] / args[1];
           if (name === "COUNTROWS" && args.length === 1 && args[0]?.rows)
@@ -398,6 +428,7 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
       group: 0,
       measures:
         "Total = SUM([Budget])\nSpent total = SUM([Spent])\nUtilization = DIVIDE([Spent total], [Total], 0)",
+      ...s.importedLinks,
     },
   );
   const patch = (o) => set({ ...cfg, ...o });

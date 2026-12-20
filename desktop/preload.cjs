@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld(
   Object.fromEntries(
     [
       "officeOriginal",
+      "importModel",
       "presenter",
       "printBytes",
       "save",

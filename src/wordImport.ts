@@ -15,6 +15,23 @@ export async function richWord(zip, xml, m, layout) {
       "Check section breaks in Word. Writer approximates section margins, headers and page sizes.",
     );
   const sections = all(xml, "sectPr");
+  const numbering = all(sections[0], "pgNumType")[0];
+  if (numbering) {
+    const start = Number(numbering.getAttribute("w:start") ?? 1);
+    const format = numbering.getAttribute("w:fmt") ?? "decimal";
+    if (Number.isInteger(start) && start >= 0 && start <= 32767)
+      layout.pageStart = start;
+    if (
+      [
+        "decimal",
+        "lowerRoman",
+        "upperRoman",
+        "lowerLetter",
+        "upperLetter",
+      ].includes(format)
+    )
+      layout.pageFormat = format;
+  }
   for (let i = 0; i < sections.length - 1; i++) {
     const p = sections[i].parentElement?.parentElement,
       next = sections[i + 1];

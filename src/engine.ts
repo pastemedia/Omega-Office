@@ -17,6 +17,14 @@ const num = { argumentType: A.NUMBER, defaultValue: 1 },
 const invalid = () => new CellError(ErrorType.VALUE);
 class Functions extends FunctionPlugin {
   static implementedFunctions: any = {
+    MDETERM: { method: "matrix", parameters: [range] },
+    MINVERSE: {
+      method: "matrix",
+      parameters: [range],
+      sizeOfResultArrayMethod: "source",
+      vectorizationForbidden: true,
+    },
+    PERCENTOF: { method: "percentOf", parameters: [range, range] },
     UNIQUE: {
       method: "unique",
       parameters: [
@@ -63,6 +71,83 @@ class Functions extends FunctionPlugin {
       vectorizationForbidden: true,
     },
   };
+  percentOf(ast, state) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata("PERCENTOF"),
+      (part, whole) => {
+        const sums = [];
+        for (const r of [part, whole]) {
+          if (r.width() * r.height() > 100000) return invalid();
+          let total = 0;
+          for (const row of r.data)
+            for (const v of row) {
+              if (v instanceof CellError) return v;
+              if (typeof v === "number") total += v;
+            }
+          sums.push(total);
+        }
+        return sums[1] === 0
+          ? new CellError(ErrorType.DIV_BY_ZERO)
+          : sums[0] / sums[1];
+      },
+    );
+  }
+  matrix(ast, state) {
+    const inverse = ast.procedureName === "MINVERSE";
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata(ast.procedureName),
+      (r) => {
+        const n = r.width();
+        if (n !== r.height() || n > 128) return invalid();
+        const a = [];
+        for (let i = 0; i < n; i++) {
+          const row = r.data[i];
+          for (const v of row) {
+            if (v instanceof CellError) return v;
+            if (!Number.isFinite(v)) return invalid();
+          }
+          a.push([
+            ...row,
+            ...(inverse
+              ? Array.from({ length: n }, (_, j) => Number(i === j))
+              : []),
+          ]);
+        }
+        let determinant = 1;
+        // Partial pivoting keeps the largest available divisor in each column.
+        for (let i = 0; i < n; i++) {
+          let pivot = i;
+          for (let j = i + 1; j < n; j++)
+            if (Math.abs(a[j][i]) > Math.abs(a[pivot][i])) pivot = j;
+          if (!a[pivot][i]) return inverse ? new CellError(ErrorType.NUM) : 0;
+          if (pivot !== i) {
+            [a[pivot], a[i]] = [a[i], a[pivot]];
+            determinant *= -1;
+          }
+          const divisor = a[i][i];
+          determinant *= divisor;
+          for (let k = i; k < a[i].length; k++) a[i][k] /= divisor;
+          for (let j = inverse ? 0 : i + 1; j < n; j++) {
+            if (i === j) continue;
+            const factor = a[j][i];
+            for (let k = i; k < a[i].length; k++) a[j][k] -= factor * a[i][k];
+          }
+        }
+        if (!inverse)
+          return Number.isFinite(determinant)
+            ? determinant
+            : new CellError(ErrorType.NUM);
+        const values = a.map((row) => row.slice(n));
+        return values.every((row) => row.every(Number.isFinite))
+          ? SimpleRangeValue.onlyValues(values)
+          : new CellError(ErrorType.NUM);
+      },
+    );
+  }
   source(ast, state) {
     if (!ast.args.length) return ArraySize.error();
     const size = this.arraySizeForAst(ast.args[0], state);
@@ -345,7 +430,7 @@ export function calculator() {
         const { start: a, end: b } = range,
           key = letter(a.col) + (a.row + 1);
         if (
-          /^=(UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i.test(
+          /^=(MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i.test(
             previous[a.sheet]?.cells[key] || "",
           ) &&
           (b.row - a.row + 1) * (b.col - a.col + 1) <= 100000

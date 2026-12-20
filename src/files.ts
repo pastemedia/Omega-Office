@@ -28,7 +28,7 @@ import { calculator } from "./engine";
 export const addr = (x: number, y: number) => letter(x) + (y + 1);
 function excelFormula(text: string, writing: boolean) {
   return text.replace(
-    /"(?:""|[^"])*"|\b(?:_xlfn\.(?:_xlws\.)?)?(?:SEQUENCE|UNIQUE|SORT|SORTBY|VALUETOTEXT|ARRAYTOTEXT|FILTER|TEXTJOIN|XLOOKUP|CONCAT|XMATCH|TEXTAFTER|TEXTBEFORE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL|PERMUTATIONA|NUMBERVALUE|PERCENTRANK\.INC|PERCENTRANK\.EXC|PERCENTILE\.INC|PERCENTILE\.EXC|QUARTILE\.INC|QUARTILE\.EXC|MODE\.SNGL|RANK\.EQ|RANK\.AVG|FORECAST\.LINEAR|LET|IFS|SWITCH|MAXIFS|MINIFS)(?=\()/gi,
+    /"(?:""|[^"])*"|\b(?:_xlfn\.(?:_xlws\.)?)?(?:SEQUENCE|PERCENTOF|UNIQUE|SORT|SORTBY|VALUETOTEXT|ARRAYTOTEXT|FILTER|TEXTJOIN|XLOOKUP|CONCAT|XMATCH|TEXTAFTER|TEXTBEFORE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL|PERMUTATIONA|NUMBERVALUE|PERCENTRANK\.INC|PERCENTRANK\.EXC|PERCENTILE\.INC|PERCENTILE\.EXC|QUARTILE\.INC|QUARTILE\.EXC|MODE\.SNGL|RANK\.EQ|RANK\.AVG|FORECAST\.LINEAR|LET|IFS|SWITCH|MAXIFS|MINIFS)(?=\()/gi,
     (token) => {
       if (token.startsWith('"')) return token;
       const fn = token.replace(/^_xlfn\.(?:_xlws\.)?/i, "").toUpperCase();
@@ -1022,6 +1022,13 @@ export async function word(d: any, reviewer = "") {
             titlePage: !i && d.titlePage,
             column: { count: part.columns ?? 1, space: 390, equalWidth: true },
             page: {
+              pageNumbers:
+                !i && (d.pageStart != null || d.pageFormat)
+                  ? {
+                      start: d.pageStart ?? 1,
+                      formatType: d.pageFormat ?? "decimal",
+                    }
+                  : undefined,
               size: {
                 ...(d.paper === "Letter"
                   ? { width: 12240, height: 15840 }

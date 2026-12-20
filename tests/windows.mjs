@@ -3,7 +3,8 @@ import { scenarios } from "./scenarios.mjs";
 // Launch the packaged app using a temporary Windows user data directory.
 import { _electron as electron } from "playwright-core";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 if (process.platform !== "win32") throw Error("Run on a Windows x64 machine");
@@ -129,6 +130,55 @@ await run(async (p, app) => {
     });
   });
   await scenarios(p, profile, true);
+  // Test-only download. The packaged reader has no dependency on the network.
+  const sample = await fetch(
+    "https://raw.githubusercontent.com/Hugoberry/pbixray/9a43a221bb36eac5b6dc256eb0cf22ac1fc93f12/data/null_data_id.xlsx",
+  );
+  assert.ok(sample.ok);
+  const bytes = Buffer.from(await sample.arrayBuffer());
+  assert.equal(
+    createHash("sha256").update(bytes).digest("hex"),
+    "ab272fa10bcf4cffd1a5eab89c47776e7ee49e31875f01cc6b72b76129529fa6",
+  );
+  const fixture = path.join(profile, "Model test.xlsx");
+  writeFileSync(fixture, bytes);
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [file],
+    });
+  }, fixture);
+  await p.getByTitle("Home", { exact: true }).click();
+  await p.getByText("Import Power Pivot", { exact: true }).click();
+  const table = p.locator(".sheetTabs").getByText("TheTable", { exact: true });
+  await Promise.race([
+    table.waitFor({ timeout: 100000 }),
+    p
+      .locator(".toast")
+      .filter({ hasText: /Error|Could not read/ })
+      .waitFor({ timeout: 100000 })
+      .then(async () => {
+        throw Error(await p.locator(".toast").innerText());
+      }),
+  ]);
+  assert.equal(await p.getByLabel("B2", { exact: true }).inputValue(), "5");
+  assert.equal(await p.getByLabel("C3", { exact: true }).inputValue(), "30");
+  await p.locator(".sheetTabs").getByText("Measures", { exact: true }).click();
+  assert.equal(
+    await p.getByLabel("B2", { exact: true }).inputValue(),
+    "__XL_Count TheTable",
+  );
+  await table.click();
+  await p.getByText("Data", { exact: true }).first().click();
+  await p.getByText("Data model", { exact: true }).first().click();
+  assert.equal(
+    await p.getByLabel("Model range", { exact: true }).inputValue(),
+    "A1:F501",
+  );
+  await p.getByText("Grand total", { exact: true }).waitFor();
+  console.log(
+    "Native Excel Power Pivot binary decoded offline using bundled reader, 500 rows and measure metadata verified",
+  );
   assert.equal(
     await app.evaluate(() => !!globalThis.officeLaunchAttempted),
     false,

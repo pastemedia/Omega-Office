@@ -1,4 +1,4 @@
-# Omega Office 0.18.0
+# Omega Office 0.19.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,27 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.19
+
+### Import an Excel Power Pivot snapshot
+
+On Windows, choose **Home → Import Power Pivot** and pick a trusted local XLSX or XLSM with an embedded model. Omega reads the binary xl/model/item.data stream on this device using [PBIXRay](https://github.com/Hugoberry/pbixray). The installer and portable ZIP include a private Python runtime and its dependencies. No separate Python or Microsoft Office installation, service or network connection is required to import a model.
+
+Stored tables open as worksheets. Additional sheets list relationships, measures and calculated column metadata when available. Imported text stays literal, including expressions. To create a new analysis, select a table sheet and choose **Data → Data model**. Eligible tables start with a row-count measure and up to two active many-to-one relationships. Check the selected keys before creating the report.
+
+This is a read-only snapshot of stored data. Changing sheets never writes back into the original binary model. Existing DAX definitions are available for review. Omega does not automatically execute them, refresh external connections or recreate the original PivotTables. Save the imported project locally with appropriate privacy controls. A workbook can contain hidden model data.
+
+Supported imports have up to 64 tables, 512 columns per table, 250,000 cells including metadata and 24 MB of decoded JSON. The workbook and model stream must each be under 256 MB. Unsupported, malformed, password-protected or oversized models may fail. The reader times out after 90 seconds. Interactive model reports keep their existing 50,000-cell per range limit.
+
+### Standalone editing
+
+- **VBA** supports variable arguments passed by reference, including the default parameter mode. ByVal creates an independent local value. Direct variable arguments share updates. Worksheet properties, arrays, objects and expressions are outside this reference support.
+- **DAX** adds MEDIANX, PRODUCTX, GEOMEANX, ABS, INT, POWER, SQRT and MOD for numeric expressions.
+- **Writer → Book layout** reads the first DOCX section's page numbering start and format. Select a decimal, Roman or alphabetic sequence. Printed folios and contents references use this sequence. DOCX export retains the first section settings. Independent section restarts remain unsupported.
+- **Sheets** adds MINVERSE and MDETERM for numeric square matrices through 128 by 128, and PERCENTOF for range totals.
+
+Builds fetch the embedded runtime archives listed in model-runtime.json and verify SHA-256 before extraction. Each package keeps its license in resources/model-reader. The Windows test downloads a checksum-pinned model fixture from PBIXRay's repository. The app itself reads only the selected local file.
 
 ## What's new in 0.18
 
@@ -37,7 +58,7 @@ Sub Main()
 End Sub
 ```
 
-The interpreter starts at Main or the first parameterless Sub. It supports local variables, Call, explicit ByVal parameters, function return assignments, Exit Sub and Exit Function. All calls share the preview operation limit. The module limit is 16,000 characters and call depth is limited to 16. Only source from the selected module runs. It does not load compiled VBA, implement the entire Office object model, run workbook events or support COM, user forms, external access or ByRef parameters.
+The interpreter starts at Main or the first parameterless Sub. It supports local variables, Call, explicit ByVal parameters, function return assignments, Exit Sub and Exit Function. All calls share the preview operation limit. The module limit is 16,000 characters and call depth is limited to 16. Only source from the selected module runs. It does not load compiled VBA, implement the entire Office object model, run workbook events or support COM, user forms, external access. ByRef support for variables was added in 0.19.
 
 ### Analyze three tables
 

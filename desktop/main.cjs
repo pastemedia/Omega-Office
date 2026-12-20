@@ -284,3 +284,8 @@ ipcMain.handle("officeOriginal", async (event) => {
     throw Error("Main window required");
   return require("./office.cjs").openOriginal(win, dialog);
 });
+ipcMain.handle("importModel", async (event) => {
+  if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame)
+    throw Error("Main window required");
+  return require("./model-reader.cjs").importModel(win,dialog);
+});

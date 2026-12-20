@@ -1,3 +1,4 @@
+import { ImportModel } from "./modelImport";
 import { Preserve } from "./preserve";
 import { Versions } from "./versions";
 import { History } from "lucide-react";
@@ -540,6 +541,7 @@ function App() {
             </button>
           ))}
           <div style={{ flex: 1 }} />
+          <ImportModel open={open} notice={notice} />
           {(window as any).office?.officeOriginal && (
             <button
               title="Choose a local file for full VBA, Power Pivot, Excel calculation or Word pagination in installed Office"
@@ -848,7 +850,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.18 · GPL v3 or later</p>
+            <p>Omega Office 0.19 · GPL v3 or later</p>
             <button onClick={() => show(false)}>Done</button>
           </div>
         </div>

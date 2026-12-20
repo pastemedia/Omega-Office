@@ -67,6 +67,9 @@ export async function scenarios(p, dir, native = false) {
   const longDoc = new Document({
     sections: [
       {
+        properties: {
+          page: { pageNumbers: { start: 4, formatType: "lowerRoman" } },
+        },
         children: [
           new Table({ rows }),
           new Paragraph({ text: passage, widowControl: true }),
@@ -93,6 +96,10 @@ export async function scenarios(p, dir, native = false) {
   await p.waitForFunction(
     () => document.querySelector(".book .primary")?.disabled === false,
   );
+  assert.equal(await label("First page number").inputValue(), "4");
+  assert.equal(await label("Number style").inputValue(), "lowerRoman");
+  assert.equal(await p.locator(".leaf .folio").first().innerText(), "iv");
+  assert.equal(await p.locator(".leaf .folio").nth(1).innerText(), "v");
   const fragments = p.locator(".leaf table");
   assert.ok((await fragments.count()) > 1);
   assert.equal(
@@ -174,6 +181,9 @@ export async function scenarios(p, dir, native = false) {
     [300, "High"],
   ]);
   const formulas = {
+    H16: "MINVERSE(B2:C3)",
+    H18: "MDETERM(B2:C3)",
+    H19: "PERCENTOF(B2:B3,B2:B6)",
     A16: "SORTBY(A2:C6,B2:B6,-1,C2:C6,1)",
     E16: "ARRAYTOTEXT(A2:B3,1)",
     E17: "VALUETOTEXT(A2,1)",
@@ -211,6 +221,12 @@ export async function scenarios(p, dir, native = false) {
   await load("Metrics.xlsx");
   await p.locator(".sheetTabs").getByText("Sales").waitFor();
   for (const [k, v] of Object.entries({
+    H16: 0.05,
+    I16: -0.02,
+    H17: -0.08,
+    I17: 0.04,
+    H18: 2500,
+    H19: 300 / 1300,
     B16: 500,
     C18: 100,
     C19: 125,
@@ -335,6 +351,19 @@ Next i`);
   await click("Apply macro");
   assert.equal(await label("N2").inputValue(), "50");
   assert.equal(await label("N6").inputValue(), "200");
+  await editor.fill(`Sub Add(ByRef x As Long, ByVal y As Long)
+ x = x + y
+ y = 999
+End Sub
+Sub Main()
+ a = 2
+ b = 3
+ Call Add(a, b)
+ Cells(8,14).Value = a * 10 + b
+End Sub`);
+  await click("Preview macro");
+  await click("Apply macro");
+  assert.equal(await label("N8").inputValue(), "53");
   await editor.fill(example);
   await click("Preview macro");
   await p.getByText("7 cells targeted").waitFor();
@@ -434,7 +463,7 @@ Default = COALESCE(BLANK(), 42)`);
   await label("Second range").fill("A1:B6");
   await label("Second many").selectOption("2");
   await label("Report columns").selectOption("101");
-  await label("DAX measures").fill(`Middle = MEDIAN(Sales[Budget])
+  await label("DAX measures").fill(`Middle = MEDIANX(Sales, ABS(Sales[Budget]))
 West high = SUMX(Sales, IF(AND(RELATED(Customers[Area]) = "West", RELATED(Tiers[Tier]) = "High"), Sales[Budget], 0))
 Category = SWITCH(SELECTEDVALUE(Sales[Customer], "Multiple"), "A", 1, 0)`);
   await p.getByText("Total · Middle", { exact: true }).waitFor();
@@ -453,6 +482,9 @@ Category = SWITCH(SELECTEDVALUE(Sales[Customer], "Multiple"), "A", 1, 0)`);
     ["J4", "0"],
   ])
     assert.equal(await label(k).inputValue(), v, k);
+  console.log(
+    "ByRef and ByVal, MINVERSE, MDETERM, PERCENTOF, MEDIANX and DOCX Roman folios passed",
+  );
   console.log(
     "Standalone module import and procedure calls, two relationships, DAX, SORTBY, array text and keep chains passed",
   );

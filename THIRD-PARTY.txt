@@ -1,5 +1,6 @@
-Omega Office 0.18.0 · GPL-3.0-or-later
+Omega Office 0.19.0 · GPL-3.0-or-later
 
+Includes a private CPython runtime, PBIXRay and dependencies. See resources/model-reader for licenses and sources.json.
 Includes FFmpeg from https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-win32-x64.gz (GPL build). See https://ffmpeg.org/ and https://github.com/eugeneware/ffmpeg-static for source and build information.
 
 
