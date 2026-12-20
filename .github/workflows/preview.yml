@@ -1,0 +1,64 @@
+name: Prepare Windows preview
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run win
+      - name: Prepare downloads
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          mkdir assets
+          Copy-Item release/OmegaOffice-Setup.exe assets/OmegaOffice-Setup-x64.exe
+          7z a -tzip -mx=3 assets/OmegaOffice-Portable-x64.zip ./release/win-unpacked/*
+          if ($LASTEXITCODE) { throw 'Portable packaging failed' }
+          7z t assets/OmegaOffice-Portable-x64.zip
+          if ($LASTEXITCODE) { throw 'Portable verification failed' }
+          git archive --format=zip HEAD -o assets/OmegaOffice-Source.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-preview
+          path: assets/
+          retention-days: 3
+      - name: Check desktop startup and recovery
+        run: node tests/windows.mjs
+  attach:
+    if: always() && github.ref == 'refs/heads/main' && !cancelled()
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-preview
+          path: assets
+      - name: Verify and attach downloads to the existing draft
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh release view v0.8.0 --repo "$repo" --json isDraft --jq .isDraft)" = true
+          unzip -tq OmegaOffice-Source.zip
+          unzip -Z1 OmegaOffice-Portable-x64.zip > ../portable.txt
+          grep -Fx 'Omega Office.exe' ../portable.txt
+          grep -Fx 'resources/app.asar' ../portable.txt
+          gh api repos/FFmpeg/FFmpeg/tarball/ea3d24bbe3c58b171e55fe2151fc7ffaca3ab3d2 > FFmpeg-ea3d24bbe3.tar.gz
+          gh api repos/handsontable/hyperformula/tarball/3.1.0 > HyperFormula-3.1.0.tar.gz
+          for file in *.tar.gz; do tar -tzf "$file" >/dev/null; done
+          sha256sum *.exe *.zip *.tar.gz | tee SHA256SUMS
+          gh release upload v0.8.0 --repo "$repo" *.exe *.zip *.tar.gz SHA256SUMS
