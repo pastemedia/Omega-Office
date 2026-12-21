@@ -140,12 +140,15 @@ export function transitionStyle(name: string, option: string) {
   return {};
 }
 
+const omega = "https://github.com/pastemedia/Omega-Office/ns/slides";
 const p14 = "http://schemas.microsoft.com/office/powerpoint/2010/main";
 const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 export function readTransition(node?: Element) {
   const tag = node?.firstElementChild?.localName;
   const transition =
-    transitions.find((name) => effects.get(name) === tag) ?? "None";
+    tag === "zoom" && node.getAttributeNS(omega, "effect") === "Box"
+      ? "Box"
+      : (transitions.find((name) => effects.get(name) === tag) ?? "None");
   if (!node) return { transition };
   const ms = Number(node.getAttributeNS(p14, "dur"));
   const advance = Number(node.getAttribute("advTm"));
@@ -172,7 +175,12 @@ export function transitionXml({
   advanceSeconds,
   advanceClick,
 }) {
-  const effect = effects.get(transition) ?? "fade";
+  // Older Omega decks can still contain p:box. Write only standard effects.
+  const box = transition === "Box";
+  const effect = box ? "zoom" : (effects.get(transition) ?? "fade");
+  const extension = box
+    ? `xmlns:omega="${omega}" mc:Ignorable="p14 omega" omega:effect="Box"`
+    : 'mc:Ignorable="p14"';
   const ms = Number.isFinite(speed)
     ? Math.max(100, Math.min(10000, Math.round(speed * 1000)))
     : 800;
@@ -181,7 +189,7 @@ export function transitionXml({
   const timing =
     advance >= 100 && advance <= 3600000 ? ' advTm="' + advance + '"' : "";
   const click = advanceClick === false ? ' advClick="0"' : "";
-  return `<p:transition spd="${spd}"${timing}${click} xmlns:mc="${mc}" xmlns:p14="${p14}" mc:Ignorable="p14" p14:dur="${ms}"><p:${effect}${optionXml(transition ?? "Fade", transitionOption)}/></p:transition>`;
+  return `<p:transition spd="${spd}"${timing}${click} xmlns:mc="${mc}" xmlns:p14="${p14}" ${extension} p14:dur="${ms}"><p:${effect}${optionXml(transition ?? "Fade", transitionOption)}/></p:transition>`;
 }
 
 // Each rectangle returns to the origin along the same line. This gives one

@@ -21,7 +21,7 @@ For the portable version, extract the complete ZIP and run **Omega Office.exe**.
 
 Select a transition, then use Effect options in Timing. Push and Wipe support four directions. Cover and Uncover also support diagonals. Strips can start from any corner. Blinds, Checkerboard, Comb and Random Bars have horizontal and vertical orientations. Split combines orientation with inward or outward motion. Box and Zoom offer In and Out. Wheel supports one, two, three, four and eight spokes. Fade and None support going through black.
 
-Apply to all copies the effect option together with duration and slide advance settings. PPTX import uses the standard direction and spoke defaults when attributes are omitted. Unsupported options fall back to a preset. Playback remains an approximation, especially when the outgoing slide is visible in PowerPoint.
+Apply to all copies the effect option together with duration and slide advance settings. PPTX import uses the standard direction and spoke defaults when attributes are omitted. Box exports as a standard zoom transition with an optional Omega attribute to restore the Box appearance. Unsupported options fall back to a preset. Playback remains an approximation, especially when the outgoing slide is visible in PowerPoint.
 
 ## Slides transitions in 0.45
 

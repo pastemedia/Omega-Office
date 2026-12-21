@@ -221,6 +221,11 @@ export async function coverage39(p, dir, native) {
   await p.getByLabel("Start numbering at").fill("7");
   await p.getByLabel("Slide numbers", { exact: true }).check();
   await p.getByLabel("Hide footer and number on first slide").check();
+  await p.locator(".prStudio .rail button").nth(3).click();
+  await label("Transition").selectOption("Box");
+  await ribbonTab("Transitions");
+  await label("Effect options").selectOption("in");
+  await p.locator(".prStudio .rail button").first().click();
   await label("Project name").fill("Timing");
   const deck = await save("Timing", "pptx");
   for (let i = 1; i <= 4; i++) {
@@ -239,7 +244,11 @@ export async function coverage39(p, dir, native) {
     assert.match(xml, /advTm="8000"/);
     assert.match(xml, /advClick="0"/);
     assert.match(xml, /p14:dur="1700"/);
-    assert.match(xml, /<p:split orient="horz" dir="in"/);
+    if (i === 4) {
+      assert.doesNotMatch(xml, /<p:box/);
+      assert.match(xml, /<p:zoom dir="in"/);
+      assert.match(xml, /omega:effect="Box"/);
+    } else assert.match(xml, /<p:split orient="horz" dir="in"/);
   }
   await home();
   await load(path.join(dir, "Timing.pptx"));
@@ -248,6 +257,10 @@ export async function coverage39(p, dir, native) {
   assert.equal(await label("Transition").inputValue(), "Split");
   assert.equal(await label("Transition seconds").inputValue(), "1.7");
   await ribbonTab("Transitions");
+  await p.locator(".prStudio .rail button").nth(3).click();
+  assert.equal(await label("Transition").inputValue(), "Box");
+  assert.equal(await label("Effect options").inputValue(), "in");
+  await p.locator(".prStudio .rail button").first().click();
   assert.equal(await label("Effect options").inputValue(), "horz-in");
   assert.equal(await label("On mouse click").isChecked(), false);
   await ribbonTool("Preview");
