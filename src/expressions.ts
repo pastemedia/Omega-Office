@@ -2,20 +2,63 @@
 // access data. Deferred arguments allow row iterators and lazy IF branches.
 type Resolve = (name: string, args: Eval[] | null) => any;
 type Eval = ((resolve: Resolve) => any) & { variable?: string };
-export function compileExpression(source: string): Eval {
+export function compileExpression(
+  source: string,
+  scalar?: (v: any) => any,
+): Eval {
   if (source.length > 2048) throw Error("Expression exceeds 2048 characters");
-  const tokens =
+  let tokens: string[] =
     source.match(
       /"(?:[^"]|"")*"|'(?:[^']|'')*'(?:\[[^\]]+\])?|(?:[a-z_]\w*)?\[[^\]]+\]|[a-z_]\w*(?:\.[a-z_]\w*)*(?=\s*\()|[a-z_]\w*|\d+(?:\.\d+)?|<>|<=|>=|\S/gi,
     ) || [];
+  // VBA member calls use the same argument grammar as ordinary functions.
+  // Keep dotted DAX function names intact in the report parser.
+  if (scalar)
+    tokens = tokens.flatMap((t) =>
+      /^[a-z_]\w*\./i.test(t) &&
+      !/^(?:application\.)?worksheetfunction\./i.test(t)
+        ? t.split(/(\.)/)
+        : [t],
+    );
+  const unwrap = scalar || ((v) => v);
   let i = 0;
   function term(depth: number): Eval {
+    let result: Eval;
+    if (scalar && tokens[i] === ".") result = (f) => f("@with", null);
+    else result = atom(depth);
+    let members = 0;
+    while (scalar && tokens[i] === ".") {
+      if (++members > 16) throw Error("Range expression too deep");
+      i++;
+      const name = tokens[i++];
+      if (!/^[a-z_]\w*$/i.test(name || ""))
+        throw Error("Expected a range property");
+      const args: Eval[] = [result];
+      if (tokens[i] === "(") {
+        i++;
+        if (tokens[i] !== ")")
+          while (true) {
+            args.push(
+              [",", ")"].includes(tokens[i])
+                ? () => undefined
+                : parse(0, depth + 1),
+            );
+            if (tokens[i] !== ",") break;
+            i++;
+          }
+        if (tokens[i++] !== ")") throw Error("Expected ) after " + name);
+      }
+      result = (f) => f("." + name, args);
+    }
+    return result;
+  }
+  function atom(depth: number): Eval {
     if (depth > 32) throw Error("Too many nested expressions");
     const t = tokens[i++];
     if (!t) throw Error("Expected a value");
     if (t === "-" || t === "+") {
       const a = term(depth + 1);
-      return (f) => (t === "-" ? -1 : 1) * a(f);
+      return (f) => (t === "-" ? -1 : 1) * unwrap(a(f));
     }
     if (t === "(") {
       const a = parse(0, depth + 1);
@@ -60,8 +103,8 @@ export function compileExpression(source: string): Eval {
         left = v,
         right = parse(priority.get(op), depth);
       v = (f) => {
-        const a = left(f),
-          b = right(f);
+        const a = unwrap(left(f)),
+          b = unwrap(right(f));
         switch (op) {
           case "=":
             return a === b;
@@ -100,6 +143,7 @@ export function compileExpression(source: string): Eval {
 }
 export function expression(
   source: string,
+  scalar: (v: any) => any,
   resolve: (name: string, args: any[] | null, names?: string[]) => any,
 ) {
   const call: Resolve = (name, args) =>
@@ -108,5 +152,5 @@ export function expression(
       args === null ? null : args.map((a) => a(call)),
       args?.map((a) => a.variable),
     );
-  return compileExpression(source)(call);
+  return compileExpression(source, scalar)(call);
 }

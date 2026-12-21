@@ -1,9 +1,17 @@
 import React, { useState } from "react";
 import { modules } from "./vbaSource";
 import { expression } from "./expressions";
-import { rectangle } from "./ranges";
+import {
+  SheetRange,
+  Axis,
+  aggregate,
+  reference,
+  region,
+  requireRange,
+  member,
+} from "./vbaRanges";
 import { editing, each, setChecked } from "./workbookTools";
-import { column, rowNum, letter } from "./coordinates";
+import { column, rowNum } from "./coordinates";
 const example = `Sub Totals()
   Dim i As Long
   For i = 2 To 6
@@ -19,6 +27,7 @@ export function executeMacro(source, s, values) {
   if (!source.trim() || source.length > 16000)
     throw Error("Enter up to 16,000 characters");
   let vars = new Map<string, any>();
+  const changed = new Set<string>();
   const cells = { ...s.cells },
     styles = { ...s.styles },
     formats = { ...s.formats },
@@ -36,7 +45,11 @@ export function executeMacro(source, s, values) {
   }
   const procedures = new Map<
     string,
-    { kind: string; params: { name: string; byRef: boolean }[]; body: string[] }
+    {
+      kind: string;
+      params: { name: string; byRef: boolean; range: boolean }[];
+      body: string[];
+    }
   >();
   let entry = "";
   if (/^(?:(?:private|public)\s+)?(?:sub|function)\s/i.test(lines[0])) {
@@ -52,11 +65,12 @@ export function executeMacro(source, s, values) {
             const m = p
               .trim()
               .match(
-                /^(?:(ByVal|ByRef)\s+)?(\w+)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Boolean))?$/i,
+                /^(?:(ByVal|ByRef)\s+)?(\w+)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Boolean|Range))?$/i,
               );
             if (!m) throw Error("Expected a named parameter");
             return {
               name: m[2].toLowerCase(),
+              range: /\sAs\s+Range$/i.test(p.trim()),
               byRef: m[1]?.toLowerCase() !== "byval",
             };
           })
@@ -89,12 +103,19 @@ export function executeMacro(source, s, values) {
     try {
       lines = proc.body;
       vars = new Map(
-        proc.params.map((p, i) => [
-          p.name,
-          p.byRef && oldVars.has(names[i])
-            ? oldVars.get(names[i])
-            : { value: args[i] },
-        ]),
+        proc.params.map((p, i) => {
+          const input = args[i];
+          if (p.range) requireRange(input);
+          const value = p.range ? input : scalar(input);
+          return [
+            p.name,
+            p.byRef &&
+            oldVars.has(names[i]) &&
+            (p.range || !(input instanceof SheetRange))
+              ? oldVars.get(names[i])
+              : { value },
+          ];
+        }),
       );
       const signal = run(0, lines.length, 0);
       if (signal && signal !== kind) throw Error("Exit outside matching block");
@@ -110,56 +131,60 @@ export function executeMacro(source, s, values) {
   const spend = () => {
     if (--budget < 0) throw Error("Macro limit reached");
   };
-  function value(raw) {
-    return expression(
-      raw.replace(
-        /\b((?:Range|Cells)\([^()]*\))\.Value2?\b(?=(?:[^"]*"[^"]*")*[^"]*$)/gi,
-        "$1",
-      ),
-      (name, args, names) => {
-        const id = name.toLowerCase();
-        if (args && procedures.has(id))
-          return invoke(id, args, "function", names);
-        if (!args) {
-          if (vars.has(id)) return vars.get(id)?.value;
-          if (["true", "false"].includes(id)) return id === "true";
-        }
-        if (args && ["range", "cells"].includes(id)) {
-          const r = target(id, args);
-          if (r.size !== 1) throw Error("Read one cell at a time");
-          if (writes.has(r.a)) {
-            if (String(cells[r.a]).startsWith("="))
-              throw Error("Read new formulas after applying changes");
-            return cells[r.a] ?? 0;
-          }
-          return values[r.y]?.[r.x] ?? 0;
-        }
-        if (args?.length === 1) {
-          if (id === "ucase") return String(args[0]).toUpperCase();
-          if (id === "lcase") return String(args[0]).toLowerCase();
-          if (id === "trim") return String(args[0]).trim();
-          if (id === "len") return String(args[0]).length;
-          if (id === "abs") return Math.abs(+args[0]);
-        }
-        throw Error("Unsupported VBA name " + name);
-      },
-    );
+  function read(key, x, y) {
+    if (changed.has(key)) {
+      if (String(cells[key]).startsWith("=") && formats[key] !== "@")
+        throw Error("Read new formulas after applying changes");
+      return cells[key];
+    }
+    return values[y]?.[x];
   }
-  function target(id, args) {
-    if (
-      id === "cells" &&
-      (!Number.isInteger(args[1]) ||
-        args[1] < 1 ||
-        args[1] > 16384 ||
-        !Number.isInteger(args[0]))
-    )
-      throw Error("Use numeric row and column indices");
-    const r = rectangle(
-      id === "range" ? String(args[0]) : letter(args[1] - 1) + args[0],
-    );
-    if (!r || args.length !== (id === "range" ? 1 : 2))
-      throw Error("Invalid range");
-    return r;
+  function scalar(v) {
+    if (v instanceof Axis) throw Error("Use Rows.Count or Columns.Count");
+    if (!(v instanceof SheetRange)) return v;
+    const r = v.rect;
+    if (r.size !== 1)
+      throw Error("Read one cell at a time or use WorksheetFunction");
+    return read(r.a, r.x, r.y) ?? 0;
+  }
+  function value(raw) {
+    return scalar(evaluate(raw));
+  }
+  function evaluate(raw) {
+    return expression(raw, scalar, (name, params, names) => {
+      const id = name.toLowerCase();
+      if (id === "@with") {
+        if (!vars.has(id)) throw Error("Use a leading dot inside With");
+        return vars.get(id).value;
+      }
+      if (id.startsWith("."))
+        return member(id, params[0], params.slice(1).map(scalar), scalar);
+      if (params && /^(?:application\.)?worksheetfunction\./.test(id))
+        return aggregate(id.split(".").at(-1), params, read, spend);
+      if (params && procedures.has(id))
+        return invoke(id, params, "function", names);
+      const args = params?.map(scalar);
+      if (!args) {
+        if (vars.has(id)) return vars.get(id).value;
+        if (["true", "false"].includes(id)) return id === "true";
+      }
+      if (id === "range" && args?.length === 1)
+        return reference(String(args[0]));
+      if (
+        id === "cells" &&
+        args?.length === 2 &&
+        args.every(Number.isSafeInteger)
+      )
+        return region(args[1] - 1, args[0] - 1);
+      if (args?.length === 1) {
+        if (id === "ucase") return String(args[0]).toUpperCase();
+        if (id === "lcase") return String(args[0]).toLowerCase();
+        if (id === "trim") return String(args[0]).trim();
+        if (id === "len") return String(args[0]).length;
+        if (id === "abs") return Math.abs(+args[0]);
+      }
+      throw Error("Unsupported VBA name " + name);
+    });
   }
   function condition(code) {
     const test = value(code);
@@ -173,6 +198,37 @@ export function executeMacro(source, s, values) {
       spend();
       const line = lines[i];
       if (line.length > 2048) throw Error("Statement too long");
+      const bind = line.match(/^Set\s+(\w+)\s*=\s*(.+)$/i);
+      if (bind) {
+        const ref = evaluate(bind[2]);
+        requireRange(ref);
+        assign(bind[1].toLowerCase(), ref);
+        continue;
+      }
+      const group = line.match(/^With\s+(.+)$/i);
+      if (group) {
+        const ref = evaluate(group[1]);
+        requireRange(ref);
+        let j = i + 1,
+          n = 1;
+        for (; j < end; j++) {
+          spend();
+          if (/^With\s+/i.test(lines[j])) n++;
+          if (/^End\s+With$/i.test(lines[j]) && !--n) break;
+        }
+        if (j === end) throw Error("Missing End With");
+        const prior = vars.get("@with");
+        vars.set("@with", { value: ref });
+        try {
+          const signal = run(i + 1, j, depth + 1);
+          if (signal) return signal;
+        } finally {
+          if (prior) vars.set("@with", prior);
+          else vars.delete("@with");
+        }
+        i = j;
+        continue;
+      }
       const select = line.match(/^Select\s+Case\s+(.+)$/i);
       if (select) {
         const subject = value(select[1]);
@@ -262,7 +318,7 @@ export function executeMacro(source, s, values) {
             if (!nesting && (c === "," || c === ")")) {
               const arg = call[2].slice(start, k).trim();
               names.push(arg.toLowerCase());
-              args.push(value(arg));
+              args.push(evaluate(arg));
               start = k + 1;
               if (c === ")" && start !== call[2].length)
                 throw Error("Invalid Call");
@@ -329,20 +385,31 @@ export function executeMacro(source, s, values) {
         continue;
       }
       let m = line.match(
-        /^Dim\s+(\w+)(?: As (Long|Integer|Double|String|Variant))?$/i,
+        /^Dim\s+(\w+)(?: As (Long|Integer|Double|String|Variant|Boolean|Range))?$/i,
       );
       if (m) {
-        assign(m[1].toLowerCase(), m[2]?.toLowerCase() === "string" ? "" : 0);
+        assign(
+          m[1].toLowerCase(),
+          m[2]?.toLowerCase() === "string"
+            ? ""
+            : m[2]?.toLowerCase() === "boolean"
+              ? false
+              : 0,
+        );
         continue;
       }
-      m = line.match(
-        /^For\s+(\w+)\s*=\s*(.+?)\s+To\s+(.+?)(?:\s+Step\s+(.+))?$/i,
-      );
+      const iterator = line.match(/^For\s+Each\s+(\w+)\s+In\s+(.+)$/i);
+      m =
+        iterator ||
+        line.match(
+          /^For\s+(\w+)\s*=\s*(.+?)\s+To\s+(.+?)(?:\s+Step\s+(.+))?$/i,
+        );
       if (m) {
         let j = i + 1,
           n = 1;
         for (; j < end; j++) {
-          if (/^For /i.test(lines[j])) n++;
+          spend();
+          if (/^For\s+/i.test(lines[j])) n++;
           if (/^Next(?:\s+\w+)?$/i.test(lines[j]) && !--n) break;
         }
         if (
@@ -351,6 +418,21 @@ export function executeMacro(source, s, values) {
             lines[j].split(/\s+/)[1].toLowerCase() !== m[1].toLowerCase())
         )
           throw Error("Missing matching Next");
+        if (iterator) {
+          const ref = requireRange(evaluate(iterator[2]));
+          if (ref.size > 20000)
+            throw Error("Select up to 20,000 cells for For Each");
+          outer: for (let y = ref.y; y <= ref.bottom; y++)
+            for (let x = ref.x; x <= ref.right; x++) {
+              spend();
+              assign(iterator[1].toLowerCase(), region(x, y));
+              const signal = run(i + 1, j, depth + 1);
+              if (signal === "for") break outer;
+              if (signal) return signal;
+            }
+          i = j;
+          continue;
+        }
         const a = value(m[2]),
           b = value(m[3]),
           step = value(m[4] || "1");
@@ -372,12 +454,12 @@ export function executeMacro(source, s, values) {
         continue;
       }
       m = line.match(
-        /^(Range|Cells)\(([^()]*)\)\.(?:(ClearContents)|((?:Value2?|Formula|NumberFormat|Font\.Bold|Font\.Italic))\s*=\s*(.+))$/i,
+        /^(.*?)\.(?:(ClearContents)|((?:Value2?|Formula|NumberFormat|Font\.Bold|Font\.Italic))\s*=\s*(.+))$/i,
       );
       if (!m) throw Error("Unsupported statement · " + line.slice(0, 80));
-      const r = target(m[1].toLowerCase(), m[2].split(",").map(value)),
-        prop = (m[3] || m[4]).toLowerCase(),
-        v = m[3] ? "" : value(m[5]);
+      const r = requireRange(m[1] ? evaluate(m[1]) : vars.get("@with")?.value),
+        prop = (m[2] || m[3]).toLowerCase(),
+        v = m[2] ? "" : value(m[4]);
       editing(s, r);
       if (
         !["string", "number", "boolean"].includes(typeof v) ||
@@ -417,6 +499,7 @@ export function executeMacro(source, s, values) {
             if (formats[k] === "@") delete formats[k];
           } else if (String(v).startsWith("=")) formats[k] = "@";
           setChecked(s, cells, k, v);
+          changed.add(k);
         }
         writes.add(k);
       });
@@ -439,10 +522,11 @@ export function Macros({ s, values, change, notice }) {
     <details>
       <summary>VBA worksheet macros</summary>
       <p>
-        Preview text you trust on the active sheet. Supports Range, Cells,
-        variables, Select Case, Do…Loop (While or Until), Exit Do, Exit For,
-        For…Next, If…Then…ElseIf…Else…End If, arithmetic, formulas and basic
-        formatting. No automatic execution or external access.
+        Preview text you trust on the active sheet. Supports Range, Cells, Set,
+        With, For Each, Offset, Resize, WorksheetFunction aggregates, variables,
+        Select Case, Do…Loop (While or Until), Exit Do, Exit For, For…Next,
+        If…Then…ElseIf…Else…End If, arithmetic, formulas and basic formatting.
+        No automatic execution or external access.
       </p>
       <label>
         Import VBA source

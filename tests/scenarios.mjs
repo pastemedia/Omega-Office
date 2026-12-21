@@ -357,6 +357,46 @@ export async function scenarios(p, dir, native = false) {
   await p.getByText(/Unsupported statement/).waitFor();
   assert.equal(await label("D1").inputValue(), "");
   await p.locator(".toast").click();
+  await editor.fill(`Sub Main()
+Dim block As Range
+Set block = Range("$B$2").Resize(5,2)
+Call Balance(block)
+Range("N7").Value = Application.WorksheetFunction.Sum(block.Columns.Count, block.Rows.Count, Range("N2:N6"))
+Range("N8").Value = WorksheetFunction.Average(block)
+Range("N9").Value = block.Cells(5,2).Address
+End Sub
+Sub Balance(ByVal inputRange As Range)
+Dim c As Range
+For Each c In inputRange.Resize(,1).Cells
+  With c.Offset(,12)
+    .Value = c.Value - c.Offset(0,1).Value
+    .Font.Bold = True
+  End With
+Next c
+End Sub`);
+  await click("Preview macro");
+  await p.getByText("8 cells targeted").waitFor();
+  assert.equal(await label("N2").inputValue(), "");
+  await click("Apply macro");
+  for (const [k, v] of [
+    ["N2", "50"],
+    ["N3", "75"],
+    ["N4", "100"],
+    ["N5", "75"],
+    ["N6", "200"],
+    ["N7", "507"],
+    ["N8", "210"],
+    ["N9", "$C$6"],
+  ])
+    assert.equal(await label(k).inputValue(), v);
+  await editor.fill(
+    'Range("N2").Value = 99\nRange("A1").Offset(-1,0).Value = 3',
+  );
+  await click("Preview macro");
+  await p.getByText("Range outside worksheet").waitFor();
+  await p.locator(".toast").click();
+  assert.equal(await label("N2").inputValue(), "50");
+  console.log("VBA range iteration, nested With and rollback passed");
   await editor.fill(`For i = 2 To 6
   If Cells(i, 2).Value > 200 Then
     Cells(i, 14).Value = "Large"

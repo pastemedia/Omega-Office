@@ -1,4 +1,4 @@
-# Omega Office 0.27.0
+# Omega Office 0.28.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,27 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.28
+
+In **Sheets → Formulas → VBA worksheet macros**, use a range variable to process a block of cells. This example reads B2 through B6 and writes twice each value to column C. Choose **Preview macro** to check the targets before applying changes.
+
+```vb
+Dim source As Range
+Dim item As Range
+Set source = Range("$B$2").Resize(5, 1)
+For Each item In source.Cells
+    With item.Offset(, 1)
+        .Value = item.Value * 2
+        .Font.Bold = True
+    End With
+Next item
+Range("C7").Value = WorksheetFunction.Sum(Range("C2:C6"))
+```
+
+- Pass a rectangular range to a helper declared with an `As Range` parameter. Use `Cells(row, column)`, `Row`, `Column`, `Address`, `Count`, `Rows.Count` and `Columns.Count` on the range.
+- The built-in WorksheetFunction subset includes Sum, Average, Min, Max, Product, Median, Count and CountA. It can read numeric values written earlier in the preview. Apply formula changes before reading their results in another preview.
+- Range operations work on the active worksheet. Read individual cells with Value or Value2. Multi-cell array assignments, workbook events and external automation remain unsupported. If a statement fails, the preview discards pending writes.
 
 ## What's new in 0.27
 
