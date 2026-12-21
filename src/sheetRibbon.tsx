@@ -1101,6 +1101,27 @@ export function SheetRibbon(p) {
                   magnify(Math.min(2, zoom + 0.1)),
                 )}
               </Block>
+              <Block name="Rows">
+                {action(Sheet, "Hide selected rows", () => {
+                  if (protectedSheet(s))
+                    return notice("Unprotect the sheet first");
+                  if (r.bottom - r.y >= 20000)
+                    return notice("Select up to 20,000 rows");
+                  const rowSettings = { ...s.rowSettings };
+                  for (let n = r.y + 1; n <= r.bottom + 1; n++)
+                    rowSettings[n] = { ...rowSettings[n], hidden: true };
+                  change({ rowSettings });
+                })}
+                {action(Sheet, "Unhide all rows", () => {
+                  if (protectedSheet(s))
+                    return notice("Unprotect the sheet first");
+                  const rowSettings = { ...s.rowSettings };
+                  for (const n of Object.keys(rowSettings))
+                    if (rowSettings[n].hidden)
+                      rowSettings[n] = { ...rowSettings[n], hidden: false };
+                  change({ rowSettings });
+                })}
+              </Block>
               <Block name="Window">
                 {action(PanelTop, "Freeze panes", () =>
                   pane("Cells", "Freeze above and left"),

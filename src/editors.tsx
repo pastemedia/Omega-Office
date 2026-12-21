@@ -860,8 +860,8 @@ export function Sheets({
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
-  const calculated = useMemo(() => engine.run(data), [data]);
-  const values = calculated[idx] || [],
+  const baseResults = useMemo(() => engine.run(data), [data]);
+  const baseValues = baseResults[idx] || [],
     raw = useMemo(() => grid(s), [s]);
   const change = (o) =>
     update(data.map((a, i) => (i === idx ? { ...s, ...o } : a)));
@@ -871,10 +871,69 @@ export function Sheets({
       : s.validations?.[k];
   const populated = useMemo(
     () =>
-      [...new Set([...Object.keys(raw), ...Object.keys(values)])]
+      [...new Set([...Object.keys(raw), ...Object.keys(baseValues)])]
         .map(Number)
         .sort((a, b) => a - b),
-    [raw, values],
+    [raw, baseValues],
+  );
+  const hasSubtotals = useMemo(
+    () =>
+      !!filter &&
+      data.some((sheet) =>
+        Object.keys(sheet.cells).some((k) => {
+          const v = sheet.cells[k];
+          return (
+            typeof v === "string" &&
+            v.startsWith("=") &&
+            /\bSUBTOTAL\s*\(/i.test(v)
+          );
+        }),
+      ),
+    [data, !!filter],
+  );
+  // Filter against unfiltered results so changes to a subtotal cannot feed back into its own criteria.
+  const { calculated, matches } = useMemo(() => {
+    if (!filter) return { calculated: baseResults, matches: null };
+    const keep = new Set([0]),
+      filteredRows = new Set<number>();
+    for (const t of s.tables ?? []) {
+      const r = rectangle(t.ref ?? "");
+      if (r) {
+        keep.add(r.y);
+        if (t.totalsRow) keep.add(r.bottom);
+      }
+    }
+    const term = filter.toLowerCase();
+    const matches = populated.filter((y) => {
+      if (
+        !keep.has(y) &&
+        !baseValues[y]?.some((v) => String(v).toLowerCase().includes(term))
+      ) {
+        filteredRows.add(y);
+        return false;
+      }
+      return !s.rowSettings?.[y + 1]?.hidden;
+    });
+    if (!hasSubtotals || !filteredRows.size)
+      return { matches, calculated: baseResults };
+    const preview = calculator();
+    try {
+      return {
+        matches,
+        calculated: preview.run(
+          data.map((sheet, i) =>
+            i === idx ? { ...sheet, filteredRows } : sheet,
+          ),
+        ),
+      };
+    } finally {
+      preview.dispose();
+    }
+  }, [data, idx, filter, populated, baseResults]);
+  const values = calculated[idx] || [];
+  const shown = useMemo(
+    () => matches ?? populated.filter((y) => !s.rowSettings?.[y + 1]?.hidden),
+    [matches, populated, s.rowSettings],
   );
   const locks = useMemo(() => (s.locked || []).map(rectangle), [s.locked]);
   const locked = (k) =>
@@ -885,13 +944,15 @@ export function Sheets({
   const width = (x) =>
     Math.max(54, Math.min(520, Math.round((s.widths?.[x] || 16) * 7 + 5)));
   const rowHeight = (y) =>
-    Math.max(
-      28,
-      Math.min(
-        150,
-        Math.round(((s.rowSettings?.[y + 1]?.height || 21) * 4) / 3),
-      ),
-    );
+    s.rowSettings?.[y + 1]?.hidden
+      ? 0
+      : Math.max(
+          28,
+          Math.min(
+            150,
+            Math.round(((s.rowSettings?.[y + 1]?.height || 21) * 4) / 3),
+          ),
+        );
   function resizeColumn(x, w) {
     const widths = [...(s.widths || [])];
     widths[x] = (Math.max(54, Math.min(520, w)) - 5) / 7;
@@ -980,19 +1041,6 @@ export function Sheets({
   }, [s.widths, s.rowSettings]);
   const { xs, yPos, lookup } = offsets;
 
-  const matches = useMemo(
-    () =>
-      filter
-        ? populated.filter(
-            (y) =>
-              !y ||
-              values[y]?.some((v) =>
-                String(v).toLowerCase().includes(filter.toLowerCase()),
-              ),
-          )
-        : null,
-    [values, filter, populated],
-  );
   const [viewport, resize] = useState([innerWidth, innerHeight]);
   useEffect(() => {
     const measure = () => resize([innerWidth, innerHeight]);
@@ -1172,13 +1220,16 @@ export function Sheets({
     ...Array.from({ length: Math.min(freezeX, start) }, (_, i) => letter(i)),
     ...headers,
   ];
-  const firstVisible = [
-    ...Array.from({ length: Math.min(freezeY, first) }, (_, i) => i),
-    ...Array.from(
-      { length: Math.min(rows, length - first) },
-      (_, i) => first + i,
-    ),
-  ];
+  const firstVisible = Array.from(
+    { length: Math.min(freezeY, first) },
+    (_, i) => i,
+  ).filter((n) => matches || rowHeight(n));
+  let last = first;
+  for (let remaining = rows; remaining > 0 && last < length; last++) {
+    if (!matches && !rowHeight(last)) continue;
+    firstVisible.push(last);
+    remaining--;
+  }
   const pinnedHeight = (n) =>
     matches
       ? matches.slice(0, n).reduce((h, y) => h + rowHeight(y), 0)
@@ -1341,7 +1392,7 @@ export function Sheets({
               cell,
               change,
               values,
-              shown: matches ?? populated,
+              shown,
               mode,
               notice,
             }}
@@ -1541,25 +1592,27 @@ export function Sheets({
                 const frozen = n < freezeY;
                 return (
                   <React.Fragment key={y}>
-                    {first > freezeY && n === first && (
-                      <tr
-                        aria-hidden="true"
-                        style={{
-                          height:
-                            (matches ? first * 28 : yPos(first)) -
-                            pinnedHeight(freezeY),
-                        }}
-                      >
-                        <td
-                          colSpan={
-                            visible.length +
-                            1 +
-                            Number(!!before) +
-                            Number(!!after)
-                          }
-                        />
-                      </tr>
-                    )}
+                    {first > freezeY &&
+                      n >= first &&
+                      (i === 0 || firstVisible[i - 1] < first) && (
+                        <tr
+                          aria-hidden="true"
+                          style={{
+                            height:
+                              (matches ? first * 28 : yPos(first)) -
+                              pinnedHeight(freezeY),
+                          }}
+                        >
+                          <td
+                            colSpan={
+                              visible.length +
+                              1 +
+                              Number(!!before) +
+                              Number(!!after)
+                            }
+                          />
+                        </tr>
+                      )}
                     <tr
                       className={frozen ? "frozen" : ""}
                       style={
@@ -1845,13 +1898,13 @@ export function Sheets({
                   </React.Fragment>
                 );
               })}
-              {length > first + rows && (
+              {length > last && (
                 <tr
                   aria-hidden="true"
                   style={{
                     height: matches
-                      ? (length - first - rows) * 28
-                      : yPos(length) - yPos(first + rows),
+                      ? (length - last) * 28
+                      : yPos(length) - yPos(last),
                   }}
                 >
                   <td
@@ -1866,7 +1919,7 @@ export function Sheets({
         </div>
         <Paper
           {...{ s, values, printing, preview }}
-          shown={matches ?? populated}
+          shown={shown}
           close={() => printPreview(false)}
         />
       </div>

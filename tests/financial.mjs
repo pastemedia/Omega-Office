@@ -445,6 +445,72 @@ try {
   console.log(
     "Table columns, current rows, headers, recalculation, resize and cross-sheet summaries passed",
   );
+  const jobs = {
+    name: "Jobs",
+    cells: {
+      A1: 2,
+      A2: 10,
+      A3: 4,
+      A4: "=SUBTOTAL(9,A1:A3)",
+      A5: "text",
+      A6: "=1/0",
+      A7: '="SUBTOTAL(9,A1:A2)"',
+      B1: 6,
+    },
+  };
+  const report88 = {
+    name: "Report",
+    cells: {
+      ...Object.fromEntries(
+        Array.from({ length: 11 }, (_, i) => [
+          "A" + (i + 1),
+          "=SUBTOTAL(" + (101 + i) + ",Jobs!A1:A5)",
+        ]),
+      ),
+      B1: "=SUBTOTAL(9,Jobs!A1:A5)",
+      B2: "=SUBTOTAL(109,Jobs!A2)",
+      B3: "=SUBTOTAL(109,Jobs!A1:B5)",
+      B4: "=SUBTOTAL(109,Jobs!A1:A3,Jobs!B1)",
+      B5: "=SUBTOTAL(103,Jobs!A5:A7)",
+      B6: "=SUBTOTAL(102,Jobs!A5:A7)",
+      B7: "=SUBTOTAL(109,Jobs!A5:A7)",
+      B8: "=SUBTOTAL(107,Jobs!A1:A2)",
+      B9: "=SUBTOTAL(101,Jobs!A2)",
+      B10: "=SUBTOTAL(112,Jobs!A1)",
+      B11: "=SUBTOTAL(9,Jobs!A:A)",
+    },
+  };
+  const visible = (s) => calc.run([s, report88])[1];
+  assert.equal(visible(jobs)[8][0], 16);
+  const hidden = { ...jobs, rowSettings: { 2: { hidden: true } } };
+  const byMode = visible(hidden);
+  [3, 2, 3, 4, 2, 8, Math.sqrt(2), 1, 6, 2, 1].forEach((result, i) =>
+    assert.ok(Math.abs(byMode[i][0] - result) < 1e-8, "mode " + (101 + i)),
+  );
+  assert.deepEqual(
+    byMode.map((row) => row[1]),
+    [
+      16,
+      0,
+      12,
+      12,
+      3,
+      0,
+      "#DIV/0!",
+      "#DIV/0!",
+      "#DIV/0!",
+      "#VALUE!",
+      "#DIV/0!",
+    ],
+  );
+  const partial = visible({ ...hidden, filteredRows: new Set([2, 5]) });
+  assert.equal(partial[0][1], 12);
+  assert.equal(partial[8][0], 2);
+  assert.equal(partial[10][1], 12);
+  assert.equal(visible(jobs)[8][0], 16);
+  console.log(
+    "SUBTOTAL visibility, nested totals, direct references, errors and all 11 statistics passed",
+  );
   calc.dispose();
 } finally {
   await server.close();

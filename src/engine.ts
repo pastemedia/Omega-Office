@@ -1,3 +1,4 @@
+import { subtotalSources } from "./subtotal";
 import { TableReferences } from "./tableReferences";
 import { DynamicReferences } from "./indirect";
 import "./sheetLookup";
@@ -392,6 +393,7 @@ export function createEngine(sheets) {
     maxColumns: 16384,
     undoLimit: 0,
   });
+  subtotalSources.set(h.dependencyGraph, sheets);
   sheets.forEach((s) => h.addSheet(s.name));
   h.addNamedExpression("TRUE", "=TRUE()");
   h.addNamedExpression("FALSE", "=FALSE()");
@@ -558,7 +560,11 @@ export function calculator() {
         !h ||
         previous.length !== sheets.length ||
         previous.some(
-          (s, i) => s.name !== sheets[i].name || s.names !== sheets[i].names,
+          (s, i) =>
+            s.name !== sheets[i].name ||
+            s.names !== sheets[i].names ||
+            s.rowSettings !== sheets[i].rowSettings ||
+            s.filteredRows !== sheets[i].filteredRows,
         )
       ) {
         this.dispose();
@@ -566,6 +572,7 @@ export function calculator() {
         h = createEngine(sheets);
         result = sheets.map(() => [[]]);
       }
+      subtotalSources.set(h.dependencyGraph, sheets);
       const changes = populate(h, sheets, previous, dynamic);
       dynamic.refresh(h, sheets, changes);
       const next = result.slice(),

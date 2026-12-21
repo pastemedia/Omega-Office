@@ -81,6 +81,29 @@ export async function tableEdits(p, dir, native) {
   await check("F5", 6);
   await edit("C6", "=MAX(Orders[Rate])+2");
   await check("C6", 5);
+  const filter = p.locator(".srStrip input[placeholder='Filter rows']").first();
+  await filter.fill("Forms");
+  await check("D6", 35);
+  await check("B6", 20);
+  await check("F1", 165);
+  assert.equal(await label("A2").count(), 0);
+  await filter.fill("no matching job");
+  await check("D6", 0);
+  await filter.fill("");
+  await check("D6", 165);
+  await label("B2").click();
+  const tab = (name) =>
+    p.locator(".srTabs").getByText(name, { exact: true }).click();
+  await tab("View");
+  const command = (name) =>
+    p.locator(".srStrip").getByTitle(name, { exact: true }).click();
+  await command("Hide selected rows");
+  await check("D6", 135);
+  assert.equal(await label("B2").count(), 0);
+  await tab("Home");
+  console.log(
+    "SUBTOTAL filter, hidden rows, unmatched rows and restored totals passed",
+  );
   await label("Project name").fill("Expanded");
   const dest = path.join(dir, "Expanded.xlsx");
   const download = native ? null : p.waitForEvent("download");
@@ -102,7 +125,8 @@ export async function tableEdits(p, dir, native) {
   assert.match(xml, /name="Rate" totalsRowFunction="custom"/);
   const jobs = await zip.file("xl/worksheets/sheet1.xml").async("string");
   const summary = await zip.file("xl/worksheets/sheet2.xml").async("string");
-  assert.match(jobs, /<c r="D6"[^>]*><f>[^<]+<\/f><v>165<\/v>/);
+  assert.match(jobs, /<row r="2"[^>]*hidden="1"/);
+  assert.match(jobs, /<c r="D6"[^>]*><f>[^<]+<\/f><v>135<\/v>/);
   assert.match(jobs, /<c r="C6"[^>]*><f>[^<]+<\/f><v>5<\/v>/);
   assert.match(jobs, /<c r="D4"[^>]*><f>[^<]*Print quantity/);
   assert.ok(summary.includes("<f>SUM(Orders[Print quantity])</f><v>80</v>"));
@@ -112,6 +136,11 @@ export async function tableEdits(p, dir, native) {
   await label("F1").waitFor();
   await check("F1", 165);
   await check("D3", 35);
+  await check("D6", 135);
+  assert.equal(await label("B2").count(), 0);
+  await tab("View");
+  await command("Unhide all rows");
+  await tab("Home");
   await check("D6", 165);
   await edit("B2", "20");
   await check("D6", 195);

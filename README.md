@@ -1,4 +1,4 @@
-# Omega Office 0.87.0
+# Omega Office 0.88.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,13 +27,21 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Visible totals in Sheets 0.88
+
+Enter a word in **Home → Filter rows**. The grid keeps the first row, table headings and table totals visible. A table Sum changes as you filter. An ordinary SUM still uses every row. Clear the filter to restore the full view. This text filter applies across the sheet and is temporary. Export saves the unfiltered workbook.
+
+Select cells in the rows to hide and choose **View → Hide selected rows**. **Unhide all rows** restores them. Hidden rows persist in XLSX. Use `=SUBTOTAL(9,D2:D5)` to include manually hidden values or `=SUBTOTAL(109,D2:D5)` to exclude them. Both ignore filtered rows and nested SUBTOTAL formulas. The same distinction applies to function numbers 1–11 and 101–111.
+
+Imported Excel filter criteria are not evaluated. Rows marked hidden in the file are treated as manually hidden. Each subtotal range is limited to five million cells.
+
 ## Table totals in Sheets 0.87
 
 Open **Cells → Styles** and choose **Add totals row** beneath a table name. Leave a blank row below the table. The last column starts with Sum. Select a different calculation for each column, or enter a custom formula in the totals cell. Choices include average, count, numeric count, minimum, maximum, sample standard deviation and sample variance.
 
 Use `=Orders[[#Totals],[Amount]]` to read the total. Ordinary column references and #Data exclude the totals row. #All includes it. XLSX saves the row, function choices and custom formulas. Removing totals clears standard calculations and the Total label. Custom entries remain outside the table.
 
-Remove the totals row before extending the table. The calculation engine includes hidden and filtered data in subtotals. Filter-aware aggregation and headerless tables remain unsupported.
+Remove the totals row before extending the table. Headerless tables remain unsupported.
 
 ## Editing Excel tables in Sheets 0.86
 
