@@ -160,7 +160,14 @@ export async function coverage39(p, dir, native) {
     .click();
   await label("Transition").selectOption("Split");
   await label("Advance after seconds").fill("8");
+  await p
+    .locator(".prNav nav")
+    .getByText("Transitions", { exact: true })
+    .click();
+  await label("Duration seconds").fill("1.7");
+  await label("On mouse click").uncheck();
   await click("Apply timing and transition to all");
+  await p.locator(".prNav nav").getByText("Home", { exact: true }).click();
   await p.locator(".slides .item").first().click();
   const ribbonTab = (name) =>
     p.locator(".prNav nav").getByText(name, { exact: true }).click();
@@ -229,6 +236,8 @@ export async function coverage39(p, dir, native) {
       assert.ok(xml.includes("<a:t>" + (6 + i) + "</a:t>"));
     }
     assert.match(xml, /advTm="8000"/);
+    assert.match(xml, /advClick="0"/);
+    assert.match(xml, /p14:dur="1700"/);
     assert.match(xml, /<p:split /);
   }
   await home();
@@ -236,6 +245,27 @@ export async function coverage39(p, dir, native) {
   await label("Advance after seconds").waitFor();
   assert.equal(await label("Advance after seconds").inputValue(), "8");
   assert.equal(await label("Transition").inputValue(), "Split");
+  assert.equal(await label("Transition seconds").inputValue(), "1.7");
+  await ribbonTab("Transitions");
+  assert.equal(await label("On mouse click").isChecked(), false);
+  await ribbonTool("Preview");
+  const stage = p.locator(".present .slide");
+  await stage.click({ force: true });
+  await p.locator(".present .item").first().waitFor();
+  await stage.click({ force: true });
+  assert.equal(
+    await p.locator(".prStudio .rail button.chosen small").first().innerText(),
+    "1",
+  );
+  await p.keyboard.press("ArrowRight");
+  await p.keyboard.press("Escape");
+  await ribbonTab("Home");
+  assert.equal(
+    await p.locator(".prStudio .rail button.chosen small").first().innerText(),
+    "2",
+  );
+  await p.locator(".prStudio .rail button").first().click();
+  console.log("PPTX duration, click settings and keyboard navigation passed");
   await p.locator(".slides .item").first().click();
   assert.equal(await label("Click group").inputValue(), "1");
   assert.equal(await label("Entrance").inputValue(), "Fade");

@@ -1,3 +1,4 @@
+import { revealTiles } from "./transitions";
 import { CellPictures } from "./sheetPictures";
 import { AuditPane } from "./sheetAudit";
 import { Sparkline } from "./sparklines";
@@ -1810,6 +1811,16 @@ export function SlideView({
 }: any) {
   const drag = useRef<any>(null),
     stage = useRef<HTMLDivElement>(null);
+  const [randomEffect] = useState(
+    () => transitions[3 + Math.floor(Math.random() * (transitions.length - 4))],
+  );
+  const effect = s.transition === "Random" ? randomEffect : s.transition;
+  useLayoutEffect(() => {
+    if (!motion || matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return;
+    const animation = revealTiles(stage.current, effect, s.speed ?? 0.8);
+    return () => animation?.cancel();
+  }, [motion, effect, s.speed]);
   const played = useRef(new Map());
   useLayoutEffect(() => {
     if (!motion || matchMedia("(prefers-reduced-motion: reduce)").matches)
@@ -1866,9 +1877,9 @@ export function SlideView({
     <div
       className="slide"
       ref={stage}
-      data-transition={motion ? s.transition : undefined}
+      data-transition={motion ? effect : undefined}
       style={{
-        animationDuration: motion ? (s.speed ?? 0.55) + "s" : undefined,
+        animationDuration: motion ? (s.speed ?? 0.8) + "s" : undefined,
         backgroundColor: s.bg.startsWith("data:") ? "white" : s.bg,
       }}
       onPointerDown={() => select?.(-1)}
@@ -2043,12 +2054,13 @@ export function Slides({
     }, s.advanceSeconds * 1000);
     return () => clearTimeout(timer);
   }, [show, idx, s.advanceSeconds, data.length, view.manual]);
-  function nextCue() {
+  function nextCue(mouse = false) {
     const next = s.items
       .map((it) => it.cue || 0)
       .filter((k) => k > cue)
       .sort((a, b) => a - b)[0];
     if (next) advance(next);
+    else if (mouse && s.advanceClick === false) return;
     else if (idx === data.length - 1) play(false);
     else jump(idx + 1);
   }
@@ -2287,7 +2299,9 @@ export function Slides({
                 }
               />
             </label>
-            <small>0 keeps manual navigation</small>
+            <small>
+              0 disables automatic advance. Arrow keys always navigate.
+            </small>
             <button
               onClick={() =>
                 update(
@@ -2296,6 +2310,7 @@ export function Slides({
                     transition: s.transition || "Fade",
                     speed: s.speed ?? 0.8,
                     advanceSeconds: s.advanceSeconds || 0,
+                    advanceClick: s.advanceClick !== false,
                   })),
                 )
               }
@@ -2543,7 +2558,7 @@ export function Slides({
         ))}
       </div>
       {show && (
-        <div className="present" onClick={nextCue}>
+        <div className="present" onClick={() => nextCue(true)}>
           <SlideView
             key={idx}
             s={s}

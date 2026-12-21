@@ -82,22 +82,8 @@ const themes = [
   ["Graphite", "#18212b", "#ffffff", "#8dd3ff", "Verdana"],
   ["Garden", "#e5f7ed", "#113a30", "#087155", "Verdana"],
 ];
-export const transitions = [
-  "None",
-  "Fade",
-  "Move",
-  "Push",
-  "Wipe",
-  "Split",
-  "Zoom",
-  "Circle",
-  "Diamond",
-  "Blinds",
-  "Box",
-  "Plus",
-  "Wheel",
-  "Cover",
-];
+import { transitions } from "./transitions";
+export { transitions };
 const entrances = [
   "None",
   "Fade",
@@ -768,6 +754,16 @@ export function SlideRibbon(p) {
                       </label>
                     ))}
                   </div>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={s.advanceClick !== false}
+                      onChange={(e) =>
+                        change({ advanceClick: e.target.checked })
+                      }
+                    />
+                    On mouse click
+                  </label>
                   {title("Apply to all", CheckCheck, () =>
                     update(
                       data.map((a) => ({
@@ -775,6 +771,7 @@ export function SlideRibbon(p) {
                         transition: s.transition || "Fade",
                         speed: s.speed ?? 0.8,
                         advanceSeconds: s.advanceSeconds || 0,
+                        advanceClick: s.advanceClick !== false,
                       })),
                     ),
                   )}

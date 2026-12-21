@@ -1,3 +1,4 @@
+import { readTransition, transitionXml } from "./transitions";
 import { readSlideTiming, addSlideTiming } from "./pptxTiming";
 import { sheetImages } from "./sheetPictures";
 import { parseDrawing, saveDrawings, Drawing } from "./drawingModel";
@@ -193,31 +194,7 @@ async function readSlides(file: File) {
     }
     readSlideTiming(doc, targets);
     const transition = tags(doc, "transition")[0];
-    const effect = transition?.firstElementChild?.localName;
-    if (transition) {
-      const advance = Number(transition.getAttribute("advTm"));
-      if (advance >= 100 && advance <= 3600000)
-        (s as any).advanceSeconds = advance / 1000;
-      (s as any).speed =
-        { slow: 1.5, med: 0.8, fast: 0.4 }[transition.getAttribute("spd")] ||
-        0.8;
-    }
-    (s as any).transition =
-      {
-        box: "Box",
-        plus: "Plus",
-        wheel: "Wheel",
-        cover: "Cover",
-        split: "Split",
-        circle: "Circle",
-        diamond: "Diamond",
-        blinds: "Blinds",
-        push: "Push",
-        wipe: "Wipe",
-        zoom: "Zoom",
-        fade: "Fade",
-        cut: "None",
-      }[effect] ?? "None";
+    Object.assign(s, readTransition(transition));
     const notes = Object.values(links).find(
       (v) => typeof v === "string" && v.includes("/notesSlides/"),
     );
@@ -1755,40 +1732,13 @@ export async function output(p: any, ext: string, index = 0) {
         d[i].items,
         decoration(d[i]).length,
       );
-      const effect = {
-        Box: '<p:box dir="out"/>',
-        Plus: "<p:plus/>",
-        Wheel: '<p:wheel spokes="1"/>',
-        Cover: '<p:cover dir="lu"/>',
-        Split: '<p:split orient="vert" dir="out"/>',
-        Circle: "<p:circle/>",
-        Diamond: "<p:diamond/>",
-        Blinds: '<p:blinds dir="vert"/>',
-        Move: "<p:fade/>",
-        Fade: "<p:fade/>",
-        None: "<p:cut/>",
-        Push: '<p:push dir="l"/>',
-        Wipe: '<p:wipe dir="r"/>',
-        Zoom: '<p:zoom dir="in"/>',
-      }[d[i].transition ?? "Fade"];
-      const spd = d[i].speed < 0.6 ? "fast" : d[i].speed > 1.1 ? "slow" : "med";
-      const advance = Math.round(d[i].advanceSeconds * 1000);
-      const timing =
-        advance >= 100 && advance <= 3600000 ? ' advTm="' + advance + '"' : "";
-      if (typeof effect === "string")
-        archive.file(
-          path,
-          xml.replace(
-            /(<\/p:clrMapOvr>|<p:clrMapOvr[^>]*\/>)/,
-            '$1<p:transition spd="' +
-              spd +
-              '"' +
-              timing +
-              ">" +
-              effect +
-              "</p:transition>",
-          ),
-        );
+      archive.file(
+        path,
+        xml.replace(
+          /(<\/p:clrMapOvr>|<p:clrMapOvr[^>]*\/>)/,
+          "$1" + transitionXml(d[i]),
+        ),
+      );
     }
     b = await archive.generateAsync({ type: "blob", compression: "DEFLATE" });
   } else if (ext === "pdf") {

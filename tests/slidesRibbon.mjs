@@ -53,6 +53,35 @@ try {
   await p.locator(".prSorter .rail button").first().click();
   await verify();
   await tab("Transitions");
+  for (const effect of [
+    "Random Bars",
+    "Checkerboard",
+    "Comb",
+    "Dissolve",
+    "Strips",
+    "Uncover",
+    "Newsflash",
+    "Wedge",
+    "Random",
+  ]) {
+    await tool(effect);
+    await tool("Preview");
+    const slide = p.locator(".present .slide");
+    const actual = await slide.getAttribute("data-transition");
+    if (effect === "Random") assert.notEqual(actual, "Random");
+    else assert.equal(actual, effect);
+    const frames = await slide.evaluate((el) =>
+      el.getAnimations().map((a) => a.effect.getKeyframes().length),
+    );
+    assert.ok(frames.length, effect);
+    if (
+      ["Random Bars", "Checkerboard", "Comb", "Dissolve", "Strips"].includes(
+        effect,
+      )
+    )
+      assert.ok(frames.includes(21));
+    await p.keyboard.press("Escape");
+  }
   for (const effect of ["Box", "Plus", "Cover", "Wheel"]) {
     await tool(effect);
     await tool("Preview");
@@ -108,19 +137,17 @@ try {
     color: "#183050",
     text: "Effect " + i,
   }));
-  await p
-    .locator("main>input")
-    .setInputFiles({
-      name: "Sequence.omega",
-      mimeType: "application/octet-stream",
-      buffer: Buffer.from(
-        JSON.stringify({
-          name: "Sequence",
-          type: 2,
-          data: [{ bg: "#ffffff", items }],
-        }),
-      ),
-    });
+  await p.locator("main>input").setInputFiles({
+    name: "Sequence.omega",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(
+      JSON.stringify({
+        name: "Sequence",
+        type: 2,
+        data: [{ bg: "#ffffff", items }],
+      }),
+    ),
+  });
   await p.locator(".slides .item").last().waitFor();
   await tab("File");
   const animation = p.waitForEvent("download");
