@@ -149,6 +149,7 @@ await run(async (p, app) => {
   const page = p.locator(".manuscriptStage .page");
   await page.press("Control+End");
   await app.evaluate(({ clipboard, dialog }) => {
+    globalThis.originalDialog = dialog.showMessageBox;
     clipboard.write({ html: "<b>Rich sample</b>", text: "Plain sample" });
     dialog.showMessageBox = async () => ({ response: 0 });
   });
@@ -161,6 +162,10 @@ await run(async (p, app) => {
   await tab("Insert");
   const count = await page.locator("img").count();
   await p.getByTitle("Screenshot", { exact: true }).click();
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = globalThis.originalDialog;
+    delete globalThis.originalDialog;
+  });
   assert.equal(await page.locator("img").count(), count);
   await tab("View");
   const ready = app.waitForEvent("window");
