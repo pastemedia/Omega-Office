@@ -1,4 +1,4 @@
-# Omega Office 0.89.0
+# Omega Office 0.90.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,13 +27,21 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Ranked worksheet filters in Sheets 0.90
+
+Choose **Data → Column filter → Rank**. Select Top or Bottom and enter 1–500 items or 1–100 percent. The preview shows how many numeric cells qualify and the cutoff. A Top 2 filter on 80, 40, 40 and 15 keeps three rows because both 40s qualify.
+
+Percentages round down to a whole count with a minimum of one for a nonempty numeric column. Above average and Below average exclude values equal to the mean. Blank cells and text do not contribute. Each ranking uses the full column in the filter range before combining the other column criteria.
+
+Sheets writes native XLSX top10 and dynamicFilter rules with their thresholds. Use **Reapply** to recalculate after edits. These filters use the same worksheet ranges and row limits as other column filters.
+
 ## Saved worksheet filters in Sheets 0.89
 
 Select a range including the header and open **Data → Column filter**. Confirm the range and column. Choose values, including blanks, or use up to two comparisons joined by And or Or. Equals and Does not equal accept wildcards. For example, `Print*` includes both Print and Print & Bind. Apply another column to narrow the results further.
 
 After changing data, choose **Reapply**. **Clear column** removes a single rule. **Clear saved filters** restores the rows excluded by all the worksheet criteria, leaving manually hidden rows alone. These rules affect both SUBTOTAL modes and persist in XLSX and Omega projects. The separate Filter rows box only changes the current view.
 
-This supports worksheet ranges of up to 100,000 data rows outside Excel tables. It compares underlying numbers and text, including cached formula results on import. Formatted dates, grouped dates, colors, icons, top-ten filters and table-specific criteria are outside this release. Excel stores only a single hidden flag per row. On import a hidden row that fails the criteria is treated as filtered, even if it was also manually hidden. Unsupported worksheet rules are omitted on export. Inserting or deleting worksheet rows or columns clears the worksheet filter.
+This supports worksheet ranges of up to 100,000 data rows outside Excel tables. It compares underlying numbers and text, including cached formula results on import. Formatted dates, grouped dates, colors, icons and table-specific criteria are outside this release. Excel stores only a single hidden flag per row. On import a hidden row that fails the criteria is treated as filtered, even if it was also manually hidden. Unsupported worksheet rules are omitted on export. Inserting or deleting worksheet rows or columns clears the worksheet filter.
 
 ## Visible totals in Sheets 0.88
 

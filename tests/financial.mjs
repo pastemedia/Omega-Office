@@ -511,6 +511,50 @@ try {
   console.log(
     "SUBTOTAL visibility, nested totals, direct references, errors and all 11 statistics passed",
   );
+  const { applyFilter, writeFilter } = await server.ssrLoadModule(
+    "/src/worksheetFilter.ts",
+  );
+  const entries = [null, -3, -1, -1, 0, 5, "100", undefined];
+  const ranked = (
+    kind,
+    amount = 2,
+    percent = false,
+    cutoff = undefined,
+    importing = false,
+  ) =>
+    applyFilter(
+      {},
+      "A1:A8",
+      [{ col: 0, ranking: { kind, amount, percent, cutoff } }],
+      (y) => entries[y],
+      importing,
+    );
+  const included = (state) =>
+    entries.slice(1).filter((v, i) => !state.rowSettings[i + 2]?.filtered);
+  assert.deepEqual(included(ranked("bottom")), [-3, -1, -1]);
+  assert.deepEqual(included(ranked("top", 1, true)), [5]);
+  assert.deepEqual(included(ranked("top", 100, true)), [-3, -1, -1, 0, 5]);
+  assert.deepEqual(included(ranked("aboveAverage")), [5]);
+  assert.deepEqual(included(ranked("belowAverage")), [-3, -1, -1]);
+  assert.deepEqual(included(ranked("top", 2, false, 5, true)), [5]);
+  assert.deepEqual(included(ranked("top", 2, false, 5, false)), [0, 5]);
+  assert.throws(() => ranked("top", 101, true));
+  assert.throws(() => ranked("bottom", 0));
+  assert.match(
+    writeFilter(
+      '<autoFilter ref="A1:A8"/>',
+      ranked("aboveAverage").filterRules,
+    ),
+    /<dynamicFilter type="aboveAverage" val="0"/,
+  );
+  console.log(
+    "Rank cutoffs, negatives, nonnumeric exclusions, tied boundaries and cached criteria passed",
+  );
+  const { rankCutoff } = await server.ssrLoadModule("/src/worksheetFilter.ts");
+  const mean = (xs) => rankCutoff({ kind: "aboveAverage" }, xs);
+  assert.equal(mean([3, 4, 5]), 4);
+  assert.equal(mean([0.1, 0.1, 0.1]), 0.1);
+  assert.equal(mean([1e308, 1.5e308]), 1.25e308);
   calc.dispose();
 } finally {
   await server.close();

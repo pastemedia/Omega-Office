@@ -1,7 +1,97 @@
 import React, { useRef, useState, useEffect } from "react";
 import { letter } from "./coordinates";
 import { rectangle, intersects } from "./ranges";
-import { applyFilter, comparisons, Rule } from "./worksheetFilter";
+import {
+  applyFilter,
+  comparisons,
+  Rule,
+  Ranking,
+  rankCutoff,
+  meetsRank,
+} from "./worksheetFilter";
+
+function RankingControls({
+  rank,
+  update,
+  items,
+}: {
+  rank: Ranking;
+  update: (r: Ranking) => void;
+  items: number[];
+}) {
+  const average = rank.kind.endsWith("Average");
+  const summary = React.useMemo(() => {
+    try {
+      const cutoff = rankCutoff(rank, items.slice());
+      const criteria = { ...rank, cutoff };
+      const count = items.filter((x) => meetsRank(criteria, x)).length;
+      if (!items.length) return "No numeric cells in this column.";
+      return (
+        count +
+        " of " +
+        items.length +
+        " numeric cells match. " +
+        (average ? "Average" : "Cutoff") +
+        " " +
+        Number(cutoff.toPrecision(12)) +
+        "."
+      );
+    } catch (e) {
+      return e.message;
+    }
+  }, [rank, items]);
+  return (
+    <>
+      <label>
+        Show
+        <select
+          aria-label="Rank direction"
+          value={rank.kind}
+          onChange={(e) =>
+            update({ ...rank, kind: e.target.value as Ranking["kind"] })
+          }
+        >
+          <option value="top">Top</option>
+          <option value="bottom">Bottom</option>
+          <option value="aboveAverage">Above average</option>
+          <option value="belowAverage">Below average</option>
+        </select>
+      </label>
+      {!average && (
+        <div className="filterLine">
+          <input
+            type="number"
+            min={1}
+            max={rank.percent ? 100 : 500}
+            step={1}
+            aria-label="Rank amount"
+            value={rank.amount || ""}
+            onChange={(e) =>
+              update({ ...rank, amount: Number(e.target.value) })
+            }
+          />
+          <select
+            aria-label="Rank unit"
+            value={rank.percent ? "percent" : "items"}
+            onChange={(e) =>
+              update({ ...rank, percent: e.target.value === "percent" })
+            }
+          >
+            <option value="items">Items</option>
+            <option value="percent">Percent</option>
+          </select>
+        </div>
+      )}
+      <output aria-live="polite">{summary}</output>
+      <small>
+        Uses the full column within the range before other filters.{" "}
+        {average
+          ? "Values equal to the average are excluded."
+          : "All ties at the cutoff are included."}
+      </small>
+    </>
+  );
+}
 
 export function FilterDialog({ s, selected, values, close, change }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -37,7 +127,18 @@ export function FilterDialog({ s, selected, values, close, change }) {
       },
     );
   }
+  const rankingItems = React.useMemo(() => {
+    const numbers: number[] = [];
+    if (draft.ranking && range && range.bottom - range.y <= 100000) {
+      for (let y = range.y + 1; y <= range.bottom; y++) {
+        const x = values[y]?.[range.x + col];
+        if (typeof x === "number" && Number.isFinite(x)) numbers.push(x);
+      }
+    }
+    return numbers;
+  }, [values, ref, col, !!draft.ranking]);
   const options = React.useMemo(() => {
+    if (!draft.values) return [];
     const items = new Map<string, string>();
     if (range && range.bottom - range.y <= 100000) {
       for (let y = range.y + 1; y <= range.bottom; y++) {
@@ -47,7 +148,7 @@ export function FilterDialog({ s, selected, values, close, change }) {
     }
     const collator = new Intl.Collator(undefined, { numeric: true });
     return Array.from(items.values()).sort(collator.compare);
-  }, [values, ref, col]);
+  }, [values, ref, col, !!draft.values]);
   function save(remove = false) {
     try {
       if (!range || col > range.right - range.x)
@@ -122,8 +223,26 @@ export function FilterDialog({ s, selected, values, close, change }) {
         >
           Choose values
         </button>
+        <button
+          aria-pressed={!!draft.ranking}
+          onClick={() =>
+            !draft.ranking &&
+            edit({ col, ranking: { kind: "top", amount: 10, percent: false } })
+          }
+        >
+          Rank
+        </button>
       </div>
-      {draft.tests ? (
+      {draft.ranking ? (
+        <RankingControls
+          rank={draft.ranking}
+          items={rankingItems}
+          update={(ranking) => {
+            warn("");
+            edit({ col, ranking });
+          }}
+        />
+      ) : draft.tests ? (
         <>
           {draft.tests.map((t, i) => {
             const update = (o) =>
