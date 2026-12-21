@@ -1,4 +1,4 @@
-# Omega Office 0.25.0
+# Omega Office 0.26.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,12 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.26
+
+**Word tools → Revisions → Original Word changes** now lists tracked edits in standard headers, footers, footnotes and endnotes alongside the main document. Accept or reject supported text edits and simple paragraph or character formatting revisions. Each card shows the part name and reviewer. For formatting, the previous and current Word properties appear in order. Save reviewed copy rewrites only parts with a decision. Inspect pending revisions and private metadata before sharing. Moves, complex fields, nested changes and section revisions remain outside this workflow.
+
+An explicit Latin font now overrides an inherited theme font when exported.
 
 ## What's new in 0.25
 

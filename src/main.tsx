@@ -850,7 +850,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.25 · GPL v3 or later</p>
+            <p>Omega Office 0.26 · GPL v3 or later</p>
             <button onClick={() => show(false)}>Done</button>
           </div>
         </div>

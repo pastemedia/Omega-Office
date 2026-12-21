@@ -76,6 +76,16 @@ export async function wordStyles(root: Element, layout, paragraphCss, runCss) {
         }
         if (!["spacing", "ind", "rFonts"].includes(key))
           for (const a of Array.from(v.attributes)) v.removeAttributeNode(a);
+        // A more specific literal font supersedes the inherited theme link.
+        if (
+          key === "rFonts" &&
+          attr(item, "ascii") != null &&
+          attr(item, "asciiTheme") == null &&
+          attr(item, "hAnsiTheme") == null
+        ) {
+          v.removeAttributeNS(W, "asciiTheme");
+          v.removeAttributeNS(W, "hAnsiTheme");
+        }
         if (key === "ind") {
           if (attr(item, "firstLine") != null)
             v.removeAttributeNS(W, "hanging");

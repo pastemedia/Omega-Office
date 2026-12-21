@@ -47,7 +47,7 @@ async function read(file: File) {
   const xml = await part("word/document.xml");
   if (!word(xml.documentElement, "document"))
     throw Error("Unsupported Word dialect.");
-  return { xml, zip };
+  return { xml, zip, part };
 }
 async function save({ xml, zip }, name: string) {
   zip.file("word/document.xml", new XMLSerializer().serializeToString(xml));
@@ -56,32 +56,89 @@ async function save({ xml, zip }, name: string) {
     await zip.generateAsync({ type: "blob", compression: "DEFLATE" }),
   );
 }
-function revisions(xml: Document) {
+const storyParent = (n: Element) =>
+  word(n, "body", "tc", "hdr", "ftr", "footnote", "endnote");
+const changeKinds = ["ins", "del", "rPrChange", "pPrChange"];
+function revisions(xml: Document, path: string) {
   return all(xml, "*")
-    .filter((el) => word(el, "ins", "del"))
+    .filter((el) => word(el, ...changeKinds))
     .map((el) => {
       const inserted = word(el, "ins"),
-        tag = inserted ? "t" : "delText";
-      const text = all(el, tag)
-        .map((t) => t.textContent)
-        .join("");
+        format = word(el, "rPrChange", "pPrChange");
+      const parent = el.parentElement,
+        container = parent?.parentElement;
       const attr = (key) => el.getAttributeNS(W, key);
-      const supported =
-        !!text &&
-        word(el.parentElement, "p") &&
-        word(el.parentElement.parentElement, "body", "tc") &&
-        simple(el, tag) &&
-        !all(el, "rPrChange").length;
+      const previous = el.firstElementChild;
+      const run = word(el, "rPrChange");
+      const paragraph = run ? container?.parentElement : container;
+      const tag = inserted ? "t" : "delText";
+      const scope = format ? container : el;
+      const text = scope
+        ? all(scope, format ? "t" : tag)
+            .map((t) => t.textContent)
+            .join("")
+        : "";
+      const supported = format
+        ? !!previous &&
+          word(previous, run ? "rPr" : "pPr") &&
+          word(parent, previous.localName) &&
+          word(container, run ? "r" : "p") &&
+          word(paragraph, "p") &&
+          storyParent(paragraph.parentElement) &&
+          !all(parent, "sectPr").length &&
+          all(parent, "*").filter((n) => word(n, ...changeKinds)).length === 1
+        : !!text &&
+          word(parent, "p") &&
+          storyParent(container) &&
+          simple(el, tag) &&
+          !all(el, "rPrChange").length;
+      const describe = (n: Element) =>
+        Array.from(n.children)
+          .filter((x) => x !== el)
+          .map(
+            (x) =>
+              x.localName +
+              (x.hasAttributeNS(W, "val")
+                ? " " + x.getAttributeNS(W, "val")
+                : ""),
+          )
+          .join(", ") || "default";
       return {
         el,
+        path,
+        format,
         inserted,
-        text,
         supported,
+        text,
         author: attr("author"),
         date: attr("date"),
         id: attr("id"),
+        kind: format
+          ? run
+            ? "Character formatting"
+            : "Paragraph formatting"
+          : inserted
+            ? "Insertion"
+            : "Deletion",
+        detail:
+          format && supported
+            ? describe(previous) + " → " + describe(parent)
+            : "",
       };
     });
+}
+async function inspect(file: File) {
+  const pkg = await read(file);
+  const items = revisions(pkg.xml, "word/document.xml");
+  for (const path of Object.keys(pkg.zip.files)
+    .filter((k) =>
+      /^word\/(?:header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(k),
+    )
+    .sort()) {
+    const xml = await pkg.part(path);
+    for (const item of revisions(xml, path)) items.push(item);
+  }
+  return { items, zip: pkg.zip };
 }
 export function NativeChanges({ notice }) {
   const [source, set] = useState<File>(),
@@ -91,16 +148,24 @@ export function NativeChanges({ notice }) {
   async function write() {
     lock(true);
     try {
-      const pkg = await read(source);
-      revisions(pkg.xml).forEach(({ el, inserted, supported }, i) => {
+      const { items, zip } = await inspect(source);
+      const modified = new Map<string, Document>();
+      items.forEach(({ el, path, inserted, supported, format }, i) => {
         if (!supported || !choices[i]) return;
+        modified.set(path, el.ownerDocument);
+        if (format) {
+          if (choices[i] === "accept") el.remove();
+          else
+            el.parentElement.replaceWith(el.firstElementChild.cloneNode(true));
+          return;
+        }
         if ((choices[i] === "accept") !== inserted) {
           el.remove();
           return;
         }
         if (!inserted)
           for (const old of all(el, "delText")) {
-            const t = pkg.xml.createElementNS(W, "w:t");
+            const t = el.ownerDocument.createElementNS(W, "w:t");
             for (const a of Array.from(old.attributes))
               t.setAttributeNS(a.namespaceURI, a.name, a.value);
             t.textContent = old.textContent;
@@ -108,7 +173,12 @@ export function NativeChanges({ notice }) {
           }
         el.replaceWith(...Array.from(el.childNodes));
       });
-      await save(pkg, "Reviewed " + source.name);
+      for (const [path, doc] of modified)
+        zip.file(path, new XMLSerializer().serializeToString(doc));
+      await download(
+        "Reviewed " + source.name,
+        await zip.generateAsync({ type: "blob", compression: "DEFLATE" }),
+      );
     } catch (e) {
       notice(e.message);
     } finally {
@@ -139,8 +209,8 @@ export function NativeChanges({ notice }) {
             choose({});
             list([]);
             try {
-              const { xml } = await read(file);
-              list(revisions(xml));
+              const { items } = await inspect(file);
+              list(items);
               set(file);
             } catch (err) {
               notice(err.message);
@@ -152,15 +222,18 @@ export function NativeChanges({ notice }) {
       </label>
       {source && (
         <p>
-          {source.name} · {changes.length} insertions or deletions
+          {source.name} · {changes.length} revisions
         </p>
       )}
       {changes.map((c, i) => (
         <div key={i}>
           <strong>
-            {c.inserted ? "Insertion" : "Deletion"} #{c.id} · {c.author}
+            {c.kind} #{c.id} · {c.author}
           </strong>
-          <small>{c.date}</small>
+          <small>
+            {c.path.slice(5)} · {c.date}
+          </small>
+          {c.detail && <p>{c.detail}</p>}
           <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
             {c.text}
           </p>
