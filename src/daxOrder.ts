@@ -24,7 +24,7 @@ export function orderedTable(
 ) {
   const top = fn === "TOPN";
   const join = fn === "CONCATENATEX";
-  if (!join && (params.length < 3 || (!top && params.length > 5)))
+  if (!join && (params.length < (top ? 3 : 2) || (!top && params.length > 5)))
     throw Error(
       top
         ? "Use TOPN(n, table, expression, order)"
@@ -42,7 +42,7 @@ export function orderedTable(
     throw Error("Order must be ASC or DESC");
   };
   if (!top && !join) {
-    const target = key(params[2](resolve)),
+    const target = key((params[2] ?? params[1])(resolve)),
       order = direction(params[3]),
       ties = params[4]?.variable ?? (params[4] ? "" : "skip");
     if (ties !== "dense" && ties !== "skip")
@@ -55,7 +55,9 @@ export function orderedTable(
       if (compare(value, target) * order < 0) {
         if (ties === "dense")
           distinct.add(
-            typeof value === "string" ? value.normalize().toLowerCase() : value,
+            typeof value === "string"
+              ? value.normalize().toLowerCase()
+              : (value ?? (typeof target === "string" ? "" : 0)),
           );
         else rank++;
       }
@@ -65,7 +67,8 @@ export function orderedTable(
   const n = join ? source.length : params[0](resolve);
   if (!Number.isSafeInteger(n))
     throw Error("TOPN requires an integer row count");
-  if (n <= 0) return { projection: input.projection, rows: [] };
+  if (n <= 0)
+    return { projection: input.projection, expanded: input.expanded, rows: [] };
   const orders = [];
   const start = join ? 3 : 2;
   for (let i = start; i < params.length; i += 2)
@@ -94,6 +97,7 @@ export function orderedTable(
     end++;
   return {
     projection: input.projection,
+    expanded: input.expanded,
     rows: entries.slice(0, end).map((e) => e.item),
   };
 }

@@ -111,7 +111,14 @@ export function compileExpression(
     const args: Eval[] = [];
     if (tokens[i] !== ")")
       while (true) {
-        args.push(parse(0, depth + 1));
+        if (
+          !scalar &&
+          t.toUpperCase() === "RANKX" &&
+          args.length >= 2 &&
+          [",", ")"].includes(tokens[i])
+        )
+          args.push(undefined);
+        else args.push(parse(0, depth + 1));
         if (tokens[i] !== ",") break;
         i++;
       }

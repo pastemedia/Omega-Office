@@ -1,4 +1,4 @@
-# Omega Office 0.60.0
+# Omega Office 0.61.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -228,7 +228,7 @@ Over budget = COUNTROWS(FILTER(Sales, Sales[Budget] > 0 && Sales[Spent] > Sales[
 No sales = IF(ISEMPTY(FILTER(Sales, Sales[Budget] > 0)), 1, 0)
 ```
 
-Each measure runs separately for the current group and grand total. TOPN includes every record tied at the boundary across all specified keys. RANKX requires an explicit target. SKIP counts all better records, while DENSE counts distinct better values. Both default to descending order. Use a single data type per key. Ranking and top-row selection work at measure level. The interpreter supports a subset of DAX and these measures run on worksheet data, including supported model snapshots.
+Each measure runs separately for the current group and grand total. TOPN includes every record tied at the boundary across all specified keys. RANKX uses the expression in the current report context when the target is omitted. For example, after defining Revenue, use `Rank = IF(ISINSCOPE(Sales[Product]), RANKX(ALLSELECTED(Sales[Product]), [Revenue], , DESC, DENSE), BLANK())`. Group by Product to compare selected products within each column of the report. ALL(Product column) clears the selection on that column as well. In CALCULATE, REMOVEFILTERS on a single source column also restores its peer rows. Column filter removal supports direct group contexts, excluding nested rescoping and related table columns. SKIP counts all better records, while DENSE counts distinct better values. Both default to descending order. Use a single data type per key. Ranking and top-row selection work at measure level. The interpreter supports a subset of DAX and these measures run on worksheet data, including supported model snapshots.
 
 ## What's new in 0.29
 

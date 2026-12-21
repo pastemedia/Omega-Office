@@ -178,7 +178,51 @@ export function report(data, values, cfg) {
     budget -= cost;
     if (budget < 0) throw Error("Report limit reached");
   }
-  function compute(rows) {
+  function project(scope, col) {
+    const groups = new Map();
+    spend(scope.length);
+    for (const item of scope) {
+      const k = norm(item[col]);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(item);
+    }
+    return {
+      projection: col,
+      rows: Array.from(groups.values(), (members) => {
+        const item = [];
+        item[col] = members[0][col];
+        projections.set(item, { col, members });
+        return item;
+      }),
+    };
+  }
+
+  // Remove just the requested report axis. A selection remains active for
+  // ALLSELECTED, including a selection on the axis being ranked.
+  function compute(rows, grouped: boolean, partitioned: boolean) {
+    const groupCol = linked ? undefined : cfg.group;
+    const splitCol = matrix && cfg.split < 100 ? cfg.split : undefined;
+    function peers(col: number, selected: boolean) {
+      const source = !selected && cfg.filter === col ? allRows : fact.rows;
+      const keepGroup = grouped && col !== groupCol;
+      const keepSplit = partitioned && col !== splitCol;
+      if (!keepGroup && !keepSplit) return source;
+      const groupKey = (r) =>
+        norm(
+          (linked ? lookup.get(norm(r[cfg.many])) : r)?.[cfg.group] ??
+            "(blank)",
+        );
+      const splitKey = (r) => norm(splitValue(r) ?? "(blank)");
+      const group = keepGroup && groupKey(rows[0]),
+        split = keepSplit && splitKey(rows[0]);
+      spend(source.length);
+      return source.filter(
+        (r) =>
+          (!keepGroup || groupKey(r) === group) &&
+          (!keepSplit || splitKey(r) === split),
+      );
+    }
+
     const prior = new Map();
     return measures.map(([label], index) => {
       function evaluate(
@@ -234,22 +278,7 @@ export function report(data, values, cfg) {
             const col = arg?.col;
             if (row || params.length !== 1 || !Number.isInteger(col))
               throw Error(fn + " expects a source column");
-            const groups = new Map();
-            spend(scope.length);
-            for (const item of scope) {
-              const k = norm(item[col]);
-              if (!groups.has(k)) groups.set(k, []);
-              groups.get(k).push(item);
-            }
-            return {
-              projection: col,
-              rows: Array.from(groups.values(), (members) => {
-                const item = [];
-                item[col] = members[0][col];
-                projections.set(item, { col, members });
-                return item;
-              }),
-            };
+            return project(scope, col);
           }
           if (params && fn === "CONCATENATEX") {
             if (row || params.length < 2)
@@ -372,10 +401,29 @@ export function report(data, values, cfg) {
                 : lookup.get(norm(row[cfg.many])))?.[ref.col] ?? null
             );
           }
-          if (params && (fn === "ALL" || fn === "REMOVEFILTERS")) {
-            if (row || params.length !== 1 || !params[0](resolve)?.rows)
-              throw Error("Use " + fn + "(Source)");
-            return { rows: allRows };
+          if (params && fn === "ISINSCOPE") {
+            const col = params[0]?.(resolve)?.col;
+            if (row || params.length !== 1 || !Number.isInteger(col))
+              throw Error("ISINSCOPE expects a source column");
+            return (
+              (grouped && col === groupCol) || (partitioned && col === splitCol)
+            );
+          }
+          if (params && ["ALL", "ALLSELECTED", "REMOVEFILTERS"].includes(fn)) {
+            if (row || params.length !== 1)
+              throw Error("Use " + fn + " with one source table or column");
+            const arg = params[0](resolve),
+              selected = fn === "ALLSELECTED";
+            if (Array.isArray(arg?.rows))
+              return { rows: selected ? fact.rows : allRows };
+            if (!Number.isInteger(arg?.col))
+              throw Error("Expected a source column");
+            if (scope !== rows)
+              throw Error(
+                "Use column filter removal in the report group context",
+              );
+            const expanded = peers(arg.col, selected);
+            return { ...project(expanded, arg.col), expanded };
           }
           if (params && fn === "SWITCH") {
             if (params.length < 3)
@@ -424,6 +472,7 @@ export function report(data, values, cfg) {
               throw Error("Use FILTER(Source, condition)");
             return {
               projection: input.projection,
+              expanded: input.expanded,
               rows: source.filter((item) => {
                 if (--budget < 0) throw Error("Report limit reached");
                 const pass = params[1](forRow(item));
@@ -443,6 +492,9 @@ export function report(data, values, cfg) {
               const result = filter(forScope(subset));
               if (!Array.isArray(result?.rows))
                 throw Error("Use FILTER as the CALCULATE filter");
+              if (result.expanded) {
+                subset = result.expanded;
+              }
               if (result.projection !== undefined) {
                 // A projected filter applies its keys to the current scope.
                 // The projection may have been created in a different period.
@@ -685,7 +737,7 @@ export function report(data, values, cfg) {
       return v;
     });
   }
-  function line(title, rows) {
+  function line(title, rows, grouped) {
     const partitions = new Map();
     if (matrix)
       for (const row of rows) {
@@ -697,10 +749,10 @@ export function report(data, values, cfg) {
       title,
       ...[...columns.keys()].flatMap((k) =>
         partitions.has(k)
-          ? compute(partitions.get(k))
+          ? compute(partitions.get(k), grouped, true)
           : measures.map(() => null),
       ),
-      ...compute(rows),
+      ...compute(rows, grouped, false),
     ];
   }
   return [
@@ -711,7 +763,7 @@ export function report(data, values, cfg) {
       ),
       ...measures.map(([label]) => (matrix ? "Total · " + label : label)),
     ],
-    ...[...groups.values()].map((g) => line(g.title, g.rows)),
-    line("Grand total", fact.rows),
+    ...[...groups.values()].map((g) => line(g.title, g.rows, true)),
+    line("Grand total", fact.rows, false),
   ];
 }

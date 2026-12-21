@@ -618,7 +618,9 @@ Single buyer = HASONEVALUE([Customer])
 Small buyers = VAR smallList = CALCULATETABLE(VALUES([Customer]),FILTER(Sales,[Budget]<200))
 RETURN COUNTROWS(INTERSECT(VALUES([Customer]), smallList))
 Other sales = VAR smallList = CALCULATETABLE(VALUES([Customer]),FILTER(Sales,[Budget]<200))
-RETURN CALCULATE([Revenue], EXCEPT(VALUES([Customer]),smallList))`,
+RETURN CALCULATE([Revenue], EXCEPT(VALUES([Customer]),smallList))
+Leader sales = CALCULATE([Revenue],TOPN(1,ALLSELECTED(Sales[Customer]),[Revenue]))
+Rank at 250 = RANKX(ALLSELECTED(Sales[Customer]),[Revenue],250,,DENSE)`,
   );
   await p.getByText("Grand total", { exact: true }).waitFor();
   await shot("Measures");
@@ -638,6 +640,12 @@ RETURN CALCULATE([Revenue], EXCEPT(VALUES([Customer]),smallList))`,
     G4: "=2+2",
     I4: "1",
     J4: "500",
+    K2: "800",
+    K3: "300",
+    K4: "800",
+    L2: "2",
+    L3: "2",
+    L4: "3",
   })) {
     const actual = await label(k).inputValue();
     assert.ok(
@@ -658,6 +666,10 @@ RETURN CALCULATE([Revenue], EXCEPT(VALUES([Customer]),smallList))`,
   assert.equal(await label("F4").inputValue(), "900");
   assert.equal(await label("I4").inputValue(), "0");
   assert.equal(await label("J4").inputValue(), "1400");
+  assert.equal(await label("K4").inputValue(), "900");
+  console.log(
+    "DAX peer ranking and leader revenue refreshed after a source edit",
+  );
   console.log("DAX customer sets refreshed after a source edit");
   assert.equal((await label("H2").inputValue()).toUpperCase(), "TRUE");
   assert.equal((await label("H4").inputValue()).toUpperCase(), "FALSE");

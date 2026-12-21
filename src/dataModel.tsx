@@ -290,14 +290,16 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           Compare lists from the same column with INTERSECT or EXCEPT. UNION
           keeps duplicates. DISTINCT removes them. CONTAINSROW tests membership.
           Combine comparisons with {"&&"} or ||. Use TOPN for leading rows,
-          ISEMPTY for empty tables and RANKX with an explicit target value for
-          ranking. ALL(Source) restores every source row. Use RELATED with
-          either lookup, SELECTEDVALUE, SWITCH, PRODUCT or MEDIAN. Statistical
-          measures include VAR.P, VAR.S, STDEV.P, STDEV.S, PERCENTILE.INC and
-          PERCENTILE.EXC. Use their X variants for row expressions, such as
-          VARX.P(Sales, Sales[Amount] * 2). PV, FV and PMT accept a periodic
-          rate, period count, cash flows and an optional payment timing (0 for
-          end or 1 for beginning).
+          ISEMPTY for empty tables and RANKX for ranking. Try
+          RANKX(ALLSELECTED(Sales[Product]), [Revenue]) to rank products within
+          a selection. Use ISINSCOPE to hide ranks on totals. ALL(Source)
+          restores every source row. Use RELATED with either lookup,
+          SELECTEDVALUE, SWITCH, PRODUCT or MEDIAN. Statistical measures include
+          VAR.P, VAR.S, STDEV.P, STDEV.S, PERCENTILE.INC and PERCENTILE.EXC. Use
+          their X variants for row expressions, such as VARX.P(Sales,
+          Sales[Amount] * 2). PV, FV and PMT accept a periodic rate, period
+          count, cash flows and an optional payment timing (0 for end or 1 for
+          beginning).
         </small>
         <textarea
           style={{
