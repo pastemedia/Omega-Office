@@ -1,3 +1,4 @@
+import JSZip from "jszip";
 import Excel from "exceljs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -57,6 +58,29 @@ export async function tableEdits(p, dir, native) {
   await edit("C6", "");
   await edit("A7", "Separate note");
   await check("F1", 165);
+  const panel = () =>
+    p
+      .locator(".srStrip")
+      .getByTitle("Format as Table", { exact: true })
+      .click();
+  const totalsButton = (text) =>
+    p.getByRole("button", { name: text, exact: true }).click();
+  await panel();
+  await totalsButton("Add totals row");
+  await check("D6", 165);
+  await check("F1", 165);
+  await label("Orders Print quantity total").selectOption("average");
+  assert.ok(Math.abs(+(await label("B6").inputValue()) - 80 / 3) < 0.00001);
+  await label("Orders Print quantity total").selectOption("sum");
+  await check("B6", 80);
+  await edit("F3", "=Orders[[#Totals],[Amount]]");
+  await edit("F4", "=ROWS(Orders[#Data])");
+  await edit("F5", "=ROWS(Orders[#All])");
+  await check("F3", 165);
+  await check("F4", 4);
+  await check("F5", 6);
+  await edit("C6", "=MAX(Orders[Rate])+2");
+  await check("C6", 5);
   await label("Project name").fill("Expanded");
   const dest = path.join(dir, "Expanded.xlsx");
   const download = native ? null : p.waitForEvent("download");
@@ -64,22 +88,45 @@ export async function tableEdits(p, dir, native) {
     await p.getByText(text, { exact: true }).first().click();
   if (download) await (await download).saveAs(dest);
   for (let i = 0; i < 100 && !fs.existsSync(dest); i++) await delay(100);
-  const out = new Excel.Workbook();
-  await out.xlsx.readFile(dest);
-  const jobs = out.getWorksheet(1);
-  assert.equal(jobs.getTable("Orders").model.tableRef, "A1:D5");
-  assert.match(jobs.getCell("D4").formula, /Print quantity/);
-  assert.equal(
-    out.getWorksheet(2).getCell("A1").formula,
-    "SUM(Orders[Print quantity])",
+  const zip = await JSZip.loadAsync(fs.readFileSync(dest));
+  const xml = await zip.file("xl/tables/table1.xml").async("string");
+  assert.match(
+    xml,
+    /<totalsRowFormula>MAX\(Orders\[Rate\]\)\+2<\/totalsRowFormula>/,
   );
-  assert.equal(out.getWorksheet(2).getCell("A1").result, 80);
-  assert.equal(out.getWorksheet(2).getCell("A2").formula, '"Orders[Qty]"');
+  zip.file("xl/tables/table1.xml", xml.replace(' headerRowCount="1"', ""));
+  const implicit = path.join(dir, "ImplicitHeaders.xlsx");
+  fs.writeFileSync(implicit, await zip.generateAsync({ type: "nodebuffer" }));
+  assert.match(xml, /ref="A1:D6"[^>]*totalsRowCount="1"/);
+  assert.match(xml, /name="Print quantity" totalsRowFunction="sum"/);
+  assert.match(xml, /name="Rate" totalsRowFunction="custom"/);
+  const jobs = await zip.file("xl/worksheets/sheet1.xml").async("string");
+  const summary = await zip.file("xl/worksheets/sheet2.xml").async("string");
+  assert.match(jobs, /<c r="D6"[^>]*><f>[^<]+<\/f><v>165<\/v>/);
+  assert.match(jobs, /<c r="C6"[^>]*><f>[^<]+<\/f><v>5<\/v>/);
+  assert.match(jobs, /<c r="D4"[^>]*><f>[^<]*Print quantity/);
+  assert.ok(summary.includes("<f>SUM(Orders[Print quantity])</f><v>80</v>"));
+  assert.ok(summary.includes("&quot;Orders[Qty]&quot;"));
   await home();
-  await load(dest);
+  await load(implicit);
   await label("F1").waitFor();
   await check("F1", 165);
   await check("D3", 35);
+  await check("D6", 165);
+  await edit("B2", "20");
+  await check("D6", 195);
+  await check("F3", 195);
+  await panel();
+  await totalsButton("Remove totals row");
+  await check("F1", 195);
+  await check("D6", "");
+  await check("C6", 5);
+  await totalsButton("Add totals row");
+  await check("C6", 5);
+  await check("D6", "");
+  console.log(
+    "Native table totals, custom calculations, implicit headers, occupied row protection and XLSX reopen passed",
+  );
   await home();
   console.log(
     "Automatic table growth, calculated fill, override preservation and header rename passed XLSX reopen",

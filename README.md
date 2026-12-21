@@ -1,4 +1,4 @@
-# Omega Office 0.86.0
+# Omega Office 0.87.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,11 +27,19 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Table totals in Sheets 0.87
+
+Open **Cells → Styles** and choose **Add totals row** beneath a table name. Leave a blank row below the table. The last column starts with Sum. Select a different calculation for each column, or enter a custom formula in the totals cell. Choices include average, count, numeric count, minimum, maximum, sample standard deviation and sample variance.
+
+Use `=Orders[[#Totals],[Amount]]` to read the total. Ordinary column references and #Data exclude the totals row. #All includes it. XLSX saves the row, function choices and custom formulas. Removing totals clears standard calculations and the Total label. Custom entries remain outside the table.
+
+Remove the totals row before extending the table. The calculation engine includes hidden and filtered data in subtotals. Filter-aware aggregation and headerless tables remain unsupported.
+
 ## Editing Excel tables in Sheets 0.86
 
 Enter a value in a blank row immediately beneath a table to extend the table by one row. Sheets copies consistent current-row formulas and available formats. Entering a current-row formula such as `=[@Qty]*[@Rate]` in a blank column fills the other data rows. You can replace a uniform calculated column by editing one formula. A manual override prevents automatic filling in that column.
 
-Changing a header through a single-cell edit updates direct table references throughout the workbook. Names must be nonempty and distinct. Text inside quotes, including an address passed as text to INDIRECT, stays unchanged. These automatic changes apply to single-cell edits on unprotected sheets. They skip occupied rows, merges, protected ranges, spill results and tables that would exceed 20,000 cells. Bulk pastes, ordinary A1 formula filling and totals rows are outside this feature.
+Changing a header through a single-cell edit updates direct table references throughout the workbook. Names must be nonempty and distinct. Text inside quotes, including an address passed as text to INDIRECT, stays unchanged. These automatic changes apply to single-cell edits on unprotected sheets. They skip occupied rows, merges, protected ranges, spill results and tables that would exceed 20,000 cells. Bulk pastes and ordinary A1 formula filling are outside this feature.
 
 ## Excel table formulas in Sheets 0.85
 

@@ -552,13 +552,19 @@ export async function openFile(file: File) {
         s.tables = (ws as any)
           .getTables()
           .map((t) => t.model || t)
-          .filter(
-            (t) =>
+          .filter((t) => {
+            const box = rectangle(t.tableRef || "");
+            return (
               t.headerRow !== false &&
-              !t.totalsRow &&
-              rectangle(t.tableRef || "")?.size <= 20000,
-          )
-          .map((t) => ({ name: t.name, ref: t.tableRef }));
+              box?.size <= 20000 &&
+              (!t.totalsRow || box.bottom > box.y)
+            );
+          })
+          .map((t) => ({
+            name: t.name,
+            ref: t.tableRef,
+            totalsRow: !!t.totalsRow,
+          }));
         s.printHeader = ws.headerFooter?.oddHeader?.replace(/^&C/, "");
         s.printFooter = ws.headerFooter?.oddFooter
           ?.replace(/^&L/, "")
@@ -1813,19 +1819,26 @@ export async function output(
             headers.length
         )
           throw Error("Use distinct text headers for " + t.ref);
+        const totals = t.totalsRow ? row(r.bottom) : null;
         ws.addTable({
           name: t.name,
           ref: r.a,
           headerRow: true,
-          totalsRow: false,
+          totalsRow: !!totals,
           columns: headers.map((h) => ({
             name: String(h),
             filterButton: true,
           })),
-          rows: Array.from({ length: r.bottom - r.y }, (_, i) =>
-            row(r.y + i + 1),
+          rows: Array.from(
+            { length: r.bottom - r.y - Number(!!totals) },
+            (_, i) => row(r.y + i + 1),
           ),
           style: { theme: "TableStyleMedium4", showRowStripes: true },
+        });
+        // ExcelJS replaces the first total with a label and generates its own
+        // formulas. Restore the actual worksheet values and cached results.
+        totals?.forEach((value, j) => {
+          ws.getCell(r.bottom + 1, r.x + j + 1).value = value;
         });
       }
       for (const ref of s.merges || []) ws.mergeCellsWithoutStyle(ref);

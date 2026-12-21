@@ -11,6 +11,7 @@ export class TableReferences {
     string,
     {
       sheet: number;
+      totals: boolean;
       prefix: string;
       box: ReturnType<typeof rectangle>;
       columns: string[];
@@ -27,6 +28,7 @@ export class TableReferences {
         );
         this.tables.set(t.name.toLowerCase(), {
           sheet,
+          totals: !!t.totalsRow,
           prefix: "'" + s.name.replaceAll("'", "''") + "'!",
           box,
           columns,
@@ -46,7 +48,7 @@ export class TableReferences {
     if (!t) return "#REF!";
     const { box, columns } = t;
     let top = box.y + 1,
-      bottom = box.bottom,
+      bottom = box.bottom - Number(t.totals),
       left = box.x,
       right = box.right;
     let mode = spec.startsWith("[@") ? "#this row" : "";
@@ -70,7 +72,12 @@ export class TableReferences {
       right = box.x + last;
     }
     switch (mode) {
+      case "#totals":
+        if (!t.totals) return "#REF!";
+        top = bottom = box.bottom;
+        break;
       case "#all":
+        bottom = box.bottom;
         top = box.y;
         break;
       case "#headers":

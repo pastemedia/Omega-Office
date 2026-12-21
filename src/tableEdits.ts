@@ -73,11 +73,19 @@ export function tableEdit(data, idx, key, value, patch, spill, validFormula) {
   if (local && local.box.y === y)
     return rename(data, idx, key, local.table, local.box, value);
   const join = tables.find(
-    (t) => t.box.bottom + 1 === y && x >= t.box.x && x <= t.box.right,
+    (t) =>
+      !t.table.totalsRow &&
+      t.box.bottom + 1 === y &&
+      x >= t.box.x &&
+      x <= t.box.right,
   );
   if (!local && !join) return;
   if (local && (!reusable(value) || s.formats?.[key] === "@")) return;
-  const { box, table } = local ?? join;
+  const { box: bounds, table } = local ?? join;
+  if (table.totalsRow && y === bounds.bottom) return;
+  const box = table.totalsRow
+    ? { ...bounds, bottom: bounds.bottom - 1 }
+    : bounds;
   const cells = { ...patch.cells };
   const finish = (extra) =>
     data.map((a, i) => (i === idx ? { ...s, ...patch, ...extra, cells } : a));

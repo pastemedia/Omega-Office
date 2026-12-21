@@ -1,3 +1,4 @@
+import { totalColumns } from "./tableTotals";
 import { readReports, saveReports } from "./reportPackage";
 import { importSparks, exportSparks } from "./sparklines";
 import JSZip from "jszip";
@@ -124,8 +125,13 @@ export async function workbook(
   arrays = [],
   withReports = false,
 ) {
+  const totals = new Map<string, ReturnType<typeof totalColumns>>();
+  for (const sheet of sheets)
+    for (const t of sheet.tables ?? [])
+      if (t.totalsRow) totals.set(t.name, totalColumns(sheet, t));
   const dynamic = arrays.some((a) => Object.keys(a).length);
   if (
+    !totals.size &&
     !withReports &&
     !dynamic &&
     !sheets.some(
@@ -141,6 +147,38 @@ export async function workbook(
     return new Blob([buffer]);
   const z = await JSZip.loadAsync(buffer);
   const read = (path) => z.file(path)?.async("string");
+  if (totals.size)
+    for (const path of Object.keys(z.files).filter((k) =>
+      /^xl\/tables\/[^/]+\.xml$/i.test(k),
+    )) {
+      const doc = new DOMParser().parseFromString(
+        await read(path),
+        "application/xml",
+      );
+      const columns = totals.get(doc.documentElement.getAttribute("name"));
+      if (!columns) continue;
+      Array.from(doc.getElementsByTagNameNS("*", "tableColumn")).forEach(
+        (node, i) => {
+          const { kind, value } = columns[i];
+          node.removeAttribute("totalsRowLabel");
+          node.removeAttribute("totalsRowFunction");
+          if (kind === "label")
+            node.setAttribute("totalsRowLabel", String(value));
+          else if (kind !== "none") {
+            node.setAttribute("totalsRowFunction", kind);
+            if (kind === "custom") {
+              const formula = doc.createElementNS(
+                node.namespaceURI,
+                "totalsRowFormula",
+              );
+              formula.textContent = value.slice(1);
+              node.appendChild(formula);
+            }
+          }
+        },
+      );
+      z.file(path, new XMLSerializer().serializeToString(doc));
+    }
   function element(name, attrs) {
     const pairs = Object.entries(attrs)
       .filter(
@@ -487,6 +525,31 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
     }
     if (rewrite) {
       zip.file(path, new XMLSerializer().serializeToString(xml));
+      changed = true;
+    }
+  }
+  // ExcelJS expects flat tableColumn elements and an explicit header count.
+  // Normalize its private input copy. Excel keeps the formulas in worksheet
+  // cells as well, so the original archive and its calculated values are safe.
+  for (const path of Object.keys(zip.files).filter((k) =>
+    /^xl\/tables\/[^/]+\.xml$/i.test(k),
+  )) {
+    const doc = await parse(path),
+      root = doc.documentElement;
+    let rewrite = false;
+    if (!root.hasAttribute("headerRowCount")) {
+      root.setAttribute("headerRowCount", "1");
+      rewrite = true;
+    }
+    for (const col of Array.from(
+      doc.getElementsByTagNameNS("*", "tableColumn"),
+    )) {
+      if (!col.children.length) continue;
+      col.replaceChildren();
+      rewrite = true;
+    }
+    if (rewrite) {
+      zip.file(path, new XMLSerializer().serializeToString(doc));
       changed = true;
     }
   }

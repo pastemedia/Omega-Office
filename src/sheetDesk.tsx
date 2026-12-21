@@ -1,3 +1,4 @@
+import { totalColumns, totalFunctions, totalsPatch } from "./tableTotals";
 import { Macros } from "./macros";
 import { Model } from "./dataModel";
 import { GoalSeek, PasteSpecial } from "./sheetActions";
@@ -373,6 +374,48 @@ export function Desk({
               <small>
                 {t.name} · {t.ref}
               </small>
+              {button(
+                t.totalsRow ? "Remove totals row" : "Add totals row",
+                () => change(totalsPatch(s, t, values)),
+              )}
+              {t.totalsRow && (
+                <>
+                  <small>
+                    Removing totals clears generated calculations and the Total
+                    label. Custom entries stay in the sheet.
+                  </small>
+                  {totalColumns(s, t).map(({ x, header, kind, key }) => (
+                    <label key={key}>
+                      {header} total
+                      <select
+                        aria-label={t.name + " " + header + " total"}
+                        value={kind}
+                        onChange={(e) =>
+                          act(() =>
+                            change(
+                              totalsPatch(s, t, values, {
+                                x,
+                                kind: e.target.value,
+                              }),
+                            ),
+                          )
+                        }
+                      >
+                        {(kind === "custom" || kind === "label") && (
+                          <option disabled value={kind}>
+                            {kind === "custom" ? "Custom formula" : "Label"}
+                          </option>
+                        )}
+                        {totalFunctions.map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                </>
+              )}
               {button("Remove table definition", () =>
                 change({ tables: s.tables.filter((a) => a !== t) }),
               )}
