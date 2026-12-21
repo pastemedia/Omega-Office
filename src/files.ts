@@ -782,20 +782,34 @@ export async function word(d: any, reviewer = "") {
               width: c.style.width
                 ? { size: parseInt(c.style.width) * 15, type: D.WidthType.DXA }
                 : undefined,
-              borders: hex(c.style.borderColor)
-                ? Object.fromEntries(
-                    ["top", "right", "bottom", "left"].map((side) => [
+              borders: Object.fromEntries(
+                ["top", "right", "bottom", "left"].flatMap((side) => {
+                  const get = (k) =>
+                    c.style.getPropertyValue("border-" + side + "-" + k);
+                  const style = {
+                    solid: "single",
+                    double: "double",
+                    dashed: "dashed",
+                    dotted: "dotted",
+                    none: "nil",
+                  }[get("style")];
+                  if (!style) return [];
+                  const width = get("width");
+                  return [
+                    [
                       side,
                       {
-                        style: D.BorderStyle.SINGLE,
+                        style,
                         size: Math.round(
-                          6 * (parseFloat(c.style.borderWidth) || 1),
+                          (parseFloat(width) || 1) *
+                            (width.endsWith("pt") ? 8 : 6),
                         ),
-                        color: hex(c.style.borderColor),
+                        color: hex(get("color")) || "000000",
                       },
-                    ]),
-                  )
-                : undefined,
+                    ],
+                  ];
+                }),
+              ),
               rowSpan: c.rowSpan > 1 ? c.rowSpan : undefined,
               columnSpan: c.colSpan,
               shading: hex(c.style.backgroundColor)

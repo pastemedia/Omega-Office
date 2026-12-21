@@ -101,6 +101,10 @@ export function Writing({ el, cmd, sync, range, notice }) {
     );
     set("");
   }
+  const [edge, setEdge] = useState("all"),
+    [line, setLine] = useState("solid"),
+    [ink, setInk] = useState("#395579"),
+    [weight, setWeight] = useState(1);
   function table(action, value?) {
     const n = range.current?.startContainer;
     const cell = (n?.nodeType === 1 ? n : n?.parentElement)?.closest("td,th");
@@ -108,7 +112,15 @@ export function Writing({ el, cmd, sync, range, notice }) {
       return notice("Click inside the table first");
     const row = cell.parentElement,
       t = row.closest("table");
-    if (action === "Nested table") {
+    if (action === "Apply cell border") {
+      const sides =
+        edge === "all" ? ["top", "right", "bottom", "left"] : [edge];
+      for (const side of sides)
+        cell.style.setProperty(
+          "border-" + side,
+          line === "none" ? "none" : weight + "pt " + line + " " + ink,
+        );
+    } else if (action === "Nested table") {
       cell.insertAdjacentHTML(
         "beforeend",
         '<table border="1" style="width:100%"><tbody><tr><td>Cell</td><td>Cell</td></tr><tr><td>Cell</td><td>Cell</td></tr></tbody></table><p><br></p>',
@@ -334,6 +346,59 @@ export function Writing({ el, cmd, sync, range, notice }) {
                   {a}
                 </button>
               ))}
+              <details>
+                <summary>Cell borders</summary>
+                <label>
+                  Edge
+                  <select
+                    aria-label="Cell edge"
+                    value={edge}
+                    onChange={(e) => setEdge(e.target.value)}
+                  >
+                    {["all", "top", "right", "bottom", "left"].map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Line
+                  <select
+                    aria-label="Cell line"
+                    value={line}
+                    onChange={(e) => setLine(e.target.value)}
+                  >
+                    {["solid", "double", "dashed", "dotted", "none"].map(
+                      (k) => (
+                        <option key={k}>{k}</option>
+                      ),
+                    )}
+                  </select>
+                </label>
+                <label>
+                  Points
+                  <input
+                    type="number"
+                    min={0.25}
+                    max={12}
+                    step={0.25}
+                    value={weight}
+                    onChange={(e) =>
+                      setWeight(Math.max(0.25, Math.min(12, +e.target.value)))
+                    }
+                  />
+                </label>
+                <label>
+                  Ink
+                  <input
+                    type="color"
+                    value={ink}
+                    onChange={(e) => setInk(e.target.value)}
+                  />
+                </label>
+                <button onClick={() => table("Apply cell border")}>
+                  Apply cell border
+                </button>
+              </details>
               {[
                 "Cell fill",
                 "Border",

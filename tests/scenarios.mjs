@@ -1,3 +1,4 @@
+import { writer24 } from "./writer24.mjs";
 import { writer22 } from "./writer22.mjs";
 import { writer21 } from "./writer21.mjs";
 import { writerTools } from "./writer20.mjs";
@@ -15,6 +16,7 @@ export async function scenarios(p, dir, native = false) {
     p.locator("main>input").setInputFiles(path.join(dir, name));
   const shot = (name) => p.screenshot({ path: path.join(dir, name + ".png") });
   const home = () => p.getByTitle("Home", { exact: true }).click();
+  await writer24(p, dir, native);
   await writer22(p, dir, native);
   await writer21(p, dir, native);
   await writerTools(p, dir, native);

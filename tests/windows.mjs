@@ -136,7 +136,9 @@ await run(async (p, app) => {
         "\\" +
         (options.defaultPath === "Inherited.docx"
           ? "Linked.docx"
-          : options.defaultPath),
+          : options.defaultPath === "Theme.docx"
+            ? "StyledTable.docx"
+            : options.defaultPath),
     });
   }, profile);
   await scenarios(p, profile, true);

@@ -1,4 +1,4 @@
-# Omega Office 0.23.0
+# Omega Office 0.24.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,12 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.24
+
+- **Table tools → Cell borders** changes one edge or all four edges of the selected cell. Choose a line style, width in points and color, then apply. The existing Border and Border weight controls affect the whole table.
+- DOCX import reads major and minor Latin fonts, standard theme colors, tints and shades from the usual Word theme part. Fonts must be available locally for a matching preview.
+- Writer resolves common inherited table fills and borders, including first and last rows or columns, banding, corners, interior lines and direct cell overrides. Nested tables use their own row and cell formatting. Ordinary DOCX export writes explicit cell formatting, colors and font names. It does not retain a live theme or conditional table style. Reapply banding after rearranging rows. Inspect merged cells, competing borders, complex patterns and script-specific fonts after conversion.
 
 ## What's new in 0.23
 

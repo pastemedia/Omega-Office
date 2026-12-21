@@ -1,3 +1,4 @@
+import { resolveTheme, styleTables } from "./wordTheme";
 import { wordStyles } from "./wordStyles";
 import { equation } from "./manuscriptTools";
 import { parse } from "./review";
@@ -348,7 +349,13 @@ export async function richWord(zip, xml, m, layout) {
       backgroundColor: rgb(all(props, "shd")[0]?.getAttribute("w:fill")),
     };
   }
-  const resolve = await wordStyles(zip, layout, paragraphCss, runCss);
+  const raw = await zip.file("word/styles.xml")?.async("string");
+  const stylesRoot =
+    raw && !/<!DOCTYPE/i.test(raw)
+      ? new DOMParser().parseFromString(raw, "application/xml").documentElement
+      : null;
+  await resolveTheme(zip, xml, stylesRoot);
+  const resolve = await wordStyles(stylesRoot, layout, paragraphCss, runCss);
   for (const p of all(xml, "p")) {
     const resolved = resolve(p),
       pp = resolved.paragraph;
@@ -425,29 +432,7 @@ export async function richWord(zip, xml, m, layout) {
     )
   ).value;
   const root = parse(html);
-  const tables = all(xml, "tbl");
-  root.querySelectorAll("table").forEach((table, i) => {
-    const rows = all(tables[i], "tr");
-    Array.from(table.rows).forEach((r, k) => {
-      const row = rows[k],
-        cells = all(row, "tc");
-      if (
-        all(row, "tblHeader").some(
-          (h) => !["false", "0", "off"].includes(h.getAttribute("w:val")),
-        )
-      )
-        r.dataset.repeat = "yes";
-      Array.from(r.cells).forEach((c, j) => {
-        const props = all(cells[j], "tcPr")[0];
-        const bg = rgb(all(props, "shd")[0]?.getAttribute("w:fill"));
-        if (bg) c.style.backgroundColor = bg;
-        const border = rgb(
-          all(all(props, "tcBorders")[0], "top")[0]?.getAttribute("w:color"),
-        );
-        if (border) c.style.border = "1px solid " + border;
-      });
-    });
-  });
+  styleTables(root, xml, stylesRoot);
   for (const table of root.querySelectorAll("table")) {
     for (const row of Array.from(table.rows)) {
       if (row.dataset.repeat !== "yes") break;

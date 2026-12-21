@@ -19,12 +19,7 @@ const paragraph = [
   "widowControl",
 ];
 const run = ["rFonts", "sz", "color", "shd", "smallCaps", "b", "i"];
-export async function wordStyles(zip, layout, paragraphCss, runCss) {
-  const raw = await zip.file("word/styles.xml")?.async("string");
-  const root =
-    raw && !/<!DOCTYPE/i.test(raw)
-      ? new DOMParser().parseFromString(raw, "application/xml").documentElement
-      : null;
+export async function wordStyles(root: Element, layout, paragraphCss, runCss) {
   const defaults = child(root, "docDefaults");
   const styles = new Map<string, Element>(),
     fallback = new Map<string, string>();
