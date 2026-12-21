@@ -1,4 +1,4 @@
-# Omega Office 0.76.0
+# Omega Office 0.77.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,10 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## PowerPoint layout import in Slides 0.77
+
+When opening PPTX, Slides follows the slide layout, master and theme to resolve missing placeholder positions, dimensions, basic first-run text styles, theme colors, Latin fonts and backgrounds. Direct slide values take priority. Export writes the resolved appearance to individual slide objects. Keep the original for editable master definitions, mixed text runs, color transformations, master artwork and complex background effects.
 
 ## Power Pivot report setup in Sheets 0.76
 

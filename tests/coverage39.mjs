@@ -1,3 +1,4 @@
+import { layoutImport } from "./layoutImport.mjs";
 import { capture } from "./capture.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -463,6 +464,8 @@ export async function coverage39(p, dir, native) {
   assert.equal(await label("B2").inputValue(), "25.00%");
   assert.equal(await label("B3").inputValue(), "75.00%");
   console.log("Fill up, text operations and pivot column percentages passed");
+  await home();
+  await layoutImport(p,dir,load,save);
   await home();
   await click("Templates");
   await p

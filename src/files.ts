@@ -1,3 +1,4 @@
+import { layoutReader } from "./pptxLayout";
 import { readColumns, gapTwips, tracks } from "./writerColumns";
 import { addSound, readSound } from "./transitionSound";
 import { readTransition, transitionXml } from "./transitions";
@@ -123,12 +124,14 @@ async function readSlides(file: File) {
   const order = await rels("ppt/_rels/presentation.xml.rels");
   const soundCache = new Map<string, string>();
   const slides = [];
+  const layoutFor = layoutReader(xml);
   for (const id of tags(pres, "sldId")) {
     let path = order[attr(id, "r:id")].replace(/^\/ppt\//, "");
     let doc = await xml("ppt/" + path),
       links = await rels("ppt/slides/_rels/" + path.split("/").pop() + ".rels");
-    const pic = async (el: any) => {
-      let target = links[attr(tags(el, "blip")[0], "r:embed")];
+    const inherited = await layoutFor("ppt/" + path, doc);
+    const pic = async (el: any, refs = links) => {
+      let target = refs[attr(tags(el, "blip")[0], "r:embed")];
       if (!target) return;
       let f = zip.file("ppt/media/" + target.split("/").pop());
       if (f)
@@ -139,35 +142,33 @@ async function readSlides(file: File) {
           (await f.async("base64"))
         );
     };
-    let s = slide(),
-      bg = tags(doc, "bg")[0];
-    if (bg)
-      s.bg =
-        (await pic(bg)) ||
-        "#" + (attr(tags(bg, "srgbClr")[0], "val") || "ffffff");
+    const s = slide();
+    if (inherited.bg) {
+      const owner = inherited.backgroundPath;
+      const refs = owner === "ppt/" + path ? links :
+        await rels(owner.replace(/([^/]+)$/, "_rels/$1.rels"));
+      s.bg = (await pic(inherited.bg, refs)) || inherited.backgroundColor || "#ffffff";
+    }
     const targets = new Map();
     for (const shape of Array.from(doc.getElementsByTagName("*")).filter((n) =>
       ["sp", "pic"].includes(n.localName),
     )) {
-      let pos = tags(shape, "off")[0],
-        size = tags(shape, "ext")[0],
-        run = tags(shape, "rPr")[0];
+      const style = inherited.shape(shape);
+      const {pos,size} = style;
+      const underline = style.attr("u");
       let item: any = {
-        x: +attr(pos, "x") * sx || 0,
-        y: +attr(pos, "y") * sy || 0,
-        w: +attr(size, "cx") * sx || 720,
-        h: +attr(size, "cy") * sy || 80,
-        bold: ["1", "true"].includes(attr(run, "b")),
-        italic: ["1", "true"].includes(attr(run, "i")),
-        underline: !!attr(run, "u") && attr(run, "u") !== "none",
-        font: (run && attr(tags(run, "latin")[0], "typeface")) || undefined,
-        align:
-          { ctr: "center", r: "right" }[attr(tags(shape, "pPr")[0], "algn")] ||
-          "left",
-        alt: attr(tags(shape, "cNvPr")[0], "descr") || "",
-        size: +attr(run, "sz") * 0.01 || 32,
-        color:
-          "#" + (attr(tags(run || shape, "srgbClr")[0], "val") || "182236"),
+        x: +attr(pos,"x") * sx || 0,
+        y: +attr(pos,"y") * sy || 0,
+        w: +attr(size,"cx") * sx || 720,
+        h: +attr(size,"cy") * sy || 80,
+        bold: ["1","true"].includes(style.attr("b")),
+        italic: ["1","true"].includes(style.attr("i")),
+        underline: !!underline && underline !== "none",
+        font: style.font || undefined,
+        align: {ctr:"center", r:"right"}[style.align] || "left",
+        alt: attr(tags(shape,"cNvPr")[0],"descr") || "",
+        size: +style.attr("sz") * 0.01 || 32,
+        color: style.textColor || "#182236",
       };
       item.text = tags(shape, "p")
         .map((p) =>
@@ -189,6 +190,7 @@ async function readSlides(file: File) {
       } else if (!item.text) {
         if (!tags(shape, "solidFill").length) continue;
         item.shape = true;
+        item.color = style.fill || item.color;
       }
       const shapeId = attr(tags(shape, "cNvPr")[0], "id");
       if (shapeId) targets.set(shapeId, item);
