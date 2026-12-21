@@ -7,24 +7,25 @@ const fields = [
   ["marginBottom", "Space after", 0, 200],
 ] as const;
 const selector = "p,h1,h2,h3,h4,h5,h6,li,div,blockquote,pre";
+export function paragraphTargets(el, range): HTMLElement[] {
+  const r = range.current;
+  if (!r || !el.current.contains(r.commonAncestorContainer)) return [];
+  if (r.collapsed) {
+    const n = r.startContainer;
+    const p = (n.nodeType === 1 ? n : n.parentElement)?.closest(selector);
+    return p && p !== el.current ? [p] : [];
+  }
+  return Array.from<HTMLElement>(el.current.querySelectorAll(selector)).filter(
+    (p) => r.intersectsNode(p) && !p.querySelector(selector),
+  );
+}
 function points(v: string) {
   const x = parseFloat(v) || 0;
   return +(v.endsWith("pt") ? x : x * 0.75).toFixed(2);
 }
 export function Paragraphs({ el, range, sync, notice, data }) {
   const [settings, set] = useState<any>({});
-  function targets() {
-    const r = range.current;
-    if (!r || !el.current.contains(r.commonAncestorContainer)) return [];
-    if (r.collapsed) {
-      const n = r.startContainer;
-      const p = (n.nodeType === 1 ? n : n.parentElement)?.closest(selector);
-      return p && p !== el.current ? [p] : [];
-    }
-    return Array.from<HTMLElement>(
-      el.current.querySelectorAll(selector),
-    ).filter((p) => r.intersectsNode(p) && !p.querySelector(selector));
-  }
+  const targets = () => paragraphTargets(el, range);
   function read() {
     const p = targets()[0];
     if (!p) return notice("Select a paragraph first");

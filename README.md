@@ -1,4 +1,4 @@
-# Omega Office 0.91.0
+# Omega Office 0.92.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,14 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Paragraph pagination in Writer 0.92
+
+Place the caret in a paragraph or select several paragraphs. Open **Word tools → Pagination**. Set Keep with next, Keep lines together, Page break before, or Widow and orphan control. Mixed selections show which settings differ. On and Off apply directly to every selected paragraph. Reset returns that setting to the linked style or document default.
+
+Use **Typography & styles → Linked styles** to set widow and orphan control on a paragraph style. Writer saves explicit Off overrides for inherited page breaks in DOCX. Book layout also respects an explicit Page break before Off on a first-level heading.
+
+These controls improve Word interoperability. Page boundaries can still vary with fonts, line metrics, complex floats, tables and the printer.
 
 ## Direct DAX filters in Sheets 0.91
 

@@ -442,7 +442,8 @@ export function Book({ data, update, close, name, notice }) {
           }
           if (
             body.childNodes.length &&
-            (n.tagName === "H1" || n.style.breakBefore === "page")
+            ((n.tagName === "H1" && n.style.breakBefore !== "auto") ||
+              n.style.breakBefore === "page")
           )
             page();
           // Split tables at row boundaries or within eligible rows. Preserve

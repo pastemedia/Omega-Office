@@ -199,6 +199,7 @@ export function NamedStyles({ data, update, range, el, notice, paragraph }) {
                   breakBefore: "Page break before",
                   breakAfter: "Keep with next",
                   breakInside: "Keep together",
+                  widows: "Widow and orphan control",
                 }
               : {}),
           }).map(([k, title]) => {
@@ -209,11 +210,16 @@ export function NamedStyles({ data, update, range, el, notice, paragraph }) {
               breakBefore: ["page", "auto"],
               breakAfter: ["avoid", "auto"],
               breakInside: ["avoid", "auto"],
+              widows: ["2", "1"],
             }[k];
             function change(value) {
               const values = { ...draft.values };
               if (!value) delete values[k];
               else values[k] = k === "fontSize" ? value + "pt" : value;
+              if (k === "widows") {
+                if (value) values.orphans = value;
+                else delete values.orphans;
+              }
               setDraft({ ...draft, values });
             }
             const value = draft.values[k] || "";
@@ -228,7 +234,9 @@ export function NamedStyles({ data, update, range, el, notice, paragraph }) {
                   >
                     <option value="">Inherit</option>
                     {options.map((v) => (
-                      <option key={v}>{v}</option>
+                      <option key={v} value={v}>
+                        {k === "widows" ? (v === "2" ? "On" : "Off") : v}
+                      </option>
                     ))}
                   </select>
                 ) : (

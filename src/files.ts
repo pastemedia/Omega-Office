@@ -779,11 +779,28 @@ export async function word(d: any, reviewer = "") {
     if (!v || !Number.isFinite(parseFloat(v))) return undefined;
     return Math.round(parseFloat(v) * (v.endsWith("pt") ? 20 : 15));
   }
+  // docx emits pageBreakBefore only for true. A direct false must remain
+  // in the XML or a parent style can force the paragraph onto another page.
+  class NoPageBreak extends D.Paragraph {
+    prepForXml(context) {
+      const xml = super.prepForXml(context);
+      const properties = xml["w:p"].find((item) => item["w:pPr"])["w:pPr"];
+      const marker = properties.find((item) => item["w:pageBreakBefore"]);
+      Object.assign(
+        marker,
+        new D.OnOffElement("w:pageBreakBefore", false).prepForXml(context),
+      );
+      return xml;
+    }
+  }
   const flush = () => {
+    const off = options.pageBreakBefore === false;
+    const Paragraph = off ? NoPageBreak : D.Paragraph;
     if (runs.length)
       children.push(
-        new D.Paragraph({
+        new Paragraph({
           ...options,
+          pageBreakBefore: off || options.pageBreakBefore,
           spacing: {
             line:
               options.line ??
@@ -1432,9 +1449,9 @@ export async function word(d: any, reviewer = "") {
                         keepLines: v.breakInside
                           ? v.breakInside === "avoid"
                           : undefined,
-                        pageBreakBefore: v.breakBefore
-                          ? v.breakBefore === "page"
-                          : undefined,
+                        // Emit a marker for both states and restore explicit
+                        // style-level Off values after the package is built.
+                        pageBreakBefore: v.breakBefore ? true : undefined,
                         widowControl: v.widows ? +v.widows >= 2 : undefined,
                         spacing: {
                           before: twips(v.marginTop),
@@ -1615,17 +1632,40 @@ export async function word(d: any, reviewer = "") {
       }),
     }),
   );
-  if (d.gutterAtTop) {
+  const disabledBreaks = new Set(
+    (d.namedStyles || [])
+      .filter(
+        (st) => st.kind === "paragraph" && st.values.breakBefore === "auto",
+      )
+      .map((st) => st.id),
+  );
+  if (d.gutterAtTop || disabledBreaks.size) {
     const pkg = await JSZip.loadAsync(packed);
-    const path = "word/settings.xml";
-    const settings = await pkg.file(path).async("string");
-    pkg.file(
-      path,
-      settings.replace(
-        "<w:defaultTabStop",
-        "<w:gutterAtTop/><w:defaultTabStop",
-      ),
-    );
+    if (disabledBreaks.size) {
+      const path = "word/styles.xml";
+      const styles = new DOMParser().parseFromString(
+        await pkg.file(path).async("string"),
+        "application/xml",
+      );
+      const ns = styles.documentElement.namespaceURI;
+      for (const st of styles.getElementsByTagNameNS(ns, "style")) {
+        if (!disabledBreaks.has(st.getAttributeNS(ns, "styleId"))) continue;
+        const flag = st.getElementsByTagNameNS(ns, "pageBreakBefore")[0];
+        flag?.setAttributeNS(ns, "w:val", "0");
+      }
+      pkg.file(path, new XMLSerializer().serializeToString(styles));
+    }
+    if (d.gutterAtTop) {
+      const path = "word/settings.xml";
+      const settings = await pkg.file(path).async("string");
+      pkg.file(
+        path,
+        settings.replace(
+          "<w:defaultTabStop",
+          "<w:gutterAtTop/><w:defaultTabStop",
+        ),
+      );
+    }
     packed = await pkg.generateAsync({
       type: "blob",
       mimeType: packed.type,

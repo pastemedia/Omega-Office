@@ -359,7 +359,8 @@ export async function richWord(zip, xml, m, layout) {
         )
       )
         paragraph[style] = val;
-      else if (all(pp, tag).length) paragraph[style] = "";
+      else if (all(pp, tag).length)
+        paragraph[style] = style === "breakBefore" ? "auto" : "";
     }
     for (const [node, attr, k] of [
       [indent, "firstLine", "textIndent"],

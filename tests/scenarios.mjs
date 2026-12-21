@@ -1,3 +1,4 @@
+import { paragraphFlow } from "./paragraphFlow.mjs";
 import { illustratedFlow } from "./illustratedFlow.mjs";
 import { reportPackage } from "./reportPackage.mjs";
 import { pages as checkPages } from "./pages.mjs";
@@ -40,6 +41,7 @@ export async function scenarios(p, dir, native = false) {
   await illustratedFlow(p, dir, native);
   await writer24(p, dir, native);
   await writer22(p, dir, native);
+  await paragraphFlow(p, dir, native);
   await writer21(p, dir, native);
   await writerTools(p, dir, native);
   const doc = new Document({

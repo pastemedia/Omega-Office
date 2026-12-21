@@ -1,6 +1,7 @@
 import { NativeChanges } from "./nativeWord";
 import { originalCopy } from "./writerPlus";
-import { Paragraphs } from "./paragraphs";
+import { resolved } from "./styleLinks";
+import { Paragraphs, paragraphTargets } from "./paragraphs";
 import { Pilcrow } from "lucide-react";
 import { AccessCheck } from "./checks";
 import { SectionTools, Equations, Grammar } from "./manuscriptTools";
@@ -253,12 +254,34 @@ export function WordTools({
       page.removeEventListener("keyup", onSelect);
     };
   }, [el]);
-  function enabled(k, v) {
-    try {
-      return paragraph().style[k] === v;
-    } catch {
-      return false;
+  const selected = mode === "Pagination" ? paragraphTargets(el, range) : [];
+  const flow = [
+    ["Keep with next", "breakAfter", "avoid"],
+    ["Keep lines together", "breakInside", "avoid"],
+    ["Page break before", "breakBefore", "page"],
+    ["Widow and orphan control", "widows", "2"],
+  ] as const;
+  function setFlow(key: string, on: string, choice: "on" | "off" | "style") {
+    const targets = paragraphTargets(el, range);
+    if (!targets.length) throw Error("Select paragraphs in the document first");
+    for (const p of targets) {
+      const linked = resolved(data.namedStyles || [], p.dataset.namedStyle);
+      const overrides = new Set(
+        (p.dataset.styleOverrides || "").split(" ").filter(Boolean),
+      );
+      for (const k of key === "widows" ? ["widows", "orphans"] : [key]) {
+        if (choice === "style") {
+          p.style[k] = linked[k] || "";
+          overrides.delete(k);
+        } else {
+          p.style[k] = choice === "on" ? on : key === "widows" ? "1" : "auto";
+          overrides.add(k);
+        }
+      }
+      if (overrides.size) p.dataset.styleOverrides = [...overrides].join(" ");
+      else delete p.dataset.styleOverrides;
     }
+    sync();
   }
   const root = useMemo(() => parse(data.html), [data.html]);
   const marks = Array.from<HTMLElement>(
@@ -468,35 +491,69 @@ export function WordTools({
       )}
       {mode === "Pagination" && (
         <>
-          <h3>Selected paragraph</h3>
-          {(
-            [
-              ["Keep with next", "breakAfter", "avoid"],
-              ["Keep lines together", "breakInside", "avoid"],
-              ["Page break before", "breakBefore", "page"],
-            ] as const
-          ).map(([t, k, v]) => (
-            <div key={k} className="flowRow">
-              <span>{t}</span>
-              {button(
-                "On",
-                () => {
-                  paragraph().style[k] = v;
-                  sync();
-                },
-                enabled(k, v) ? "chosen" : "",
-              )}
-              {button(
-                "Off",
-                () => {
-                  paragraph().style[k] = "";
-                  sync();
-                },
-                enabled(k, v) ? "" : "chosen",
-              )}
-            </div>
-          ))}
-          <small>Click a paragraph, then set its print and Word layout.</small>
+          <h3>
+            {selected.length > 1
+              ? selected.length + " selected paragraphs"
+              : "Selected paragraph"}
+          </h3>
+          {flow.map(([title, key, on]) => {
+            const states = new Set(
+              selected.map((p) =>
+                p.style[key]
+                  ? p.style[key] === on
+                  : key === "widows" && !!data.widows,
+              ),
+            );
+            return (
+              <div
+                key={key}
+                className="flowRow"
+                role="group"
+                aria-label={title}
+              >
+                <span>
+                  {title}
+                  {states.size > 1 ? " (mixed)" : ""}
+                </span>
+                {(["on", "off", "style"] as const).map((choice) => (
+                  <button
+                    key={choice}
+                    disabled={!selected.length || !!progress}
+                    aria-pressed={
+                      choice === "style"
+                        ? undefined
+                        : states.size > 1
+                          ? "mixed"
+                          : states.has(choice === "on")
+                    }
+                    className={
+                      states.size === 1 &&
+                      choice !== "style" &&
+                      states.has(choice === "on")
+                        ? "chosen"
+                        : ""
+                    }
+                    title={
+                      choice === "style"
+                        ? "Restore style or document default"
+                        : title + " " + choice
+                    }
+                    onClick={() => act(() => setFlow(key, on, choice))}
+                  >
+                    {choice === "on"
+                      ? "On"
+                      : choice === "off"
+                        ? "Off"
+                        : "Reset"}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+          <small>
+            Select one or more paragraphs. Reset restores the linked style or
+            document default for that setting.
+          </small>
           {window.office?.printBytes &&
             button("Count printed pages", async () => {
               busy("Counting pages");
