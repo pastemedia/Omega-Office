@@ -1,3 +1,4 @@
+import { slideSize, resizeSlide } from "./slideSize";
 import {
   together,
   selectionRange,
@@ -5,6 +6,7 @@ import {
   groupAdjacent,
   ungroup,
 } from "./slideGroups";
+import { SlideDimensions } from "./slideDimensions";
 import { ColumnWidths } from "./columnWidths";
 import { columnLayout } from "./writerColumns";
 import { soundData } from "./transitionSound";
@@ -1934,6 +1936,7 @@ export function SlideView({
   selected = -1,
   move = null,
 }: any) {
+  const { width, height } = slideSize(s);
   const drag = useRef<any>(null),
     stage = useRef<HTMLDivElement>(null);
   const [randomEffect] = useState(
@@ -1977,7 +1980,7 @@ export function SlideView({
     )
       return;
     const root = stage.current,
-      scale = root.clientWidth / 960;
+      scale = root.clientWidth / width;
     root.querySelectorAll<HTMLElement>(".item").forEach((element, i) => {
       const a = previous.items[i],
         b = s.items[i];
@@ -2013,6 +2016,8 @@ export function SlideView({
       data-option={option}
       style={{
         ...transitionStyle(effect, option),
+        aspectRatio: String(width / height),
+        ...{ "--deck-ratio": width / height },
         animationDuration: motion ? (s.speed ?? 0.8) + "s" : undefined,
         backgroundColor: s.bg.startsWith("data:") ? "white" : s.bg,
       }}
@@ -2027,17 +2032,17 @@ export function SlideView({
             position: "absolute",
             pointerEvents: "none",
             ...objectOrientation(it),
-            left: it.x / 9.6 + "%",
-            top: it.y / 5.4 + "%",
-            width: it.w / 9.6 + "%",
-            fontSize: it.size / 9.6 + "cqw",
+            left: it.x / (width / 100) + "%",
+            top: it.y / (height / 100) + "%",
+            width: it.w / (width / 100) + "%",
+            fontSize: it.size / (width / 100) + "cqw",
             fontFamily: it.font,
             fontWeight: it.bold === false ? 400 : 700,
             fontStyle: it.italic ? "italic" : "normal",
             textDecoration: it.underline ? "underline" : "none",
             textAlign: it.align,
             whiteSpace: "pre-wrap",
-            height: it.h / 5.4 + "%",
+            height: it.h / (height / 100) + "%",
             background: it.shape ? it.color : undefined,
             color: it.color,
           }}
@@ -2081,7 +2086,7 @@ export function SlideView({
           onPointerMove={(e) => {
             if (!drag.current || !e.buttons) return;
             let [a, b, x, y] = drag.current,
-              k = 960 / e.currentTarget.parentElement!.clientWidth;
+              k = width / e.currentTarget.parentElement!.clientWidth;
             move(i, {
               x: Math.round(x + (e.clientX - a) * k),
               y: Math.round(y + (e.clientY - b) * k),
@@ -2100,11 +2105,11 @@ export function SlideView({
             fontFamily: it.font,
             color: it.color,
             background: it.shape ? it.color : undefined,
-            fontSize: it.size / 9.6 + "cqw",
-            left: it.x / 9.6 + "%",
-            top: it.y / 5.4 + "%",
-            width: it.w / 9.6 + "%",
-            height: it.h / 5.4 + "%",
+            fontSize: it.size / (width / 100) + "cqw",
+            left: it.x / (width / 100) + "%",
+            top: it.y / (height / 100) + "%",
+            width: it.w / (width / 100) + "%",
+            height: it.h / (height / 100) + "%",
           }}
         >
           {motion && it.video ? (
@@ -2168,6 +2173,7 @@ export function Slides({
   const apply = (patch) =>
     update(data.map((a) => ({ ...a, master: { ...master, ...patch } })));
   let s = data[idx];
+  const page = slideSize(s);
   const playback = useMemo(() => ({ ...s, items: schedule(s.items) }), [s]);
   const [n, sel] = useState(-1),
     [show, play] = useState(false),
@@ -2225,6 +2231,14 @@ export function Slides({
     update(data.map((a, i) => (i === idx ? { ...a, ...o } : a)));
   const edit = (i, o) => change({ items: editMember(s.items, i, o) });
   function add(o) {
+    const factor = Math.min(1, page.width / o.w, page.height / o.h);
+    o = {
+      ...o,
+      w: o.w * factor,
+      h: o.h * factor,
+      x: Math.max(0, Math.min(o.x, page.width - o.w * factor)),
+      y: Math.max(0, Math.min(o.y, page.height - o.h * factor)),
+    };
     change({ items: [...s.items, o] });
     sel(s.items.length);
     toggle(true);
@@ -2264,6 +2278,10 @@ export function Slides({
   }
   function insert(a) {
     let copy = [...data];
+    if (!a.pageSize) {
+      const scaled = resizeSlide({ ...a, artwork: undefined }, page);
+      a = { ...scaled, artwork: a.artwork };
+    }
     copy.splice(idx + 1, 0, a);
     update(copy);
     jump(idx + 1);
@@ -2342,7 +2360,7 @@ export function Slides({
                 add({
                   src,
                   video,
-                  x: 960 - w - 24,
+                  x: page.width - w - 24,
                   y: 90,
                   w,
                   h: (w * pic.height) / pic.width,
@@ -2668,6 +2686,11 @@ export function Slides({
                 Use this background on all slides
               </button>
             </details>
+            <SlideDimensions
+              key={page.width + "x" + page.height}
+              data={data}
+              update={update}
+            />
             {item && (
               <>
                 <h3>Arrange object</h3>
@@ -2711,8 +2734,8 @@ export function Slides({
                           edit(
                             n,
                             i < 3
-                              ? { x: ((960 - item.w) * i) / 2 }
-                              : { y: ((540 - item.h) * (i - 3)) / 2 },
+                              ? { x: ((page.width - item.w) * i) / 2 }
+                              : { y: ((page.height - item.h) * (i - 3)) / 2 },
                           )
                         }
                       >
@@ -2853,6 +2876,7 @@ export function Slides({
           </aside>
         )}
       </div>
+      <style>{`@page deck { size: ${page.width}pt ${page.height}pt; margin: 0; }`}</style>
       <div className="printdeck">
         {data.map((a, i) => (
           <SlideView key={i} s={a} />

@@ -1,3 +1,4 @@
+import { slideSize, validSlideSize, wide } from "./slideSize";
 import { groupXml } from "./slideGroups";
 import { layoutReader, placeObject } from "./pptxLayout";
 import { readColumns, gapTwips, tracks } from "./writerColumns";
@@ -120,8 +121,13 @@ async function readSlides(file: File) {
     );
   let pres = await xml("ppt/presentation.xml"),
     size = tags(pres, "sldSz")[0],
-    sx = 960 / +attr(size, "cx"),
-    sy = 540 / +attr(size, "cy");
+    dimensions = {
+      width: +attr(size, "cx") / 12700,
+      height: +attr(size, "cy") / 12700,
+    },
+    pageSize = validSlideSize(dimensions) ? dimensions : wide,
+    sx = pageSize.width / (+attr(size, "cx") || 12192000),
+    sy = pageSize.height / (+attr(size, "cy") || 6858000);
   const order = await rels("ppt/_rels/presentation.xml.rels");
   const soundCache = new Map<string, string>();
   const slides = [];
@@ -160,7 +166,7 @@ async function readSlides(file: File) {
       }
       return mediaCache.get(key);
     };
-    const s = slide();
+    const s = { ...slide(), pageSize };
     if (inherited.bg) {
       const owner = inherited.backgroundPath;
       const refs = owner === "ppt/" + path ? links : await relationships(owner);
@@ -1833,8 +1839,13 @@ export async function output(
   else if (ext === "pptx") {
     const PPT = (await import("pptxgenjs")).default;
     let deck = new PPT();
-    // Objects use points on a 960 by 540 canvas. Match that physical size.
-    deck.layout = "LAYOUT_WIDE";
+    const { width, height } = slideSize(d[0]);
+    deck.defineLayout({
+      name: "OMEGA",
+      width: width / 72,
+      height: height / 72,
+    });
+    deck.layout = "OMEGA";
     for (let s of d) {
       let a = deck.addSlide();
       if (s.notes) a.addNotes(s.notes);

@@ -692,6 +692,9 @@ export function SlideRibbon(p) {
                   />
                   All slides
                 </label>
+                {title("Slide size", Scan, () =>
+                  extra('[aria-label="Slide size preset"]'),
+                )}
                 {title("Background", Palette, () =>
                   extra('[aria-label="Slide background"]'),
                 )}

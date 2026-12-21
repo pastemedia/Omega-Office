@@ -446,7 +446,7 @@ function App() {
             ? [recording.clip]
             : await Promise.all(
                 p.data.map(async (s) => ({
-                  ...scene(await renderSlide(s), "Static"),
+                  ...scene(await renderSlide(s,true), "Static"),
                   duration: recording?.narration
                     ? Math.max(0.25, length / p.data.length)
                     : s.advanceSeconds || 5,
@@ -979,7 +979,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.81 · GPL v3 or later</p>
+            <p>Omega Office 0.82 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>

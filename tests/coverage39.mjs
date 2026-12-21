@@ -467,6 +467,16 @@ export async function coverage39(p, dir, native) {
   console.log("Fill up, text operations and pivot column percentages passed");
   await home();
   await layoutImport(p,dir,load,save);
+  const slidesPdf = native
+    ? new Uint8Array(await p.evaluate(async () => Array.from(await window.office.printBytes())))
+    : await p.pdf({ preferCSSPageSize: true });
+  const printedSlides = (await PDFDocument.load(slidesPdf)).getPages();
+  assert.equal(printedSlides.length, 3);
+  for (const page of printedSlides) {
+    assert.ok(Math.abs(page.getWidth()-612)<2);
+    assert.ok(Math.abs(page.getHeight()-792)<2);
+  }
+  console.log("Three custom Letter slide PDF pages passed");
   await home();
   await click("Templates");
   await p

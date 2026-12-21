@@ -1,4 +1,4 @@
-# Omega Office 0.81.0
+# Omega Office 0.82.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,11 +27,17 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Custom slide sizes in Slides 0.82
+
+Use **Design → Slide size** to choose widescreen, standard 4:3, portrait, square or A4 portrait, or enter custom dimensions from 1 to 56 inches per side. Swap the dimensions to switch orientation. **Resize all slides** fits and centers the content by default. Turn that option off to keep the original object coordinates, which may leave objects outside the new page.
+
+Slides retains supported PowerPoint page sizes on import and export. Thumbnails, the editor, presentation mode, printing and PNG use the deck aspect ratio. PNG export uses two pixels per point up to 4096 pixels on the longest side. Slides sent to Video are centered in a 1920 × 1080 frame with black bars when necessary. Background images fill the page and can crop or stretch. Check text wrapping and inherited graphics after resizing.
+
 ## Editable groups and slide sizing in Slides 0.81
 
 Select an object and open **Arrange object**. **Group with previous** and **Group with next** combine adjacent objects or groups in layer order. Drag a member or change its Left or Top value to move the outer group. Bring to front and Send to back move the entire group. **Ungroup** removes one level at a time. Formatting, resizing, rotation, copying and deleting still target the selected member.
 
-Slides imports and exports nested PowerPoint groups for supported objects. It applies group transforms to the children and rebuilds group bounds when saving. Original group names, group-level animations, group effects and unsupported shapes may be lost. The exported widescreen slide now matches the editor's 960 × 540 point canvas, fixing size and position drift on reopen. Original custom paper sizes are still converted to widescreen.
+Slides imports and exports nested PowerPoint groups for supported objects. It applies group transforms to the children and rebuilds group bounds when saving. Original group names, group-level animations, group effects and unsupported shapes may be lost. The exported widescreen slide now matches the editor's 960 × 540 point canvas, fixing size and position drift on reopen.
 
 ## Object orientation in Slides 0.80
 

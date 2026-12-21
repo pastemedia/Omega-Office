@@ -1,3 +1,4 @@
+import { slideSize } from "./slideSize";
 import DOMPurify from "dompurify";
 export const apps = ["Writer", "Sheets", "Slides", "Video"];
 export const nouns = ["Document", "Spreadsheet", "Presentation", "Movie"];
@@ -245,14 +246,29 @@ export function examples() {
     }),
   ];
 }
-export async function renderSlide(s: any) {
-  let c = canvas(1920, 1080),
-    x = c.getContext("2d")!;
-  x.scale(2, 2);
-  if (s.bg.startsWith("data:")) x.drawImage(await bitmap(s.bg), 0, 0, 960, 540);
+export async function renderSlide(s: any, video = false) {
+  const { width, height } = slideSize(s);
+  const k = video
+    ? Math.min(1920 / width, 1080 / height)
+    : Math.min(2, 4096 / Math.max(width, height));
+  const c = video
+    ? canvas(1920, 1080)
+    : canvas(Math.round(width * k), Math.round(height * k));
+  const x = c.getContext("2d")!;
+  if (video) {
+    x.fillStyle = "black";
+    x.fillRect(0, 0, c.width, c.height);
+    x.translate((1920 - width * k) / 2, (1080 - height * k) / 2);
+  }
+  x.scale(k, k);
+  x.beginPath();
+  x.rect(0, 0, width, height);
+  x.clip();
+  if (s.bg.startsWith("data:"))
+    x.drawImage(await bitmap(s.bg), 0, 0, width, height);
   else {
     x.fillStyle = s.bg;
-    x.fillRect(0, 0, 960, 540);
+    x.fillRect(0, 0, width, height);
   }
   for (let i of [...decoration(s), ...s.items]) {
     x.save();
@@ -392,14 +408,15 @@ declare global {
 }
 export function decoration(s) {
   const m = s.master;
+  const { width, height } = slideSize(s);
   const artwork = s.hideArtwork ? [] : (s.artwork ?? []);
   if (!m || (m.hideFirst && m.first)) return artwork;
   return [
     ...artwork,
     m.footer && {
       x: 36,
-      y: 498,
-      w: 820,
+      y: height - 42,
+      w: Math.max(1, width - 140),
       h: 26,
       size: m.size ?? 16,
       font: m.font,
@@ -407,8 +424,8 @@ export function decoration(s) {
       text: m.footer,
     },
     m.number && {
-      x: 888,
-      y: 498,
+      x: width - 72,
+      y: height - 42,
       w: 60,
       h: 26,
       size: m.size ?? 16,

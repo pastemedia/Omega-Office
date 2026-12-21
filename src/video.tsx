@@ -438,7 +438,7 @@ export default function Video({ data, update, idx, index, notice, name }) {
         if (/\.(mp4|webm)$/i.test(f.name)) list.push(await importClip(f));
         else if (f.name.toLowerCase().endsWith(".pptx")) {
           for (const a of (await openFile(f)).data)
-            list.push(scene(await renderSlide(a), "Static"));
+            list.push(scene(await renderSlide(a,true), "Static"));
         } else {
           let src = await dataURL(f);
           await bitmap(src);

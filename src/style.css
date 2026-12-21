@@ -757,7 +757,7 @@ article:hover .actions,
   box-shadow: var(--shadow);
 }
 .slides .slide {
-  max-width: 177.77cqh;
+  max-width: calc(100cqh * var(--deck-ratio,1.77777778));
 }
 .item {
   position: absolute;
@@ -790,7 +790,7 @@ article:hover .actions,
   background: black;
 }
 .present .slide {
-  max-width: 177.77vh;
+  max-width: calc(100vh * var(--deck-ratio,1.77777778));
   animation: appear 0.35s;
 }
 @keyframes appear {

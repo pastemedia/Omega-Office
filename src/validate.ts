@@ -1,3 +1,4 @@
+import { slideSize, validSlideSize } from "./slideSize";
 import { modelCells } from "./modelCatalog";
 import { tracks } from "./writerColumns";
 import { soundData } from "./transitionSound";
@@ -383,6 +384,11 @@ export function validate(p) {
   if (p.type === 2) {
     valid(Array.isArray(d) && d.length);
     for (let slide of d) {
+      valid(slide.pageSize == null || validSlideSize(slide.pageSize));
+      valid(
+        slideSize(slide).width === slideSize(d[0]).width &&
+          slideSize(slide).height === slideSize(d[0]).height,
+      );
       valid(
         (color(slide.bg) || picture(slide.bg)) && Array.isArray(slide.items),
       );
