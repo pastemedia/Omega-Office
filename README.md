@@ -1,4 +1,4 @@
-# Omega Office 0.39.0
+# Omega Office 0.40.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,10 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## Slides preview in 0.40
+
+The collapsible ribbon groups offline tools under eleven tabs. Try Home → Layout, Design → Themes, and View → Slide sorter. Record supports rehearsal timings and sending slides to Omega Video. Narration and screen recording are unavailable. PPTX text formatting imports the first run and paragraph per box. Mixed formatting within a box is flattened.
 
 ## What's new in 0.39
 

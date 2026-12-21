@@ -161,8 +161,19 @@ export async function coverage39(p, dir, native) {
   await label("Advance after seconds").fill("8");
   await click("Apply timing and transition to all");
   await p.locator(".slides .item").first().click();
+  const ribbonTab = (name) =>
+    p.locator(".prNav nav").getByText(name, { exact: true }).click();
+  const ribbonTool = (name) =>
+    p.locator(".prBand").getByTitle(name, { exact: true }).click();
+  await label("Slide font").selectOption("Georgia");
+  for (const name of ["Italic", "Underline", "Text center"])
+    await ribbonTool(name);
   await p.getByTitle("Align center", { exact: true }).click();
   await click("Bring to front");
+  await ribbonTab("View");
+  await ribbonTool("Slide sorter");
+  await p.locator(".prSorter .rail button").first().click();
+  await ribbonTab("Home");
   await label("Project name").fill("Timing");
   const deck = await save("Timing", "pptx");
   for (let i = 1; i <= 4; i++) {
@@ -177,6 +188,15 @@ export async function coverage39(p, dir, native) {
   await label("Advance after seconds").waitFor();
   assert.equal(await label("Advance after seconds").inputValue(), "8");
   assert.equal(await label("Transition").inputValue(), "Split");
+  const formatted = p.locator(".slides .item").last();
+  assert.deepEqual(
+    await formatted.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [s.fontFamily, s.fontStyle, s.textDecorationLine, s.textAlign];
+    }),
+    ["Georgia", "italic", "underline", "center"],
+  );
+  console.log("Ribbon formatting survives slide sorting and PPTX round trip");
   console.log(
     "Slide alignment, layer controls and timed PPTX transitions passed",
   );

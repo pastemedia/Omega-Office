@@ -152,6 +152,14 @@ async function readSlides(file: File) {
         y: +attr(pos, "y") * sy || 0,
         w: +attr(size, "cx") * sx || 720,
         h: +attr(size, "cy") * sy || 80,
+        bold: ["1", "true"].includes(attr(run, "b")),
+        italic: ["1", "true"].includes(attr(run, "i")),
+        underline: !!attr(run, "u") && attr(run, "u") !== "none",
+        font: (run && attr(tags(run, "latin")[0], "typeface")) || undefined,
+        align:
+          { ctr: "center", r: "right" }[attr(tags(shape, "pPr")[0], "algn")] ||
+          "left",
+        alt: attr(tags(shape, "cNvPr")[0], "descr") || "",
         size: +attr(run, "sz") * 0.01 || 32,
         color:
           "#" + (attr(tags(run || shape, "srgbClr")[0], "val") || "182236"),
@@ -1705,7 +1713,8 @@ export async function output(p: any, ext: string, index = 0) {
             data: item.video,
             cover: item.src,
           });
-        else if (item.src) a.addImage({ ...opts, data: item.src });
+        else if (item.src)
+          a.addImage({ ...opts, data: item.src, altText: item.alt });
         else if (item.shape)
           a.addShape(deck.ShapeType.rect, {
             ...opts,
@@ -1716,7 +1725,11 @@ export async function output(p: any, ext: string, index = 0) {
           a.addText(item.text, {
             ...opts,
             fontSize: item.size,
-            bold: true,
+            bold: item.bold !== false,
+            italic: !!item.italic,
+            underline: item.underline ? { style: "sng" } : undefined,
+            align: item.align || "left",
+            fontFace: item.font || "Arial",
             color,
             margin: 0,
             valign: "top",

@@ -1917,6 +1917,11 @@ export function SlideView({
             display: motion && (it.cue || 0) > cue ? "none" : undefined,
             animationDelay: motion ? (it.delay ?? 0) + "s" : undefined,
             animationDuration: motion ? (it.duration ?? 0.65) + "s" : undefined,
+            fontWeight: it.bold === false ? 400 : 700,
+            fontStyle: it.italic ? "italic" : "normal",
+            textDecoration: it.underline ? "underline" : "none",
+            textAlign: it.align,
+            fontFamily: it.font,
             color: it.color,
             background: it.shape ? it.color : undefined,
             fontSize: it.size / 9.6 + "cqw",
@@ -1935,7 +1940,7 @@ export function SlideView({
               src={it.video}
             />
           ) : it.src ? (
-            <img draggable={false} src={it.src} />
+            <img draggable={false} alt={it.alt || ""} src={it.src} />
           ) : (
             it.text
           )}
@@ -1944,7 +1949,26 @@ export function SlideView({
     </div>
   );
 }
-export function Slides({ data, update: commit, idx, index }) {
+import { SlideRibbon } from "./slideRibbon";
+import { Film, Presentation } from "lucide-react";
+export function Slides({
+  data,
+  update: commit,
+  idx,
+  index,
+  notice,
+  movie,
+  openFile,
+  send,
+}) {
+  const [view, setView] = useState({
+    sorter: false,
+    outline: false,
+    gray: false,
+    guides: false,
+    grid: false,
+    manual: false,
+  });
   const [cue, advance] = useState(0);
   const [speaker, setSpeaker] = useState(false);
   const update = (slides) =>
@@ -1996,6 +2020,7 @@ export function Slides({ data, update: commit, idx, index }) {
   useEffect(() => {
     if (
       !show ||
+      view.manual ||
       !Number.isFinite(s.advanceSeconds) ||
       s.advanceSeconds < 0.1 ||
       s.advanceSeconds > 3600
@@ -2006,7 +2031,7 @@ export function Slides({ data, update: commit, idx, index }) {
       else jump(idx + 1);
     }, s.advanceSeconds * 1000);
     return () => clearTimeout(timer);
-  }, [show, idx, s.advanceSeconds, data.length]);
+  }, [show, idx, s.advanceSeconds, data.length, view.manual]);
   function nextCue() {
     const next = s.items
       .map((it) => it.cue || 0)
@@ -2053,107 +2078,96 @@ export function Slides({ data, update: commit, idx, index }) {
   }, [show, idx, cue]);
   return (
     <>
-      <div className="tools">
-        <button
-          onClick={() =>
-            insert({ ...slide(), bg: master.background || "#ffffff" })
-          }
-        >
-          <Plus />
-          Slide
-        </button>
-        <button
-          title="Duplicate slide"
-          onClick={() => insert({ ...structuredClone(s), transition: "Move" })}
-        >
-          <Copy />
-        </button>
-        <button
-          title="Delete slide"
-          disabled={data.length === 1}
-          onClick={() => {
-            update(data.filter((a, i) => i !== idx));
-            jump(Math.max(0, idx - 1));
-          }}
-        >
-          <Trash2 />
-        </button>
-        <Diagram insert={insert} />
-        <button onClick={() => add(textBox())}>
-          <Type />
-          Text
-        </button>
-        <button
-          onClick={() =>
-            add({
-              ...textBox("", 120, 90, 0, "#5388f5"),
-              shape: true,
-              w: 200,
-              h: 150,
-            })
-          }
-        >
-          <Square />
-          Shape
-        </button>
-        <Pick
-          onFiles={async ([f]) => {
-            let src = await dataURL(f),
-              img = await bitmap(src),
-              k = Math.min(480 / img.width, 360 / img.height);
-            add({ src, w: img.width * k, h: img.height * k, x: 80, y: 80 });
-          }}
-        >
-          <ImagePlus />
-          Image
-        </Pick>
-        <div className="grow" />
-        <Pick
-          accept=".mp4"
-          onFiles={async ([file]) => {
-            try {
-              const { src, video } = await importClip(file, true);
-              const pic = await bitmap(src);
-              const w = Math.min(420, (360 * pic.width) / pic.height);
-              add({
-                src,
-                video,
-                x: 960 - w - 24,
-                y: 90,
-                w,
-                h: (w * pic.height) / pic.width,
-              });
-            } catch (e) {
-              alert(e.message);
-            }
-          }}
-        >
-          Video
-        </Pick>
-        {window.office?.presenter && (
-          <button
-            onClick={() => {
-              setSpeaker(true);
-              play(true);
+      <SlideRibbon
+        {...{
+          data,
+          s,
+          idx,
+          insert,
+          jump,
+          edit,
+          change,
+          update,
+          item,
+          n,
+          sel,
+          add,
+          openFile,
+          send,
+          panel,
+          toggle,
+          view,
+          setView,
+          notice,
+          movie,
+          master,
+          apply,
+        }}
+        diagram={<Diagram insert={insert} />}
+        image={
+          <Pick
+            onFiles={async ([f]) => {
+              let src = await dataURL(f),
+                img = await bitmap(src),
+                k = Math.min(480 / img.width, 360 / img.height);
+              add({ src, w: img.width * k, h: img.height * k, x: 80, y: 80 });
             }}
           >
-            Presenter view
-          </button>
-        )}
-        <button
-          onClick={() => {
-            play(true);
+            <ImagePlus />
+            Image
+          </Pick>
+        }
+        video={
+          <Pick
+            accept=".mp4"
+            onFiles={async ([file]) => {
+              try {
+                const { src, video } = await importClip(file, true);
+                const pic = await bitmap(src);
+                const w = Math.min(420, (360 * pic.width) / pic.height);
+                add({
+                  src,
+                  video,
+                  x: 960 - w - 24,
+                  y: 90,
+                  w,
+                  h: (w * pic.height) / pic.width,
+                });
+              } catch (e) {
+                alert(e.message);
+              }
+            }}
+          >
+            <Film />
+            Video
+          </Pick>
+        }
+        presenter={
+          window.office?.presenter && (
+            <button
+              onClick={() => {
+                setSpeaker(true);
+                play(true);
+              }}
+            >
+              <Presentation />
+              Presenter view
+            </button>
+          )
+        }
+        present={(windowed = false) => {
+          play(true);
+          if (!windowed)
             document.documentElement.requestFullscreen?.().catch(() => {});
-          }}
-        >
-          <Play />
-          Present
-        </button>
-        <button title="Inspector" onClick={() => toggle(!panel)}>
-          <PanelRight />
-        </button>
-      </div>
-      <div className="studio">
+        }}
+      />
+      <div
+        className={
+          "studio prStudio" +
+          (view.sorter ? " prSorter" : "") +
+          (view.gray ? " prGray" : "")
+        }
+      >
         <aside className="rail">
           {data.map((a, i) => (
             <button
@@ -2172,14 +2186,41 @@ export function Slides({ data, update: commit, idx, index }) {
                 update(copy);
                 jump(i);
               }}
-              onClick={() => jump(i)}
+              onClick={() => {
+                jump(i);
+                if (view.sorter) setView({ ...view, sorter: false });
+              }}
             >
-              <SlideView s={a} />
-              {i + 1}
+              <small>{i + 1}</small>
+              {view.outline ? (
+                <span>
+                  {a.items
+                    .filter((t) => t.text)
+                    .map((t) => t.text)
+                    .join("\n") || "Blank slide"}
+                </span>
+              ) : (
+                <SlideView s={a} />
+              )}
             </button>
           ))}
         </aside>
-        <div className="stage slides">
+        <div
+          className={
+            "stage slides" +
+            (view.grid ? " prGrid" : "") +
+            (view.guides ? " prGuides" : "")
+          }
+          onDoubleClick={() => {
+            if (n < 0 || !item?.text) return;
+            toggle(true);
+            requestAnimationFrame(() =>
+              document
+                .querySelector<HTMLTextAreaElement>('[aria-label="Slide text"]')
+                ?.select(),
+            );
+          }}
+        >
           <SlideView s={s} selected={n} select={sel} move={edit} />
         </div>
         {panel && (
@@ -2268,6 +2309,7 @@ export function Slides({ data, update: commit, idx, index }) {
               Background
               <input
                 type="color"
+                aria-label="Slide background"
                 value={s.bg.startsWith("#") ? s.bg : "#ffffff"}
                 onChange={(e) => change({ bg: e.target.value })}
               />

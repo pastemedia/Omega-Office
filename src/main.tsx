@@ -413,6 +413,20 @@ function App() {
     select();
     query("");
   }
+  const makeMovie = async () => {
+    try {
+      open(
+        project(3, p.name + " Movie", {
+          ratio: "16:9",
+          scenes: await Promise.all(
+            p.data.map(async (s) => scene(await renderSlide(s), "Static")),
+          ),
+        }),
+      );
+    } catch (e) {
+      notice(String(e));
+    }
+  };
   async function send(ext) {
     menu(false);
     if (p?.type === 0 && ["docx", "odt", "rtf", "epub"].includes(ext)) {
@@ -839,24 +853,7 @@ function App() {
                 <Redo2 />
               </button>
               {p.type === 2 && (
-                <button
-                  onClick={async () => {
-                    try {
-                      open(
-                        project(3, p.name + " Movie", {
-                          ratio: "16:9",
-                          scenes: await Promise.all(
-                            p.data.map(async (s) =>
-                              scene(await renderSlide(s), "Static"),
-                            ),
-                          ),
-                        }),
-                      );
-                    } catch (e) {
-                      notice(String(e));
-                    }
-                  }}
-                >
+                <button onClick={makeMovie}>
                   <Play />
                   Create Video
                 </button>
@@ -899,6 +896,8 @@ function App() {
             </header>
             <Guard key={p.id}>
               <Editor
+                movie={makeMovie}
+                step={step}
                 send={send}
                 openFile={() => file.current?.click()}
                 docs={docs.filter((d) => d.type === 0 && d.id !== active)}
@@ -940,7 +939,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.39 · GPL v3 or later</p>
+            <p>Omega Office 0.40 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>

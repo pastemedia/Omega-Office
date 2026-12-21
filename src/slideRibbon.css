@@ -1,0 +1,319 @@
+.prRibbon {
+  --accent: #ca4b25;
+  --peach: color-mix(in srgb, var(--accent) 11%, var(--panel));
+  background: var(--side);
+  flex: none;
+  padding: 0 7px 6px;
+}
+.prNav,
+.prNav nav,
+.prBand,
+.prBand section > div,
+.prStack > div,
+.prBand label {
+  display: flex;
+  align-items: center;
+}
+.prNav nav {
+  overflow: auto;
+  scrollbar-width: none;
+}
+.prNav button {
+  border-radius: 5px;
+  font-size: 13px;
+  min-height: 32px;
+  padding: 5px 10px;
+}
+.prNav nav button {
+  position: relative;
+}
+.prNav nav button[aria-pressed="true"] {
+  font-weight: 650;
+}
+.prNav nav button[aria-pressed="true"]:after {
+  content: "";
+  height: 3px;
+  position: absolute;
+  bottom: 1px;
+  left: 10px;
+  right: 10px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.prNav > .prPresent {
+  background: var(--accent);
+  color: white;
+  padding: 4px 11px;
+  min-height: 26px;
+  gap: 5px;
+  margin-right: 5px;
+}
+.prNav svg {
+  width: 16px;
+  height: 16px;
+}
+.prBand {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 4px #162a3812;
+  border-radius: 10px;
+  padding: 6px 2px;
+  align-items: stretch;
+  min-height: 106px;
+  font-size: 12px;
+}
+.prBand section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  border-right: 1px solid var(--line);
+  padding: 0 8px;
+  flex: none;
+  gap: 3px;
+}
+.prBand section:last-child {
+  border: 0;
+}
+.prBand section > div {
+  gap: 3px;
+  flex: 1;
+}
+.prBand section > small {
+  font-size: 11px;
+  color: var(--sub);
+}
+.prBand section > div > button,
+.prBand .pick {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  white-space: normal;
+  width: 65px;
+  line-height: 1.15;
+  font-size: 12px;
+  padding: 4px;
+  height: 70px;
+  border-radius: 6px;
+}
+.prBand svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 1.55;
+  color: #277fb4;
+  flex-shrink: 0;
+}
+.prBand section:nth-child(2n) svg {
+  color: var(--accent);
+}
+.prBand input,
+.prBand select,
+.prBand textarea {
+  font-size: 12px;
+  border-radius: 5px;
+  padding: 3px 6px;
+  max-width: 126px;
+  height: 27px;
+}
+.prBand input[type="color"] {
+  width: 32px;
+  padding: 2px;
+}
+.prBand input[type="number"] {
+  width: 61px;
+}
+.prBand textarea {
+  height: 63px;
+  max-width: 260px;
+  width: 195px;
+  resize: none;
+}
+.prBand label {
+  gap: 5px;
+  justify-content: space-between;
+}
+.prStack {
+  display: grid;
+  gap: 4px;
+}
+.prStack > div {
+  gap: 3px;
+}
+.prBand .prMini {
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+.prBand .prMini svg {
+  width: 18px;
+  height: 18px;
+  color: var(--fg);
+  stroke-width: 1.85;
+}
+.prBand button[aria-pressed="true"],
+.prNav > .prMini[aria-pressed="true"] {
+  background: var(--peach);
+  box-shadow: inset 0 0 0 1px #cb512641;
+}
+.prBand button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.prBand section > div > button.prTheme {
+  width: 96px;
+  height: 73px;
+  gap: 4px;
+}
+.prTheme b {
+  display: flex;
+  position: relative;
+  align-items: center;
+  font-size: 23px;
+  padding: 2px 10px;
+  overflow: hidden;
+  border: 1px solid #8897ac70;
+  border-radius: 5px;
+  width: 100%;
+  height: 48px;
+}
+.prTheme i {
+  position: absolute;
+  width: 43px;
+  height: 52px;
+  border-radius: 25px;
+  right: -15px;
+  bottom: -12px;
+  transform: rotate(35deg);
+}
+.prEffect i {
+  width: 39px;
+  height: 27px;
+  border: 1px solid #6097b5;
+  background: linear-gradient(120deg, #e8f6ff, #78bde9);
+  border-radius: 2px;
+}
+.prEffect i[data-fx="None"] {
+  background: transparent;
+  border-color: var(--sub);
+}
+.prEffect i[data-fx="Push"] {
+  background: linear-gradient(90deg, #3888cd 49%, white 50%, #badcff 52%);
+}
+.prEffect i[data-fx="Move"] {
+  box-shadow: 4px 4px #2b78b3;
+  transform: translate(-2px, -2px);
+}
+.prEffect i[data-fx="Wipe"] {
+  background: linear-gradient(135deg, #3b90d8 49%, #d7eeff 50%);
+}
+.prEffect i[data-fx="Split"] {
+  background: linear-gradient(90deg, #3488c8 30%, #d7eeff 31% 69%, #3488c8 70%);
+}
+.prEffect i[data-fx="Zoom"] {
+  box-shadow: inset 0 0 0 5px #2786c7;
+}
+.prEffect i[data-fx="Circle"] {
+  background: radial-gradient(circle, #308bc8 47%, #d7eeff 50%);
+}
+.prEffect i[data-fx="Diamond"] {
+  background: #308bc8;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.prEffect i[data-fx="Blinds"] {
+  background: repeating-linear-gradient(90deg, #428dc7 0 4px, #daeeff 4px 8px);
+}
+.prStudio .rail {
+  width: clamp(175px, 16vw, 270px);
+  padding: 17px 13px 24px 8px;
+  background: var(--side);
+  gap: 14px;
+}
+.prStudio .rail button {
+  display: grid;
+  grid-template-columns: 21px minmax(0, 1fr);
+  padding: 3px 4px;
+  gap: 5px;
+  align-items: start;
+  flex: none;
+}
+.prStudio .rail button small {
+  font-size: 12px;
+  color: var(--sub);
+}
+.prStudio .rail button > span {
+  white-space: pre-line;
+  text-align: left;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.prStudio .rail .slide {
+  outline: 1px solid #8294a75e;
+  border-radius: 4px;
+}
+.prStudio .rail .chosen {
+  background: transparent;
+  color: inherit;
+}
+.prStudio .rail .chosen small {
+  color: #d65328;
+  font-weight: bold;
+}
+.prStudio .rail .chosen .slide,
+.prStudio .rail .chosen > span {
+  outline: 3px solid #d65328;
+  outline-offset: 1px;
+}
+.prStudio .panel {
+  gap: 12px;
+  padding-top: 16px;
+}
+.prSorter .rail {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  align-content: start;
+}
+.prSorter .slides,
+.prSorter .panel {
+  display: none;
+}
+.prGray .slide {
+  filter: grayscale(1);
+}
+.prGrid .slide:after,
+.prGuides .slide:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.prGrid .slide:after {
+  background: radial-gradient(#728aa498 1px, transparent 1px) center/3.125cqw
+    3.125cqw;
+}
+.prGuides .slide:before {
+  background:
+    linear-gradient(#fd673d, #fd673d) center/1px 100% no-repeat,
+    linear-gradient(#fd673d, #fd673d) center/100% 1px no-repeat;
+}
+@media (max-width: 1180px) {
+  .prNav button {
+    padding-inline: 7px;
+  }
+  .prBand section {
+    padding: 0 4px;
+  }
+  .prBand section > div > button,
+  .prBand .pick {
+    width: 58px;
+    font-size: 11px;
+  }
+}
+@media print {
+  .prRibbon {
+    display: none !important;
+  }
+}

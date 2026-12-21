@@ -260,15 +260,24 @@ export async function renderSlide(s: any) {
     else if (i.shape) x.fillRect(i.x, i.y, i.w, i.h);
     else {
       x.font =
-        "bold " +
+        (i.italic ? "italic " : "") +
+        (i.bold === false ? "" : "bold ") +
         i.size +
-        "px Arial, Noto Sans Meetei Mayek, Noto Sans Bengali, Noto Sans Devanagari, Noto Sans Tamil, Noto Sans Gujarati, Noto Sans Gurmukhi, Noto Sans Kannada, Noto Sans Oriya, Noto Sans Telugu, Noto Sans Malayalam";
+        "px " +
+        (i.font || "Arial") +
+        ", Noto Sans Meetei Mayek, Noto Sans Bengali, Noto Sans Devanagari, Noto Sans Tamil, Noto Sans Gujarati, Noto Sans Gurmukhi, Noto Sans Kannada, Noto Sans Oriya, Noto Sans Telugu, Noto Sans Malayalam";
       x.textBaseline = "top";
-      i.text
-        .split("\n")
-        .forEach((line, k) =>
-          x.fillText(line, i.x, i.y + 5 + k * i.size * 1.2, i.w),
-        );
+      i.text.split("\n").forEach((line, k) => {
+        const width = Math.min(i.w, x.measureText(line).width);
+        const left =
+          i.x +
+          (i.align === "right" ? 1 : i.align === "center" ? 0.5 : 0) *
+            (i.w - width);
+        const y = i.y + 5 + k * i.size * 1.2;
+        x.fillText(line, left, y, i.w);
+        if (i.underline)
+          x.fillRect(left, y + i.size, width, Math.max(1, i.size / 18));
+      });
     }
   }
   return c.toDataURL("image/png");
