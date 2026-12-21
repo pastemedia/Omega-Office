@@ -299,7 +299,9 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           their X variants for row expressions, such as VARX.P(Sales,
           Sales[Amount] * 2). PV, FV and PMT accept a periodic rate, period
           count, cash flows and an optional payment timing (0 for end or 1 for
-          beginning).
+          beginning). For calendar measures, try YEAR(MAX([Date])),
+          DATEDIFF(MIN([Date]), MAX([Date]), DAY) or NETWORKDAYS(MIN([Date]),
+          MAX([Date])). Use date serials or ISO text.
         </small>
         <textarea
           style={{

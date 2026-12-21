@@ -23,6 +23,73 @@ try {
       measures,
       ...cfg,
     });
+  const scalar = (expr) => model("Result = " + expr).at(-1)[1];
+  for (const [expr, expected] of [
+    ["DATE(2024,2,29)", 45351],
+    ['DATEVALUE("2024-02-29 14:30")', 45351],
+    ["DATE(24,14,1)", 45689],
+    ["TIME(25,30,0)", 1.5 / 24],
+    ['TIMEVALUE("9:30 PM")', 21.5 / 24],
+    ['HOUR("2025-05-15 23:59:08")', 23],
+    ["MINUTE(TIME(8,9,10))", 9],
+    ["SECOND(TIME(8,9,10))", 10],
+    ["YEAR(DATE(2024,12,32))", 2025],
+    ["MONTH(EDATE(DATE(2024,1,31),-1))", 12],
+    ['QUARTER("2024-10-01")', 4],
+    ["DAY(EDATE(DATE(2024,1,31),1))", 29],
+    ["DAY(EOMONTH(DATE(2024,3,1),-1))", 29],
+    ['DATEDIFF("2024-02-28","2024-03-01",DAY)', 2],
+    ['DATEDIFF("2024-03-01","2024-02-28",DAY)', -2],
+    ['DATEDIFF("2024-12-31 23:59:59","2025-01-01",SECOND)', 1],
+    ['DATEDIFF("23:59:59","23:58:00",MINUTE)', -1],
+    ['DATEDIFF("01:50","02:01",HOUR)', 1],
+    ['DATEDIFF("2024-12-31","2025-01-01",YEAR)', 1],
+    ['DATEDIFF("2024-12-31","2025-01-01",QUARTER)', 1],
+    ['DATEDIFF("2024-03-31","2024-04-01",MONTH)', 1],
+    ['DATEDIFF("2024-01-06","2024-01-07",WEEK)', 1],
+    ['WEEKDAY("2024-01-01",3)', 0],
+    ['WEEKNUM("2021-01-01",21)', 53],
+    ['WEEKNUM("2018-12-31",21)', 1],
+    ['WEEKNUM("2023-01-02",2)', 2],
+    ['NETWORKDAYS("2024-01-01","2024-01-07")', 5],
+    ['NETWORKDAYS("2024-01-06","2024-01-07",7)', 1],
+    ['NETWORKDAYS("2024-01-07","2024-01-01",11)', -6],
+    ["NETWORKDAYS(BLANK(),BLANK())", null],
+  ])
+    assert.equal(scalar(expr), expected, expr);
+  const calendarRows = [
+    ["Team", "Holiday", "Units"],
+    ["West", "2024-01-01", 25],
+    ["West", "2024-01-01", 20],
+    ["West", "2024-01-06", 12],
+    ["East", "2024-01-03", 10],
+    ["East", "2024-01-05", 15],
+  ];
+  const schedule = report([{ name: "Jobs" }], [calendarRows], {
+    source: "Jobs",
+    ref: "A1:C6",
+    group: 0,
+    measures: `Available = NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,7),1,VALUES([Holiday]))
+Weekdays = SUMX(FILTER(Jobs,WEEKDAY([Holiday],2)<=5),[Units])
+First quarter = CALCULATE(SUM([Units]),FILTER(Jobs,QUARTER([Holiday])=1))`,
+  });
+  assert.deepEqual(schedule.slice(1), [
+    ["West", 4, 45, 57],
+    ["East", 3, 25, 25],
+    ["Grand total", 2, 70, 82],
+  ]);
+  for (const expr of [
+    "DATE(2025,-1,1)",
+    'MONTH("2023-02-29")',
+    "NETWORKDAYS(45000,45100,8)",
+    "DATEDIFF(45000,45001,CENTURY)",
+    "TIME(0,-3,0)",
+    "WEEKNUM(45000,7)",
+  ])
+    assert.throws(() => scalar(expr));
+  console.log(
+    "DAX calendar, interval boundaries, holiday filters and working days passed",
+  );
   const periods = [
     ["Area", "Buyer", "Period", "Net"],
     ["West", "Alex", 1, 60],

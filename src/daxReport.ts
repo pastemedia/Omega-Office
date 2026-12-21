@@ -1,3 +1,4 @@
+import { calendar, calendarNames } from "./daxCalendar";
 import { setOperation } from "./daxSets";
 import { orderedTable } from "./daxOrder";
 import { compileExpression } from "./expressions";
@@ -577,6 +578,18 @@ export function report(data, values, cfg) {
                     ? lo
                     : hi;
           }
+          if (fn === "DATEDIFF" && params?.length === 3) {
+            const [start, end, interval] = params;
+            return calendar(
+              fn,
+              [
+                start(resolve),
+                end(resolve),
+                interval.variable ?? interval(resolve),
+              ],
+              spend,
+            );
+          }
           const args = params === null ? null : params.map((p) => p(resolve));
           const name = token.toUpperCase();
           if (args === null) {
@@ -608,6 +621,7 @@ export function report(data, values, cfg) {
               );
             return row ? row[col] : { col };
           }
+          if (calendarNames.has(name)) return calendar(name, args, spend);
           if (["TRUE", "FALSE"].includes(name) && !args.length)
             return name === "TRUE";
           if (name === "BLANK" && !args.length) return null;

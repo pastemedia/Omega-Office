@@ -1,4 +1,4 @@
-# Omega Office 0.66.0
+# Omega Office 0.67.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,20 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## DAX calendar measures in 0.67
+
+In Sheets, choose Data → Data model. For a source called Jobs with Started, Delivered and Copies columns, try these measures.
+
+```
+Working days = SUMX(Jobs, NETWORKDAYS([Started], [Delivered]))
+Elapsed hours = SUMX(Jobs, DATEDIFF([Started], [Delivered], HOUR))
+Q1 copies = SUMX(FILTER(Jobs, QUARTER([Started]) = 1), [Copies])
+```
+
+Working days include both endpoints and count each job separately. Use weekend code 1 for Saturday and Sunday, 7 for Friday and Saturday, or 11 for Sunday alone. Codes 1–7 and 11–17 are supported. An optional fourth argument such as VALUES([Holiday]) supplies distinct dates from the current scope. DATEDIFF counts signed interval boundaries from SECOND to YEAR, with Sunday starting each WEEK. WEEKNUM with return type 21 uses ISO weeks.
+
+Use spreadsheet date serials from March 1900 through December 9999 or ISO date text with optional clock time. Calculations are independent of the computer's time zone. DATE, DATEVALUE, TIME, TIMEVALUE, YEAR, QUARTER, MONTH, DAY, HOUR, MINUTE, SECOND, EDATE, EOMONTH and WEEKDAY are also supported. Dates return numeric serials. Use **XLSX with Omega reports** to retain editable definitions. The file stores Omega report metadata and ordinary worksheet results. It does not create an Excel Power Pivot model.
 
 ## Sheets formulas in 0.66
 

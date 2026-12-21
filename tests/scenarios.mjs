@@ -622,7 +622,8 @@ RETURN COUNTROWS(INTERSECT(VALUES([Customer]), smallList))
 Other sales = VAR smallList = CALCULATETABLE(VALUES([Customer]),FILTER(Sales,[Budget]<200))
 RETURN CALCULATE([Revenue], EXCEPT(VALUES([Customer]),smallList))
 Leader sales = CALCULATE([Revenue],TOPN(1,ALLSELECTED(Sales[Customer]),[Revenue]))
-Rank at 250 = RANKX(ALLSELECTED(Sales[Customer]),[Revenue],250,,DENSE)`,
+Rank at 250 = RANKX(ALLSELECTED(Sales[Customer]),[Revenue],250,,DENSE)
+Workdays = VAR startDay = DATE(2024,1,1) RETURN NETWORKDAYS(startDay,startDay+INT([Revenue]/100))`,
   );
   await p.getByText("Grand total", { exact: true }).waitFor();
   await shot("Measures");
@@ -648,6 +649,7 @@ Rank at 250 = RANKX(ALLSELECTED(Sales[Customer]),[Revenue],250,,DENSE)`,
     L2: "2",
     L3: "2",
     L4: "3",
+    M4: "10",
   })) {
     const actual = await label(k).inputValue();
     assert.ok(
@@ -665,6 +667,8 @@ Rank at 250 = RANKX(ALLSELECTED(Sales[Customer]),[Revenue],250,,DENSE)`,
   await p.waitForFunction(
     () => document.querySelector('[aria-label="B4"]')?.value === "1400",
   );
+  assert.equal(await label("M4").inputValue(), "11");
+  console.log("DAX NETWORKDAYS refreshed from 10 to 11 working days");
   assert.equal(await label("F4").inputValue(), "900");
   assert.equal(await label("I4").inputValue(), "0");
   assert.equal(await label("J4").inputValue(), "1400");
