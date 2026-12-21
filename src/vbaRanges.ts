@@ -1,3 +1,4 @@
+import { WorksheetArray } from "./vbaArray";
 import { rectangle } from "./ranges";
 import { each, keyAt } from "./workbookTools";
 import { letter, COLUMNS, column, rowNum } from "./coordinates";
@@ -123,6 +124,7 @@ export function aggregate(id, args, read, spend) {
   for (const arg of args) {
     if (arg instanceof SheetRange)
       each(arg.rect, (k, x, y) => include(read(k, x, y)));
+    else if (arg instanceof WorksheetArray) arg.forEach(include);
     else include(arg);
   }
   switch (id) {

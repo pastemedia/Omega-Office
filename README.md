@@ -1,4 +1,4 @@
-# Omega Office 0.57.0
+# Omega Office 0.58.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -259,7 +259,7 @@ Range("C7").Value = WorksheetFunction.Sum(Range("C2:C6"))
 
 - Pass a rectangular range to a helper declared with an `As Range` parameter. Use `Cells(row, column)`, `Row`, `Column`, `Address`, `Count`, `Rows.Count` and `Columns.Count` on the range.
 - The built-in WorksheetFunction subset includes Sum, Average, Min, Max, Product, Median, Count and CountA. It can read numeric values written earlier in the preview. Apply formula changes before reading their results in another preview.
-- Range operations work on the active worksheet. Read individual cells with Value or Value2. Multi-cell array assignments, workbook events and external automation remain unsupported. If a statement fails, the preview discards pending writes.
+- Range operations work on the active worksheet. Value and Value2 return a scalar for one cell and a one-based two-dimensional array for a block. Use IsArray, LBound and UBound, edit entries with data(row, column) and assign the array to an equally sized Value or Value2 range. Rows are dimension 1 and columns are dimension 2. Reads, copies and writes count against the macro budget. General array declarations, ReDim, workbook events and external automation remain unsupported. If a statement fails, the preview discards pending writes.
 
 ## What's new in 0.27
 

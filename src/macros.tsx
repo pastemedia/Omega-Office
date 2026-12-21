@@ -1,4 +1,5 @@
-import { macroLines, vbaInteger } from "./vbaStatements";
+import { WorksheetArray } from "./vbaArray";
+import { argumentsAt, macroLines, vbaInteger } from "./vbaStatements";
 import React, { useState } from "react";
 import { modules } from "./vbaSource";
 import { expression } from "./expressions";
@@ -105,7 +106,14 @@ export function executeMacro(source, s, values) {
         proc.params.map((p, i) => {
           const input = args[i];
           if (p.range) requireRange(input);
-          const value = p.range ? input : scalar(input);
+          const value =
+            p.range || input === null
+              ? input
+              : input instanceof WorksheetArray
+                ? p.byRef
+                  ? input
+                  : input.copy(spend)
+                : scalar(input);
           return [
             p.name,
             p.byRef &&
@@ -140,6 +148,8 @@ export function executeMacro(source, s, values) {
     return values[y]?.[x];
   }
   function scalar(v) {
+    if (v instanceof WorksheetArray)
+      throw Error("Use row and column indices for an array");
     if (v === null) return 0;
     if (v instanceof Axis) throw Error("Use Rows.Count or Columns.Count");
     if (!(v instanceof SheetRange)) return v;
@@ -163,11 +173,27 @@ export function executeMacro(source, s, values) {
       if ((id === ".value" || id === ".value2") && params.length === 1) {
         const r = requireRange(params[0]);
         if (r.size === 1) return read(r.a, r.x, r.y) ?? null;
+        return WorksheetArray.capture(r, read, spend);
       }
       if (id.startsWith("."))
         return member(id, params[0], params.slice(1).map(scalar), scalar);
       if (params && /^(?:application\.)?worksheetfunction\./.test(id))
         return aggregate(id.split(".").at(-1), params, read, spend);
+      if (params && vars.get(id)?.value instanceof WorksheetArray)
+        return vars.get(id).value.get(params.map(scalar));
+      if (id === "isarray" && params?.length === 1)
+        return params[0] instanceof WorksheetArray;
+      if (
+        (id === "lbound" || id === "ubound") &&
+        (params?.length === 1 || params?.length === 2)
+      ) {
+        if (!(params[0] instanceof WorksheetArray))
+          throw Error("Expected an array");
+        const upper = params[0].bound(
+          params.length === 1 ? 1 : scalar(params[1]),
+        );
+        return id === "lbound" ? 1 : upper;
+      }
       if (params && procedures.has(id))
         return invoke(id, params, "function", names);
       if (id === "range" && params?.length === 2) {
@@ -444,27 +470,14 @@ export function executeMacro(source, s, values) {
         if (!call[2] || /^\(\s*\)$/.test(call[2]))
           invoke(call[1].toLowerCase(), [], "sub");
         else {
-          let nesting = 0,
-            quoted = false,
-            start = 1;
-          const args = [],
-            names = [];
-          for (let k = 1; k < call[2].length; k++) {
-            const c = call[2][k];
-            if (c === '"') quoted = !quoted;
-            if (quoted) continue;
-            if (!nesting && (c === "," || c === ")")) {
-              const arg = call[2].slice(start, k).trim();
-              names.push(arg.toLowerCase());
-              args.push(evaluate(arg));
-              start = k + 1;
-              if (c === ")" && start !== call[2].length)
-                throw Error("Invalid Call");
-            } else if (c === "(") nesting++;
-            else if (c === ")") nesting--;
-          }
-          if (start !== call[2].length) throw Error("Invalid Call");
-          invoke(call[1].toLowerCase(), args, "sub", names);
+          const { args, rest } = argumentsAt(call[2]);
+          if (rest) throw Error("Invalid Call");
+          invoke(
+            call[1].toLowerCase(),
+            args.map(evaluate),
+            "sub",
+            args.map((a) => a.toLowerCase()),
+          );
         }
         continue;
       }
@@ -604,9 +617,27 @@ export function executeMacro(source, s, values) {
         i = j;
         continue;
       }
+      const indexed = line.match(/^(?:Let\s+)?(\w+)\s*(\(.+)$/i);
+      const target = indexed && vars.get(indexed[1].toLowerCase())?.value;
+      if (target instanceof WorksheetArray) {
+        const { args, rest } = argumentsAt(indexed[2]);
+        if (!rest.startsWith("=")) throw Error("Expected array assignment");
+        const indices = args.map(value);
+        const item = evaluate(rest.slice(1).trim());
+        target.set(indices, item === null ? null : scalar(item));
+        continue;
+      }
       m = line.match(/^(?:Let\s+)?(\w+)\s*=\s*(.+)$/i);
       if (m) {
-        assign(m[1].toLowerCase(), value(m[2]));
+        const rhs = evaluate(m[2]);
+        assign(
+          m[1].toLowerCase(),
+          rhs instanceof WorksheetArray
+            ? rhs.copy(spend)
+            : rhs === null
+              ? null
+              : scalar(rhs),
+        );
         continue;
       }
       m = line.match(
@@ -615,15 +646,27 @@ export function executeMacro(source, s, values) {
       if (!m) throw Error("Unsupported statement · " + line.slice(0, 80));
       const r = requireRange(m[1] ? evaluate(m[1]) : vars.get("@with")?.value),
         prop = (m[2] || m[3]).toLowerCase(),
-        v = m[2] ? "" : value(m[4]);
-      editing(s, r);
+        rhs = m[2] ? "" : evaluate(m[4]);
       if (
-        !["string", "number", "boolean"].includes(typeof v) ||
-        (typeof v === "number" && !Number.isFinite(v))
+        rhs instanceof WorksheetArray &&
+        (!["value", "value2"].includes(prop) ||
+          rhs.rows !== r.bottom - r.y + 1 ||
+          rhs.columns !== r.right - r.x + 1)
       )
-        throw Error("Invalid assignment");
-      each(r, (k) => {
+        throw Error("Assign an array to a matching Value or Value2 range");
+      editing(s, r);
+      const single = rhs instanceof WorksheetArray ? null : scalar(rhs);
+      each(r, (k, x, y) => {
         spend();
+        const v =
+          rhs instanceof WorksheetArray
+            ? (rhs.get([y - r.y + 1, x - r.x + 1]) ?? "")
+            : single;
+        if (
+          !["string", "number", "boolean"].includes(typeof v) ||
+          (typeof v === "number" && !Number.isFinite(v))
+        )
+          throw Error("Invalid assignment");
         if (s.cells[k] == null && values[rowNum(k) - 1]?.[column(k)] != null)
           throw Error("Cannot change a spill result");
         if (prop.startsWith("font.")) {
@@ -681,7 +724,8 @@ export function Macros({ s, values, change, notice }) {
       <p>
         Preview text you trust on the active sheet. Supports Range, Cells, Set,
         With, For Each, Offset, Resize, End, Rows.Count, Columns.Count, IsEmpty,
-        IsNumeric, WorksheetFunction aggregates, variables, Select Case,
+        IsNumeric, two-dimensional Value and Value2 arrays, IsArray, LBound,
+        UBound, WorksheetFunction aggregates, variables, Select Case,
         While…Wend, Do…Loop (While or Until), Exit Do, Exit For, For…Next,
         single-line and block If statements, logical operators, Mod, arithmetic,
         formulas and basic formatting. Text operations include InStrRev, Replace

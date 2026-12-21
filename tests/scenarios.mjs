@@ -423,6 +423,22 @@ End Sub`);
   await click("Apply macro");
   assert.equal(await label("N2").inputValue(), "");
   console.log("VBA dynamic range preview, apply and clear passed");
+  await editor.fill(`Dim amounts As Variant, r As Long
+amounts = Range("B2:B6").Value2
+For r = LBound(amounts, 1) To UBound(amounts, 1)
+  amounts(r, 1) = amounts(r, 1) - Cells(r + 1, 3).Value
+Next r
+Range("N2").Resize(UBound(amounts), UBound(amounts, 2)).Value = amounts`);
+  await click("Preview macro");
+  await p.getByText("5 cells targeted", { exact: true }).waitFor();
+  assert.equal(await label("N2").inputValue(), "");
+  await click("Apply macro");
+  for (const [i, v] of ["50", "75", "100", "75", "200"].entries())
+    assert.equal(await label("N" + (i + 2)).inputValue(), v);
+  await editor.fill('Range("N2:N6").ClearContents');
+  await click("Preview macro");
+  await click("Apply macro");
+  console.log("VBA worksheet arrays preview and apply passed");
   await editor.fill('Range("D1").Value = "Changed"\nUnsupportedAction');
   await click("Preview macro");
   await p.getByText(/Unsupported statement/).waitFor();

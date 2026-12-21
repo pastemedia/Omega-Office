@@ -84,3 +84,23 @@ export function logical(op: string, a: unknown, b: unknown) {
     ? Boolean(result)
     : result;
 }
+
+// Split a parenthesized argument list, retaining nested calls and quoted commas.
+export function argumentsAt(text: string) {
+  let depth = 0,
+    quoted = false,
+    start = 1;
+  const args: string[] = [];
+  for (let k = 1; k < text.length; k++) {
+    const c = text[k];
+    if (c === '"') quoted = !quoted;
+    if (quoted) continue;
+    if (!depth && (c === "," || c === ")")) {
+      args.push(text.slice(start, k).trim());
+      if (c === ")") return { args, rest: text.slice(k + 1).trim() };
+      start = k + 1;
+    } else if (c === "(") depth++;
+    else if (c === ")") depth--;
+  }
+  throw Error("Invalid Call");
+}
