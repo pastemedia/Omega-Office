@@ -393,7 +393,7 @@ export function createEngine(sheets) {
     maxColumns: 16384,
     undoLimit: 0,
   });
-  subtotalSources.set(h.dependencyGraph, sheets);
+  h.dependencyGraph[subtotalSources] = sheets;
   sheets.forEach((s) => h.addSheet(s.name));
   h.addNamedExpression("TRUE", "=TRUE()");
   h.addNamedExpression("FALSE", "=FALSE()");
@@ -572,7 +572,7 @@ export function calculator() {
         h = createEngine(sheets);
         result = sheets.map(() => [[]]);
       }
-      subtotalSources.set(h.dependencyGraph, sheets);
+      h.dependencyGraph[subtotalSources] = sheets;
       const changes = populate(h, sheets, previous, dynamic);
       dynamic.refresh(h, sheets, changes);
       const next = result.slice(),

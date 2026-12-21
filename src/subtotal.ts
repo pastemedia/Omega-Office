@@ -9,8 +9,10 @@ import {
 } from "hyperformula";
 import { letter } from "./coordinates";
 
-// Keep visibility local to each calculation, including print and export engines.
-export const subtotalSources = new WeakMap<object, any[]>();
+// HyperFormula shares its function registry across module loaders. Use a
+// shared key on each engine graph so the active plugin always sees that
+// engine's sheet metadata even if another loader registered the plugin.
+export const subtotalSources = Symbol.for("omega.sheets.subtotal.sources");
 
 function nested(value: unknown) {
   return (
@@ -44,7 +46,7 @@ class Subtotal extends FunctionPlugin {
     )
       return new CellError(ErrorType.VALUE);
     const op = mode % 100,
-      sheets = subtotalSources.get(this.dependencyGraph);
+      sheets = this.dependencyGraph[subtotalSources];
     let count = 0,
       nonempty = 0,
       min = Infinity,
