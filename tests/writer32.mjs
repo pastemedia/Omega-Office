@@ -73,8 +73,22 @@ export async function writer32(p, dir, native) {
   await p.locator(".dochead").getByText("Export", { exact: true }).click();
   await p.locator(".menu").getByText("DOCX", { exact: true }).click();
   if (!native) await (await download).saveAs(dest);
-  for (let k = 0; k < 100 && !fs.existsSync(dest); k++) await delay(100);
-  const zip = await JSZip.loadAsync(fs.readFileSync(dest));
+  // Electron creates the file before the asynchronous write finishes.
+  // Wait for the end-of-central-directory record, then verify every entry.
+  for (let k = 0; k < 150; k++) {
+    if (fs.existsSync(dest)) {
+      const bytes = fs.readFileSync(dest);
+      if (
+        bytes.length >= 22 &&
+        bytes.readUInt32LE(bytes.length - 22) === 0x06054b50
+      )
+        break;
+    }
+    await delay(100);
+  }
+  const zip = await JSZip.loadAsync(fs.readFileSync(dest), {
+    checkCRC32: true,
+  });
   const xml = await zip.file("word/document.xml").async("string");
   for (const pattern of [
     /w:background[^>]*fffbea/i,
