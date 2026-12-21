@@ -1,3 +1,4 @@
+import { PdfPages } from "./pdfPages";
 import { Reader } from "./reading";
 import { ImportModel } from "./modelImport";
 import { Preserve } from "./preserve";
@@ -293,10 +294,32 @@ function App() {
     file = useRef<HTMLInputElement>(null);
   const p = docs.find((d) => d.id === active);
   const [release, setRelease] = useState("");
+  const [staged, stage] = useState("");
+  const [autoCheck, enableChecks] = useState(localStorage.autoCheck === "yes");
+  const [autoFetch, enableFetch] = useState(localStorage.autoFetch === "yes");
+  async function prepareRelease(tag) {
+    try {
+      if (await window.office.prepareRelease(tag)) {
+        stage(tag);
+        notice("Verified update ready in Settings");
+      } else
+        notice("No eligible Windows installer. View the release for details.");
+    } catch {
+      notice(
+        "Could not verify the update. Automatic downloads require a signed build and matching signed installer.",
+      );
+    }
+  }
   async function checkUpdates(manual = false) {
     try {
       const latest = await window.office.checkRelease();
       setRelease(latest);
+      if (
+        latest &&
+        localStorage.autoFetch === "yes" &&
+        localStorage.autoCheck === "yes"
+      )
+        void prepareRelease(latest);
       if (latest)
         notice("Omega Office " + latest + " is available in Settings");
       else if (manual) notice("No newer stable release published");
@@ -649,6 +672,7 @@ function App() {
             </button>
           ))}
           <div style={{ flex: 1 }} />
+          <PdfPages notice={notice} />
           <ImportModel open={open} notice={notice} />
           {(window as any).office?.officeOriginal && (
             <button
@@ -947,19 +971,57 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.41 · GPL v3 or later</p>
+            <p>Omega Office 0.42 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>
                   <input
                     type="checkbox"
-                    defaultChecked={localStorage.autoCheck === "yes"}
-                    onChange={(e) =>
-                      (localStorage.autoCheck = e.target.checked ? "yes" : "no")
-                    }
+                    checked={autoCheck}
+                    onChange={(e) => {
+                      enableChecks(e.target.checked);
+                      localStorage.autoCheck = e.target.checked ? "yes" : "no";
+                      if (!e.target.checked) {
+                        enableFetch(false);
+                        localStorage.autoFetch = "no";
+                      }
+                    }}
                   />{" "}
                   Check GitHub for updates on startup
                 </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={!autoCheck}
+                    checked={autoFetch && autoCheck}
+                    onChange={(e) => {
+                      enableFetch(e.target.checked);
+                      localStorage.autoFetch = e.target.checked ? "yes" : "no";
+                    }}
+                  />{" "}
+                  Automatically download matching signed updates (up to 500 MiB)
+                </label>
+                <small>
+                  Requires a signed installation. You choose when to install.
+                </small>
+                {release && (
+                  <button
+                    onClick={async () => {
+                      if (staged !== release) return prepareRelease(release);
+                      try {
+                        if (!(await window.office.showRelease(release)))
+                          notice("Check for updates again");
+                      } catch {
+                        notice("Update could not be verified");
+                        stage("");
+                      }
+                    }}
+                  >
+                    {staged === release
+                      ? "Show verified installer"
+                      : "Download and verify update"}
+                  </button>
+                )}
                 <button onClick={() => checkUpdates(true)}>
                   Check for updates
                 </button>

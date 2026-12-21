@@ -1,3 +1,4 @@
+import { pages as checkPages } from "./pages.mjs";
 import { coverage39 } from "./coverage39.mjs";
 import { writer32 } from "./writer32.mjs";
 import { sheets27 } from "./sheets27.mjs";
@@ -12,7 +13,16 @@ import fs from "node:fs";
 import { PDFDocument } from "pdf-lib";
 import { fixture } from "./moduleFixture.mjs";
 import Excel from "exceljs";
-import { Document, Packer, Paragraph, Table, TableCell, TableRow } from "docx";
+import {
+  Document,
+  Packer,
+  Paragraph,
+  Table,
+  TableCell,
+  TableRow,
+  FootnoteReferenceRun,
+  TextRun,
+} from "docx";
 export async function scenarios(p, dir, native = false) {
   const click = (t) => p.getByText(t, { exact: true }).first().click();
   const label = (t) => p.getByLabel(t, { exact: true });
@@ -20,6 +30,7 @@ export async function scenarios(p, dir, native = false) {
     p.locator("main>input").setInputFiles(path.join(dir, name));
   const shot = (name) => p.screenshot({ path: path.join(dir, name + ".png") });
   const home = () => p.getByTitle("Home", { exact: true }).click();
+  await checkPages(p, dir, native);
   await sheets27(p, dir, native);
   await writer32(p, dir, native);
   await writer25(p, dir);
@@ -125,6 +136,9 @@ export async function scenarios(p, dir, native = false) {
   );
   const passage = "Pagination across pages preserves each word. ".repeat(130);
   const longDoc = new Document({
+    footnotes: {
+      1: { children: [new Paragraph("Keep this note with its marker.")] },
+    },
     sections: [
       {
         properties: {
@@ -132,7 +146,14 @@ export async function scenarios(p, dir, native = false) {
         },
         children: [
           new Table({ rows }),
-          new Paragraph({ text: passage, widowControl: true }),
+          new Paragraph({
+            children: [
+              new TextRun(passage.slice(0, 2700)),
+              new FootnoteReferenceRun(1),
+              new TextRun(passage.slice(2700)),
+            ],
+            widowControl: true,
+          }),
           ...Array.from(
             { length: 90 },
             (_, i) =>
@@ -213,6 +234,15 @@ export async function scenarios(p, dir, native = false) {
       path.join(dir, "Long.pdf"),
       await p.pdf({ preferCSSPageSize: true, printBackground: true }),
     );
+  assert.equal(await p.locator(".leaf sup[data-note]").count(), 1);
+  const noteLeaf = p
+    .locator(".leaf")
+    .filter({ has: p.locator("sup[data-note]") });
+  assert.match(
+    await noteLeaf.locator(".footnotes").innerText(),
+    /Keep this note with its marker/,
+  );
+  assert.equal(await p.locator(".leaf .footnotes>div").count(), 1);
   const fragmentsText = await p
     .locator(".leaf .typeset > p")
     .filter({ hasNotText: /^Group / })
@@ -221,7 +251,7 @@ export async function scenarios(p, dir, native = false) {
         const range = document.createRange();
         range.selectNodeContents(n);
         return {
-          text: n.textContent,
+          text: n.textContent.replace("1", ""),
           lines: new Set(
             [...range.getClientRects()]
               .filter((r) => r.width > 0)

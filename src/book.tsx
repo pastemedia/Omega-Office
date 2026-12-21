@@ -545,16 +545,34 @@ export function Book({ data, update, close, name, notice }) {
             if (
               (n.style.breakInside !== "avoid" || !body.childNodes.length) &&
               n.matches("p,div,pre,blockquote") &&
-              !n.querySelector("img,table,sup") &&
-              n.textContent.length > 40
+              !n.querySelector("img,table,svg,video") &&
+              n.textContent.length > 1
             ) {
+              // Range.cloneContents can duplicate a note reference if a cut lands
+              // within its run. Keep the entire marker with the preceding text.
+              const protectedCuts = new Set<number>();
+              const walker = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+              let offset = 0;
+              while (walker.nextNode()) {
+                const text = walker.currentNode as Text;
+                if (
+                  text.parentElement.closest(
+                    "sup,[data-math],[data-ref],[contenteditable=false]",
+                  )
+                )
+                  for (let i = 0; i < text.length; i++)
+                    protectedCuts.add(offset + i);
+                offset += text.length;
+              }
               const boundaries = (granularity: "word" | "grapheme") =>
                 Array.from(
                   new Intl.Segmenter(undefined, { granularity }).segment(
                     n.textContent,
                   ),
                   (v) => v.index,
-                ).slice(1);
+                )
+                  .slice(1)
+                  .filter((index) => !protectedCuts.has(index));
               let cuts = boundaries("word");
               // Long identifiers may have no usable word boundary on a page.
               function fittingCut() {
@@ -607,6 +625,7 @@ export function Book({ data, update, close, name, notice }) {
                 }
               }
               if (best >= 0) {
+                if (turn === 1999) throw Error("Pagination limit reached");
                 const [a, b] = divide(n, cuts[best]);
                 body.append(a);
                 fits();

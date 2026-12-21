@@ -1,4 +1,6 @@
 import "./office-launch.mjs";
+import "./updates.mjs";
+import { verify } from "../desktop/updateFiles.cjs";
 import { scenarios } from "./scenarios.mjs";
 // Launch the packaged app using a temporary Windows user data directory.
 import { _electron as electron } from "playwright-core";
@@ -10,6 +12,11 @@ import path from "node:path";
 if (process.platform !== "win32") throw Error("Run on a Windows x64 machine");
 const profile = mkdtempSync(path.join(tmpdir(), "omega-test-"));
 const executablePath = path.resolve("release/win-unpacked/Omega Office.exe");
+// A plain fixture with an executable suffix must fail Authenticode validation.
+const unsigned = path.join(profile, "unsigned.exe");
+writeFileSync(unsigned, "test fixture");
+await assert.rejects(verify(unsigned, "v0.42.0"), (e) => e.code === 2);
+console.log("Unsigned update refused by Windows signature checks");
 const run = async (task) => {
   const app = await electron.launch({
     executablePath,

@@ -37,7 +37,28 @@ function layout(kind, labels, colors, click) {
     });
   }
   const step = 884 / n;
-  if (kind === "Hierarchy") {
+  if (["Funnel", "Pyramid"].includes(kind)) {
+    const height = 442 / n;
+    for (let i = 0; i < n; i++) {
+      const level = kind === "Funnel" ? n - 1 - i : i;
+      const width = 316 + (level * 530) / (n - 1);
+      box(i, (960 - width) / 2, 49 + i * height, width, height - 7);
+    }
+  } else if (kind === "Matrix") {
+    const cols = n <= 4 ? 2 : 3;
+    for (let i = 0; i < n; i++) {
+      const last = i >= cols;
+      const count = last ? n - cols : cols;
+      const step = 862 / cols;
+      box(
+        i,
+        480 - (step * count) / 2 + (i % cols) * step + 5,
+        last ? 275 : 88,
+        step - 10,
+        177,
+      );
+    }
+  } else if (kind === "Hierarchy") {
     const gap = 884 / (n - 1);
     rect(478, 128, 4, 118);
     rect(38 + gap / 2, 241, 884 - gap, 4);
@@ -120,18 +141,25 @@ export function Diagram({ insert }) {
         <div className="shade">
           <div className="dialog queryBox">
             <h2>Diagram slide</h2>
-            <div className="line10">
-              {["Process", "Timeline", "Hierarchy", "Cycle", "Stairs"].map(
-                (k) => (
-                  <button
-                    key={k}
-                    className={k === kind ? "chosen" : ""}
-                    onClick={() => choose(k)}
-                  >
-                    {k}
-                  </button>
-                ),
-              )}
+            <div className="line10" style={{ flexWrap: "wrap" }}>
+              {[
+                "Process",
+                "Timeline",
+                "Hierarchy",
+                "Cycle",
+                "Stairs",
+                "Funnel",
+                "Pyramid",
+                "Matrix",
+              ].map((k) => (
+                <button
+                  key={k}
+                  className={k === kind ? "chosen" : ""}
+                  onClick={() => choose(k)}
+                >
+                  {k}
+                </button>
+              ))}
             </div>
             <div className="line10">
               <textarea

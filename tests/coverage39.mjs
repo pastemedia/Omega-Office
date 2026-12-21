@@ -206,12 +206,23 @@ export async function coverage39(p, dir, native) {
   await ribbonTool("Slide sorter");
   await p.locator(".prSorter .rail button").first().click();
   await ribbonTab("Home");
+  await p.getByText("Slide master", { exact: true }).click();
+  await label("Footer font").selectOption("Georgia");
+  await p.getByLabel("Deck footer").fill("Internal briefing");
+  await p.getByLabel("Start numbering at").fill("7");
+  await p.getByLabel("Slide numbers", { exact: true }).check();
+  await p.getByLabel("Hide footer and number on first slide").check();
   await label("Project name").fill("Timing");
   const deck = await save("Timing", "pptx");
   for (let i = 1; i <= 4; i++) {
     const xml = await deck
       .file("ppt/slides/slide" + i + ".xml")
       .async("string");
+    if (i === 1) assert.doesNotMatch(xml, /Internal briefing/);
+    else {
+      assert.match(xml, /Internal briefing/);
+      assert.ok(xml.includes("<a:t>" + (6 + i) + "</a:t>"));
+    }
     assert.match(xml, /advTm="8000"/);
     assert.match(xml, /<p:split /);
   }

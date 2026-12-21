@@ -15,8 +15,11 @@ type Entry = {
 };
 async function read(file: File) {
   const ext = file.name.split(".").pop().toLowerCase();
-  if (!["docx", "docm", "xlsx", "xlsm"].includes(ext) || file.size > 64000000)
-    throw Error("Choose a DOCX, DOCM, XLSX or XLSM under 64 MB.");
+  if (
+    !["docx", "docm", "xlsx", "xlsm", "pptx", "pptm"].includes(ext) ||
+    file.size > 64000000
+  )
+    throw Error("Choose a DOCX, DOCM, XLSX, XLSM, PPTX or PPTM under 64 MB.");
   const zip = await JSZip.loadAsync(file);
   const paths = Object.keys(zip.files);
   if (paths.some((p) => /^_xmlsignatures\//i.test(p)))
@@ -42,6 +45,7 @@ async function read(file: File) {
     return doc;
   }
   const entries: Entry[] = [];
+  const slides = ext.startsWith("ppt");
   const word = ext.startsWith("doc");
   const macro = paths.some((p) => /vbaProject\.bin$/i.test(p));
   if (macro && !ext.endsWith("m"))
@@ -56,7 +60,72 @@ async function read(file: File) {
   };
   const book = "xl/workbook.xml";
   let skipped = 0;
-  if (word) {
+  if (slides) {
+    const doc = await xml("ppt/presentation.xml");
+    if (all(doc, "modifyVerifier").length)
+      throw Error("Presentation has editing restrictions.");
+    const ids = all(doc, "sldIdLst")[0];
+    if (!ids) throw Error("Presentation has no slide list.");
+    const rels = async (path) =>
+      new Map(
+        all(await xml(path), "Relationship")
+          .filter((n) => n.getAttribute("TargetMode") !== "External")
+          .map((n) => [n.getAttribute("Id"), n.getAttribute("Target") || ""]),
+      );
+    const links = await rels("ppt/_rels/presentation.xml.rels");
+    async function runs(path: string, label: string) {
+      if (docs.has(path)) return;
+      const root = await xml(path);
+      let count = 0;
+      for (const n of all(root, "t")) {
+        if (
+          !n.textContent ||
+          !/\/drawingml\/(2006\/)?main$/.test(n.namespaceURI)
+        )
+          continue;
+        if (
+          n.parentElement?.localName !== "r" ||
+          n.parentElement.parentElement?.localName !== "p"
+        ) {
+          skipped++;
+          continue;
+        }
+        entries.push({
+          path,
+          label: label + " · Run " + ++count,
+          numeric: false,
+          value: n.textContent,
+          write: (v) => {
+            n.textContent = v;
+          },
+        });
+      }
+    }
+    let page = 0;
+    for (const id of Array.from(ids.children)) {
+      if (id.localName !== "sldId") continue;
+      page++;
+      const rel = Array.from(id.attributes).find(
+        (a) =>
+          a.localName === "id" && a.namespaceURI?.endsWith("/relationships"),
+      );
+      const target = links.get(rel?.value) || "";
+      const part = target.match(/^(?:\/ppt\/)?slides\/(slide\d+\.xml)$/)?.[1];
+      if (!part) {
+        skipped++;
+        continue;
+      }
+      await runs("ppt/slides/" + part, "Slide " + page);
+      const path = "ppt/slides/_rels/" + part + ".rels";
+      if (!zip.file(path)) continue;
+      for (const ref of (await rels(path)).values()) {
+        const note = ref.match(
+          /^(?:\.\.\/|\/ppt\/)notesSlides\/(notesSlide\d+\.xml)$/,
+        )?.[1];
+        if (note) await runs("ppt/notesSlides/" + note, "Notes " + page);
+      }
+    }
+  } else if (word) {
     if (!zip.file("word/document.xml")) throw Error("No Word document found.");
     if (
       zip.file("word/settings.xml") &&
@@ -187,7 +256,7 @@ async function read(file: File) {
       entries[i].write(v);
       changed.add(entries[i].path);
     }
-    if (!word) {
+    if (!word && !slides) {
       const wb = docs.get(book),
         root = wb.documentElement;
       let calc = child(root, "calcPr");
@@ -227,6 +296,7 @@ async function read(file: File) {
     entries,
     macro,
     embeddedModel,
+    slides,
     word,
     save,
     skipped,
@@ -259,7 +329,7 @@ export function Preserve({ notice }) {
         ref={picker}
         hidden
         aria-label="Original Office file"
-        accept=".docx,.docm,.xlsx,.xlsm"
+        accept=".docx,.docm,.xlsx,.xlsm,.pptx,.pptm"
         onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = "";
@@ -307,9 +377,11 @@ export function Preserve({ notice }) {
               </button>
             </div>
             <p>
-              {model.word
-                ? "Edit text runs individually to retain the original formatting. Fields and content controls are excluded."
-                : "Edit stored text and raw numbers. Dates may appear as serial numbers. Formulas and protected sheets are excluded. Recalculate formulas and refresh linked data in Excel."}
+              {model.slides
+                ? "Edit text in slide and speaker note runs. Fields, artwork and slide masters stay in the original package. Check that longer text fits."
+                : model.word
+                  ? "Edit text runs individually to retain the original formatting. Fields and content controls are excluded."
+                  : "Edit stored text and raw numbers. Dates may appear as serial numbers. Formulas and protected sheets are excluded. Recalculate formulas and refresh linked data in Excel."}
             </p>
             <small>
               Other parts, including external links, remain in the copy. Only

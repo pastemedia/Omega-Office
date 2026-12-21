@@ -1883,7 +1883,8 @@ export function SlideView({
             left: it.x / 9.6 + "%",
             top: it.y / 5.4 + "%",
             width: it.w / 9.6 + "%",
-            fontSize: "1.6667cqw",
+            fontSize: it.size / 9.6 + "cqw",
+            fontFamily: it.font,
             fontWeight: 700,
             color: it.color,
           }}
@@ -1976,7 +1977,16 @@ export function Slides({
     commit(
       slides.map((a, i) => {
         const m = a.master || data[0].master;
-        return m ? { ...a, master: { ...m, number: m.number ? i + 1 : 0 } } : a;
+        return m
+          ? {
+              ...a,
+              master: {
+                ...m,
+                first: i === 0,
+                number: m.number ? i + (m.start ?? 1) : 0,
+              },
+            }
+          : a;
       }),
     );
   const master = { color: "#6781ab", footer: "", number: 0, ...data[0].master };
@@ -2335,6 +2345,61 @@ export function Slides({
                   onChange={(e) => apply({ number: +e.target.checked })}
                 />
                 Slide numbers
+              </label>
+              <label>
+                Start numbering at
+                <input
+                  type="number"
+                  min="1"
+                  max="9999"
+                  value={master.start ?? 1}
+                  onChange={(e) =>
+                    apply({
+                      start: Math.min(
+                        9999,
+                        Math.max(1, Math.trunc(+e.target.value)),
+                      ),
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Footer font
+                <select
+                  aria-label="Footer font"
+                  value={master.font || "Arial"}
+                  onChange={(e) => apply({ font: e.target.value })}
+                >
+                  {[
+                    "Arial",
+                    "Georgia",
+                    "Calibri",
+                    "Verdana",
+                    "Times New Roman",
+                  ].map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Footer size
+                <input
+                  type="number"
+                  min="8"
+                  max="24"
+                  value={master.size ?? 16}
+                  onChange={(e) =>
+                    apply({ size: Math.min(24, Math.max(8, +e.target.value)) })
+                  }
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!master.hideFirst}
+                  onChange={(e) => apply({ hideFirst: e.target.checked })}
+                />
+                Hide footer and number on first slide
               </label>
               <button
                 onClick={() =>

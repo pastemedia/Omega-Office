@@ -384,14 +384,15 @@ declare global {
 }
 export function decoration(s) {
   const m = s.master;
-  if (!m) return [];
+  if (!m || (m.hideFirst && m.first)) return [];
   return [
     m.footer && {
       x: 36,
       y: 498,
       w: 820,
       h: 26,
-      size: 16,
+      size: m.size ?? 16,
+      font: m.font,
       color: m.color,
       text: m.footer,
     },
@@ -400,7 +401,8 @@ export function decoration(s) {
       y: 498,
       w: 60,
       h: 26,
-      size: 16,
+      size: m.size ?? 16,
+      font: m.font,
       color: m.color,
       text: String(m.number),
     },

@@ -1,4 +1,4 @@
-# Omega Office 0.41.0
+# Omega Office 0.42.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,13 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## File preservation and print tools in 0.42
+
+- Home → Edit a copy supports targeted PPTX and PPTM slide and note edits. It leaves unrelated package parts alone, including media, master definitions, animations and any VBA project. Only use trusted files. Regular Slides export still rebuilds the deck.
+- Organize PDF combines, extracts, duplicates, rotates and reorders page ranges. Use simple unsigned documents. Forms are excluded and document-level links, tags and outlines can be lost.
+- Writer book layout can split long paragraphs containing footnotes while keeping the note on the page with its reference. Slides adds funnel, pyramid and matrix diagrams, footer fonts, numbering offsets and a first-slide exception.
+- Settings offers optional automatic downloads from the official GitHub release. A signed installation, a matching publisher certificate and timestamp, a matching version and a GitHub SHA-256 asset digest are required. The app checks the installer before showing it in Explorer. Installation remains manual. Unsigned previews can use View release.
 
 ## Recording and calculation updates in 0.41
 
@@ -353,7 +360,7 @@ After building, run `node tests/desk.mjs` on Linux with Chromium. The Windows st
 
 ### Keep the original Office package
 
-Choose **Edit a copy** on Home to make targeted changes to a trusted DOCX, DOCM, XLSX or XLSM. Search for an original value, paragraph or cell address. Change text or numeric values and choose **Save edited copy**. Use a different filename. Changes in this dialog are temporary until saved.
+Choose **Edit a copy** on Home to make targeted changes to a trusted DOCX, DOCM, XLSX, XLSM, PPTX or PPTM. Search for an original value, paragraph or cell address. Change text or numeric values and choose **Save edited copy**. Use a different filename. Changes in this dialog are temporary until saved.
 
 - Writer lists separate text runs, including ordinary headers and footers. Word can split a sentence across several runs. Field results and content controls are excluded.
 - Sheets edits stored text and numeric inputs. It skips protected sheets, formulas and rich text. Dates can appear as serial numbers. The workbook requests a full recalculation on open. Check links, validation, dependent formulas, pivot caches and data refresh in Excel.

@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld(
     [
       "checkRelease",
       "visitRelease",
+      "prepareRelease",
+      "showRelease",
       "officeOriginal",
       "writerCapture",
       "writerView",
