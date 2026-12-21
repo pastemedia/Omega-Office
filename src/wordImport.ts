@@ -1,3 +1,4 @@
+import { readColumns } from "./writerColumns";
 import { restorePictures } from "./pictureLayout";
 import { loadSources } from "./bibliography";
 import { colorRef } from "./liveTheme";
@@ -48,6 +49,7 @@ export async function richWord(zip, xml, m, layout) {
       ] || "Next page";
     const run = xml.createElementNS(p.namespaceURI, "w:r"),
       t = xml.createElementNS(p.namespaceURI, "w:t");
+    const columns = readColumns(all(next, "cols")[0]);
     t.textContent = mark({
       section,
       paper:
@@ -77,7 +79,9 @@ export async function richWord(zip, xml, m, layout) {
       restart: all(next, "pgNumType")[0]?.getAttribute("w:start") ?? "",
       numberFormat:
         all(next, "pgNumType")[0]?.getAttribute("w:fmt") ?? "decimal",
-      cols: all(next, "cols")[0]?.getAttribute("w:num") || "1",
+      cols: String(columns.columns),
+      colgap: String(columns.columnGapTwips),
+      colsep: String(columns.columnSeparator),
       land: String(
         all(next, "pgSz")[0]?.getAttribute("w:orient") === "landscape" ||
           Number(all(next, "pgSz")[0]?.getAttribute("w:w")) >
@@ -471,12 +475,13 @@ export async function richWord(zip, xml, m, layout) {
         } else if (
           node.localName === "footnoteReference" ||
           node.localName === "endnoteReference" ||
-          (node.localName === "br" && node.getAttribute("w:type") === "page")
+          (node.localName === "br" &&
+            ["page", "column"].includes(node.getAttribute("w:type")))
         ) {
           const t = xml.createElementNS(r.namespaceURI, "w:t");
           t.textContent = mark(
             node.localName === "br"
-              ? { page: true }
+              ? { page: true, column: node.getAttribute("w:type") === "column" }
               : {
                   end: node.localName === "endnoteReference",
                   note:
@@ -539,7 +544,10 @@ export async function richWord(zip, xml, m, layout) {
         }
         if (item.page) {
           const b = document.createElement("hr");
-          b.dataset.break = "1";
+          if (item.column) {
+            b.dataset.columnBreak = "1";
+            b.title = "Column break";
+          } else b.dataset.break = "1";
           return b;
         }
         if (item.note) {
@@ -582,7 +590,9 @@ export async function richWord(zip, xml, m, layout) {
   }
   // A Word break can occur inside a formatted run or hyperlink. Split
   // through all inline ancestors while retaining formatting on either side.
-  for (const hr of root.querySelectorAll("hr[data-break],hr[data-section]")) {
+  for (const hr of root.querySelectorAll(
+    "hr[data-break],hr[data-section],hr[data-column-break]",
+  )) {
     const block = hr.closest("p,h1,h2,h3,h4,h5,h6");
     if (!block) continue;
     while (hr.parentElement !== block) {

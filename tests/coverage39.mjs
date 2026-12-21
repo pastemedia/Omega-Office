@@ -3,7 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { Document, Paragraph, Packer, MultiplePagesType } from "docx";
+import {
+  Document,
+  Paragraph,
+  Packer,
+  MultiplePagesType,
+  TextRun,
+  PageBreak,
+  ColumnBreak,
+} from "docx";
 import Excel from "exceljs";
 import JSZip from "jszip";
 import { PDFDocument } from "pdf-lib";
@@ -169,6 +177,88 @@ export async function coverage39(p, dir, native) {
     "Four-page DOCX breaks, mirrored margins and side and top gutters passed",
   );
   await home();
+  const columnsFile = path.join(dir, "Columns.docx");
+  const sections = [2, 3].map((count) => ({
+    properties: {
+      column: {
+        count,
+        space: count === 2 ? 720 : 360,
+        equalWidth: true,
+        separate: count === 2,
+      },
+      page: {
+        size:
+          count === 2
+            ? { width: 11906, height: 16838 }
+            : { width: 12240, height: 15840 },
+      },
+    },
+    children: Array.from(
+      { length: count * 2 },
+      (_, i) =>
+        new Paragraph({
+          pageBreakBefore: i === count && count === 2,
+          children: [
+            ...(i % count
+              ? [new ColumnBreak()]
+              : i === count && count === 3
+                ? [new PageBreak()]
+                : []),
+            new TextRun("Column " + (i + 1)),
+          ],
+        }),
+    ),
+  }));
+  fs.writeFileSync(
+    columnsFile,
+    await Packer.toBuffer(new Document({ sections })),
+  );
+  const checkColumns = async (file) => {
+    await load(file);
+    await marker.waitFor();
+    assert.equal(await body.locator("hr[data-column-break]").count(), 6);
+    assert.equal(await body.locator("hr[data-break]").count(), 1);
+    assert.equal(await marker.getAttribute("data-colgap"), "360");
+    assert.equal(await marker.getAttribute("data-colsep"), "false");
+    assert.deepEqual(
+      await body.evaluate((el) => [
+        el.style.columnCount,
+        el.style.columnGap,
+        el.style.columnRuleStyle,
+      ]),
+      ["2", "48px", "solid"],
+    );
+    const bytes = native
+      ? new Uint8Array(
+          await p.evaluate(async () =>
+            Array.from(await window.office.printBytes()),
+          ),
+        )
+      : await p.pdf({ preferCSSPageSize: true });
+    const pages = (await PDFDocument.load(bytes)).getPages();
+    assert.equal(pages.length, 4);
+    for (const [i, page] of pages.entries())
+      assert.ok(Math.abs(page.getWidth() - (i < 2 ? 595 : 612)) < 2);
+    assert.equal(await p.locator(".printManuscript").count(), 0);
+  };
+  await checkColumns(columnsFile);
+  await label("Project name").fill("ColumnsExport");
+  p.once("dialog", (d) => d.accept());
+  const columnExport = await save("ColumnsExport", "docx");
+  const columnXml = await columnExport
+    .file("word/document.xml")
+    .async("string");
+  assert.equal((columnXml.match(/<w:br w:type="column"/g) || []).length, 6);
+  for (const [i, cols] of columnXml.match(/<w:cols [^>]+/g).entries()) {
+    assert.ok(cols.includes('w:space="' + (i === 0 ? 720 : 360) + '"'));
+    assert.ok(cols.includes('w:num="' + (i === 0 ? 2 : 3) + '"'));
+  }
+  await home();
+  await checkColumns(path.join(dir, "ColumnsExport.docx"));
+  await home();
+  console.log(
+    "Two and three columns, separators, spacing and four physical PDF pages survived DOCX round trip",
+  );
   const sample = path.join(dir, "Proofing.txt");
   fs.writeFileSync(sample, "Bonjour français España qzxjkk");
   await load(sample);

@@ -28,6 +28,8 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
   const [cols, setCols] = useState(2),
     [land, turn] = useState(false),
     [space, inset] = useState(18),
+    [gap, setGap] = useState(data.columnGapTwips ?? 390),
+    [separator, setSeparator] = useState(!!data.columnSeparator),
     [binding, setBinding] = useState(data.gutterTwips ?? 0),
     [restart, start] = useState(""),
     [format, numbering] = useState("decimal"),
@@ -47,6 +49,8 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
       const hr = document.createElement("hr");
       hr.dataset.section = kind;
       hr.dataset.cols = String(cols);
+      hr.dataset.colgap = String(gap);
+      hr.dataset.colsep = String(separator);
       hr.dataset.land = String(land);
       hr.dataset.margin = String(space);
       hr.dataset.twipsgutter = String(binding);
@@ -95,6 +99,33 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
           ))}
         </select>
       </label>
+      {cols > 1 && (
+        <>
+          <label>
+            Section column gap (pt)
+            <input
+              type="number"
+              min={0}
+              max={720}
+              step={0.05}
+              value={gap / 20}
+              onChange={(e) =>
+                setGap(
+                  Math.round(Math.min(720, Math.max(0, +e.target.value)) * 20),
+                )
+              }
+            />
+          </label>
+          <label>
+            Section column separator
+            <input
+              type="checkbox"
+              checked={separator}
+              onChange={(e) => setSeparator(e.target.checked)}
+            />
+          </label>
+        </>
+      )}
       <label>
         Landscape
         <input
@@ -194,6 +225,8 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
           <button
             onClick={() => {
               hr.dataset.cols = String(cols);
+              hr.dataset.colgap = String(gap);
+              hr.dataset.colsep = String(separator);
               hr.dataset.land = String(land);
               hr.dataset.margin = String(space);
               for (const side of ["left", "right", "top", "bottom"])

@@ -2890,3 +2890,16 @@ body:has(.quiet) .dochead {
 .captureDialog .row {
   justify-content: flex-end;
 }
+.page hr[data-column-break] {
+  border: 0;
+  border-top: 1px dotted #4480a0;
+  margin: 12px auto;
+  break-after: column;
+}
+@media print {
+  .page hr[data-column-break] {
+    border: 0;
+    margin: 0;
+    height: 0;
+  }
+}

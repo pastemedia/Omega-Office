@@ -1,3 +1,4 @@
+import { readColumns, gapTwips } from "./writerColumns";
 import { addSound, readSound } from "./transitionSound";
 import { readTransition, transitionXml } from "./transitions";
 import { readSlideTiming, addSlideTiming } from "./pptxTiming";
@@ -264,7 +265,10 @@ export async function openFile(file: File) {
       )
         layout.pageBorder = "#" + border;
       if (tag("lnNumType")) layout.lineNumbers = true;
-      layout.columns = Math.min(3, +tag("cols")?.getAttribute("w:num") || 1);
+      Object.assign(
+        layout,
+        readColumns(tag("sectPr")?.getElementsByTagNameNS("*", "cols")[0]),
+      );
       const relsDoc = new DOMParser().parseFromString(
         (await zip.file("word/_rels/document.xml.rels")?.async("string")) ||
           "<r/>",
@@ -709,6 +713,8 @@ export async function word(d: any, reviewer = "") {
         restart: n.dataset.restart,
         numberFormat: n.dataset.numberFormat,
         running: n.dataset.running,
+        columnGapTwips: gapTwips(n.dataset.colgap),
+        columnSeparator: n.dataset.colsep === "true",
         columns: [1, 2, 3].includes(+n.dataset.cols) ? +n.dataset.cols : 1,
         paper: n.dataset.paper || d.paper,
         sectionInsets: Object.fromEntries(
@@ -823,9 +829,20 @@ export async function word(d: any, reviewer = "") {
       runs.push(new D.CommentRangeEnd(id), new D.CommentReference(id));
       return;
     }
-    if (t === "HR" && n.hasAttribute("data-break")) {
+    if (
+      t === "HR" &&
+      (n.hasAttribute("data-break") || n.hasAttribute("data-column-break"))
+    ) {
       flush();
-      children.push(new D.Paragraph({ children: [new D.PageBreak()] }));
+      children.push(
+        new D.Paragraph({
+          children: [
+            n.hasAttribute("data-column-break")
+              ? new D.ColumnBreak()
+              : new D.PageBreak(),
+          ],
+        }),
+      );
       return;
     }
     if (
@@ -1359,7 +1376,14 @@ export async function word(d: any, reviewer = "") {
       comments: comments.length ? { children: comments } : undefined,
       features: { updateFields: true },
       sections: [
-        { at: 0, columns: d.columns, landscape: d.landscape, margin },
+        {
+          at: 0,
+          columns: d.columns,
+          columnGapTwips: d.columnGapTwips,
+          columnSeparator: d.columnSeparator,
+          landscape: d.landscape,
+          margin,
+        },
         ...parts,
       ].map((part, i) => {
         const content = children.slice(part.at, parts[i]?.at);
@@ -1388,7 +1412,12 @@ export async function word(d: any, reviewer = "") {
               ? { countBy: 1, restart: D.LineNumberRestartFormat.NEW_PAGE }
               : undefined,
             titlePage: !i && d.titlePage,
-            column: { count: part.columns ?? 1, space: 390, equalWidth: true },
+            column: {
+              count: part.columns ?? 1,
+              space: gapTwips(part.columnGapTwips),
+              separate: !!part.columnSeparator,
+              equalWidth: true,
+            },
             page: {
               borders: d.pageBorder
                 ? Object.fromEntries(

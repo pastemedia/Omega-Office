@@ -168,6 +168,13 @@ export function validate(p) {
       );
     for (const name of ["mirrorMargins", "gutterAtTop"])
       valid(d[name] == null || typeof d[name] === "boolean");
+    valid(
+      d.columnGapTwips == null ||
+        (Number.isInteger(d.columnGapTwips) &&
+          d.columnGapTwips >= 0 &&
+          d.columnGapTwips <= 14400),
+    );
+    valid(d.columnSeparator == null || typeof d.columnSeparator === "boolean");
     d.margin = Number(d.margin) || 70;
   }
   if (p.type === 1) {

@@ -1,3 +1,4 @@
+import { columnLayout } from "./writerColumns";
 import { useLayoutEffect } from "react";
 // Word stores the binding allowance separately from its four margins.
 // Apply it once, then swap the inside and outside edges on verso pages.
@@ -39,7 +40,14 @@ export function usePrintSections(el, data, book) {
     function print() {
       clear();
       const root = el.current;
-      if (!root?.querySelector(":scope > hr[data-section]")) return;
+      if (
+        !root ||
+        (!(data.columns > 1) &&
+          !root.querySelector(
+            ":scope > hr[data-section],:scope > hr[data-column-break]",
+          ))
+      )
+        return;
       copy = root.cloneNode(false);
       copy.removeAttribute("contenteditable");
       copy.classList.add("printManuscript");
@@ -48,14 +56,41 @@ export function usePrintSections(el, data, book) {
       let part = document.createElement("section"),
         id = 0,
         last = "";
-      part.style.columnCount = data.columns > 1 ? String(data.columns) : "auto";
+      Object.assign(part.style, columnLayout(data));
       copy.append(part);
       for (const node of root.childNodes) {
         if (node.nodeType !== 1 || !node.matches("hr[data-section]")) {
-          part.append(node.cloneNode(true));
+          // Chromium can consume a forced page break as a column boundary.
+          // Restart the column container on the next physical sheet instead.
+          const child = node.cloneNode(true);
+          if (
+            node instanceof HTMLElement &&
+            part.style.columnCount === "auto" &&
+            node.matches("hr[data-column-break]")
+          )
+            child.style.breakAfter = "page";
+          if (
+            part.style.columnCount !== "auto" &&
+            node instanceof HTMLElement
+          ) {
+            const manual = node.matches("hr[data-break]");
+            if (
+              manual ||
+              (node.style.breakBefore === "page" && part.childNodes.length)
+            ) {
+              if (!part.childNodes.length)
+                part.append(document.createElement("br"));
+              part = part.cloneNode(false) as HTMLElement;
+              part.style.breakBefore = "page";
+              copy.append(part);
+              if (manual) continue;
+              child.style.breakBefore = "auto";
+            }
+          }
+          part.append(child);
           continue;
         }
-        const { land, cols, section } = node.dataset;
+        const { land, section } = node.dataset;
         part = document.createElement("section");
         if (section !== "Continuous") {
           last = "omegaSection" + ++id;
@@ -80,8 +115,7 @@ export function usePrintSections(el, data, book) {
                 : "page";
         }
         if (last) part.style.page = last;
-        part.style.columnCount = [2, 3].includes(+cols) ? cols : "auto";
-        part.style.columnGap = "26px";
+        Object.assign(part.style, columnLayout(data, node));
         copy.append(part);
       }
       root.classList.add("screenManuscript");

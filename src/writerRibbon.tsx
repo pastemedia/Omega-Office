@@ -456,6 +456,15 @@ export function WriterRibbon(props) {
               {actions("Pages", [
                 [FilePlus2, "Page break", pageBreak],
                 [
+                  Columns2,
+                  "Column break",
+                  () =>
+                    cmd(
+                      "insertHTML",
+                      '<hr data-column-break="1" title="Column break"><p><br></p>',
+                    ),
+                ],
+                [
                   File,
                   "Blank page",
                   () =>
@@ -565,9 +574,21 @@ export function WriterRibbon(props) {
                 [
                   Columns2,
                   "Columns",
-                  () => patch({ columns: ((data.columns || 1) % 3) + 1 }),
+                  () => {
+                    patch({ columns: ((data.columns || 1) % 3) + 1 });
+                    inspect("", "Page & typography");
+                  },
                 ],
                 [FilePlus2, "Page break", pageBreak],
+                [
+                  Columns2,
+                  "Column break",
+                  () =>
+                    cmd(
+                      "insertHTML",
+                      '<hr data-column-break="1" title="Column break"><p><br></p>',
+                    ),
+                ],
                 [
                   WrapText,
                   "Hyphenation",

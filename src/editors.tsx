@@ -1,3 +1,4 @@
+import { columnLayout } from "./writerColumns";
 import { soundData } from "./transitionSound";
 import { schedule } from "./animationSchedule";
 import { entrances } from "./entrances";
@@ -137,8 +138,7 @@ export function Writer({
   const layout: any = {
     width,
     minHeight: height,
-    columnCount: data.columns > 1 ? data.columns : "auto",
-    columnGap: 26,
+    ...columnLayout(data),
     fontFamily: (data.font ?? "Arial") + "," + fallbacks,
     fontSize: data.points ? data.points + "pt" : "12pt",
     lineHeight: data.spacing ?? 1.55,
@@ -482,6 +482,38 @@ export function Writer({
                 ))}
               </select>
             </label>
+            {data.columns > 1 && (
+              <>
+                <label>
+                  Column gap (pt)
+                  <input
+                    type="number"
+                    min={0}
+                    max={720}
+                    step={0.05}
+                    value={(data.columnGapTwips ?? 390) / 20}
+                    onChange={(e) =>
+                      update({
+                        ...data,
+                        columnGapTwips: Math.round(
+                          Math.min(720, Math.max(0, +e.target.value)) * 20,
+                        ),
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Line between columns
+                  <input
+                    type="checkbox"
+                    checked={!!data.columnSeparator}
+                    onChange={(e) =>
+                      update({ ...data, columnSeparator: e.target.checked })
+                    }
+                  />
+                </label>
+              </>
+            )}
             <input
               aria-label="Header"
               placeholder="Header"

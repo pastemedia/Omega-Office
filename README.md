@@ -1,4 +1,4 @@
-# Omega Office 0.69.0
+# Omega Office 0.70.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,14 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Writer column layout in 0.70
+
+Use **Layout → Columns** to cycle between one, two and three columns. In Page & typography, set the gap in points and optionally add a line between columns. Use **Layout → Column break** to move the following text to the next column. **Page break** starts a new physical page. In a single column, a column break also advances to the next printed page.
+
+The first section uses the document controls. Later sections can have their own gap and separator in Sections. DOCX import and export preserve explicit page and column breaks, including breaks inside formatted runs. When printing a document with multiple sections, Writer uses the column count and spacing of each section. The scrolling editor uses the first section's column layout. Book layout uses its own linked frames.
+
+Writer uses equal-width columns and supports up to three. Unequal column widths, complex nested breaks, and automatic balancing can differ from Word. Review the PDF before printing.
 
 ## Writer binding margins in 0.69
 
