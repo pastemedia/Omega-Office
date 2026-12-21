@@ -23,7 +23,7 @@ module.exports = async ({ appOutDir }) => {
         OriginalFilename: "Omega Office.exe",
       },
     );
-    vi.setProductVersion(0, 65, 0, 0, 1033);
+    vi.setProductVersion(0, 66, 0, 0, 1033);
     vi.outputToResourceEntries(res.entries);
   }
   res.outputResource(exe);

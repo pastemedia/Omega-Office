@@ -141,6 +141,38 @@ try {
           test("ODDLPRICE(" + lastArgs + y + tail, price);
           test("ODDLYIELD(" + lastArgs + price + tail, y);
         }
+  for (const [expr, want] of [
+    ['VALUE("($1,234.50)")', -1234.5],
+    ['VALUE("₹1,500")', 1500],
+    ['VALUE("2.5E-2%")', 0.00025],
+    ['VALUE("12:30 PM")', 12.5 / 24],
+    ['VALUE("2024-02-29 06:00")', 45351.25],
+    ['VALUE("02/29/1900")', 60],
+    ['VALUE("1900-01-01")', 1],
+    ['VALUE("2025-02-29")', "#VALUE!"],
+    ['VALUE("1,2,34")', "#VALUE!"],
+    ['VALUE("12:60")', "#VALUE!"],
+    ['VALUE("not a number")', "#VALUE!"],
+    ['VALUE("")', "#VALUE!"],
+    ['NUMBERVALUE("2,5E+3%",",",".")', 25],
+    ["PERMUT(100,3)", 970200],
+    ["PERMUT(6.9,2.5)", 30],
+    ["PERMUT(5,0)", 1],
+    ["PERMUT(3,4)", "#NUM!"],
+    ["PERMUT(200,200)", "#NUM!"],
+    ["BINOM.DIST.RANGE(60,0.75,48,50)", 0.18639015219557564],
+    ["BINOM.DIST.RANGE(10,0.5,3)", 120 / 1024],
+    ["BINOM.DIST.RANGE(1000,0.5,500)", 0.0252250181783608],
+    ["BINOM.DIST.RANGE(100,0.5,100)*2^100", 1],
+    ["BINOM.DIST.RANGE(10,0,0,2)", 1],
+    ["BINOM.DIST.RANGE(10,1,1,9)", 0],
+    ["BINOM.DIST.RANGE(10,1.1,1,2)", "#NUM!"],
+    ["BINOM.DIST.RANGE(5,0.1,3,2)", "#NUM!"],
+  ])
+    test(expr, want);
+  test('VALUE("₹12,34,567.89")', 1234567.89);
+  test('NUMBERVALUE("1.23",","," ")', "#VALUE!");
+  test("PERMUT(10,7)", 604800);
   const values = calc.run([{ name: "Finance", cells }])[0];
   for (const [i, [formula, expected]] of cases.entries()) {
     const actual = values[i]?.[5];

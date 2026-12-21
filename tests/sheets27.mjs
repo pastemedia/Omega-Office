@@ -43,6 +43,9 @@ export async function sheets27(p, dir, native) {
     G14: "_xlfn.XLOOKUP(2,B1:C1,B2:C4)",
     H14: '_xlfn.XMATCH("nor*",A8:A11,2,-1)',
     E16: "_xlfn._xlws.SORT(B8:C10,2,-1,TRUE)",
+    N4: 'VALUE("1,234.50")',
+    N5: "PERMUT(10,B8)",
+    N6: "_xlfn.BINOM.DIST.RANGE(60,0.75,48,50)",
     M1: "PRICE(" + bondDates + ",0.0575,0.065,100,2,0)",
     M2: "YIELD(" + bondDates + ",0.0575,M1,100,2,0)",
     M3: "DURATION(" + bondDates + ",0.0575,0.065,2)",
@@ -121,6 +124,9 @@ export async function sheets27(p, dir, native) {
       F16: 2,
       E18: 15,
       F18: 6,
+      N4: 1234.5,
+      N5: 90,
+      N6: 0.18639015219557564,
       M1: 94.6343616213,
       M2: 0.065,
       M3: 7.4164846964,
@@ -315,6 +321,7 @@ export async function sheets27(p, dir, native) {
     .locator(".auditPane strong")
     .getByText("29", { exact: true })
     .waitFor();
+  assert.equal(await label("N5").inputValue(), "3628800");
   await label("B8").fill("2");
   await p.getByTitle("Close audit").click();
   await tab("Home");
@@ -434,9 +441,15 @@ export async function sheets27(p, dir, native) {
   );
   assert.equal(sheet.getCell("K1").formula, 'DSUM(A7:C11,"Qty",A13:C15)');
   assert.equal(sheet.getCell("K1").result, 12);
+  assert.equal(
+    sheet.getCell("N6").formula,
+    "_xlfn.BINOM.DIST.RANGE(60,0.75,48,50)",
+  );
+  assert.equal(sheet.getCell("N5").result, 90);
   await home();
   await open("Regression.xlsx");
   await check();
+  console.log("VALUE, PERMUT and BINOM.DIST.RANGE passed XLSX round trip");
   console.log(
     "XLOOKUP spills, wildcard XMATCH and horizontal SORT survived XLSX export and reopen",
   );

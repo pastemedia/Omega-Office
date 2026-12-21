@@ -1,3 +1,5 @@
+import { valueText } from "./numericText";
+import { binomialRange } from "./binomial";
 import { internalReturn } from "./returns";
 import {
   HyperFormula,
@@ -71,6 +73,12 @@ class Statistics extends FunctionPlugin {
       repeatLastArgs: 2,
     },
     TRIMMEAN: { method: "stat", parameters: [r, n] },
+    VALUE: { method: "stat", parameters: [s] },
+    "BINOM.DIST.RANGE": {
+      method: "binomial",
+      parameters: [n, n, n, { ...n, optionalArg: true }],
+    },
+    PERMUT: { method: "stat", parameters: [n, n] },
     PERMUTATIONA: { method: "stat", parameters: [n, n] },
     KURT: {
       method: "kurt",
@@ -429,10 +437,31 @@ class Statistics extends FunctionPlugin {
       },
     );
   }
+  binomial(ast, state) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata(ast.procedureName),
+      (n, p, a, b) => binomialRange(n, p, a, b) ?? fail(ErrorType.NUM),
+    );
+  }
   stat(ast, state) {
     const name = ast.procedureName;
     return this.runFunction(ast.args, state, this.metadata(name), (a, b, c) => {
       try {
+        if (name === "VALUE") return valueText(a) ?? fail();
+        if (name === "PERMUT") {
+          let items = Math.trunc(a),
+            take = Math.trunc(b),
+            product = 1;
+          if (items <= 0 || take < 0 || items < take)
+            return fail(ErrorType.NUM);
+          while (take-- > 0) {
+            product *= items--;
+            if (!Number.isFinite(product)) return fail(ErrorType.NUM);
+          }
+          return product;
+        }
         if (name === "PERMUTATIONA") {
           if (a < 0 || b < 0) return fail(ErrorType.NUM);
           const v = Math.trunc(a) ** Math.trunc(b);
@@ -454,14 +483,20 @@ class Statistics extends FunctionPlugin {
           if (!b || !c || b[0] === c[0]) return fail();
           const t = a.replace(/\s/g, ""),
             pct = t.match(/%+$/)?.[0].length || 0;
-          const parts = t.slice(0, t.length - pct).split(b[0]);
+          const body = t.slice(0, t.length - pct);
+          if (!body) return t ? fail() : 0;
+          const exponent = /[eE][+-]?\d+$/.exec(body)?.[0] ?? "";
+          const parts = body
+            .slice(0, body.length - exponent.length)
+            .split(b[0]);
           if (parts.length > 2 || parts[1]?.includes(c[0])) return fail();
           parts[0] = parts[0].split(c[0]).join("");
+          if (parts.some((part) => part.includes("."))) return fail();
           const v = parts.join(".");
           return v === ""
-            ? 0
+            ? fail()
             : /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(v)
-              ? Number(v) / 100 ** pct
+              ? Number(v + exponent) / 100 ** pct
               : fail();
         }
         if (name.startsWith("PERCENTRANK")) {

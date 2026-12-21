@@ -826,6 +826,10 @@ export function SheetRibbon(p) {
                   Text: [
                     "TEXT",
                     "TEXTJOIN",
+                    "VALUE",
+                    "NUMBERVALUE",
+                    "TEXTBEFORE",
+                    "TEXTAFTER",
                     "DOLLAR",
                     "FIXED",
                     "LEFT",
@@ -850,7 +854,18 @@ export function SheetRibbon(p) {
                     "FILTER",
                     "SORT",
                   ],
-                  Math: ["SUM", "SUMIF", "ROUND", "ABS", "SQRT", "PRODUCT"],
+                  Math: [
+                    "PERMUT",
+                    "PERMUTATIONA",
+                    "BINOM.DIST",
+                    "BINOM.DIST.RANGE",
+                    "SUM",
+                    "SUMIF",
+                    "ROUND",
+                    "ABS",
+                    "SQRT",
+                    "PRODUCT",
+                  ],
                 }).map(([category, list]) => (
                   <label className="srCategory" key={category}>
                     <FunctionSquare />

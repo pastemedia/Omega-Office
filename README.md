@@ -1,4 +1,4 @@
-# Omega Office 0.65.0
+# Omega Office 0.66.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,12 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Sheets formulas in 0.66
+
+Under Formulas → Text, use `VALUE("₹12,34,567.89")` to convert grouped numbers to a numeric cell. VALUE recognizes Western and Indian comma grouping, decimal points, common currency symbols, percentages, accounting negatives, scientific notation, ISO dates, month/day/year with four-digit years and clock times. It uses the Excel 1900 calendar and fixed punctuation. Use NUMBERVALUE for other separators, including scientific notation such as 2,5E3.
+
+Under Formulas → Math, PERMUT counts ordered selections without replacement. BINOM.DIST.RANGE returns an inclusive binomial probability, or a single probability when the upper limit is omitted. This version supports up to one million trials. Larger counts return #NUM!.
 
 ## Transition sounds in Slides
 
