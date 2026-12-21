@@ -10,7 +10,7 @@ import { place } from "./pictureLayout";
 import { numberNotes } from "./noteManager";
 import { LineGutter } from "./lineGutter";
 import { pageArt } from "./pageArt";
-import { usePrintSections } from "./pagination";
+import { usePrintSections, pageInsets, mirrorRule } from "./pagination";
 import { Diagram, Timing, animateItem, AnimationPane } from "./diagram";
 import { WorkbookFind } from "./checks";
 import { Search as FindCells } from "lucide-react";
@@ -133,13 +133,11 @@ export function Writer({
 
   const dimensions = data.paper === "Letter" ? [816, 1056] : [794, 1123];
   const [width, height] = data.landscape ? dimensions.reverse() : dimensions;
-  const inset = ["top", "right", "bottom", "left"]
-    .map((k) => Number(data.insets?.[k] ?? data.margin) + "px")
-    .join(" ");
+  const inset = pageInsets(data);
   const layout: any = {
     width,
     minHeight: height,
-    columnCount: data.columns || 1,
+    columnCount: data.columns > 1 ? data.columns : "auto",
     columnGap: 26,
     fontFamily: (data.font ?? "Arial") + "," + fallbacks,
     fontSize: data.points ? data.points + "pt" : "12pt",
@@ -298,6 +296,7 @@ export function Writer({
                   : "counter(page)"
                 : "none") +
               "}}" +
+              mirrorRule(data) +
               (data.titlePage
                 ? '@page :first{@top-left{content:"' +
                   cssString(data.firstHeader) +
@@ -610,9 +609,59 @@ export function Writer({
             </label>
             <details>
               <summary>Individual margins</summary>
+              <label>
+                Mirror margins
+                <input
+                  type="checkbox"
+                  checked={!!data.mirrorMargins}
+                  onChange={(e) =>
+                    update({ ...data, mirrorMargins: e.target.checked })
+                  }
+                />
+              </label>
+              <label>
+                Binding gutter (mm)
+                <input
+                  type="number"
+                  min={0}
+                  max={254}
+                  step={0.01}
+                  value={Number(
+                    (((data.gutterTwips || 0) * 25.4) / 1440).toFixed(2),
+                  )}
+                  onChange={(e) =>
+                    update({
+                      ...data,
+                      gutterTwips: Math.round(
+                        (Math.max(0, Math.min(254, +e.target.value)) * 1440) /
+                          25.4,
+                      ),
+                    })
+                  }
+                />
+              </label>
+              {!data.mirrorMargins && (
+                <label>
+                  Gutter at top
+                  <input
+                    type="checkbox"
+                    checked={!!data.gutterAtTop}
+                    onChange={(e) =>
+                      update({ ...data, gutterAtTop: e.target.checked })
+                    }
+                  />
+                </label>
+              )}
+              <small>
+                These margins apply to the first section. Mirroring swaps inside
+                and outside margins on even pages in print and PDF.
+              </small>
               {["left", "right", "top", "bottom"].map((side) => (
                 <label key={side}>
-                  {side} (px)
+                  {data.mirrorMargins
+                    ? { left: "Inside", right: "Outside" }[side] || side
+                    : side}{" "}
+                  (px)
                   <input
                     type="number"
                     min="0"

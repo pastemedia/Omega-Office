@@ -1,4 +1,4 @@
-# Omega Office 0.68.0
+# Omega Office 0.69.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,14 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Writer binding margins in 0.69
+
+Choose **Layout → Margins → Individual margins**. Enter a binding gutter in millimetres. Enable **Mirror margins** for facing pages. The inside edge is on the left of odd pages and the right of even pages. For top-bound pages, turn mirroring off and enable **Gutter at top**. The gutter adds space to the specified margin. Use the section controls to set a different gutter for later sections.
+
+The continuous editor shows the first page's margins. Print and PDF alternate sides for mirrored pages. Book layout has independent inside and outside settings. DOCX export preserves the binding allowance separately from the base margins and stores the document's mirror and top binding settings. Header and footer distances are preserved in DOCX. PDF uses the browser's header and footer placement.
+
+Single-column sections now honor explicit paragraph page breaks in PDF. Multi-column flow, continuous section changes, right-to-left binding and precise parity with every Word document remain limitations.
 
 ## VBA dates in 0.68
 

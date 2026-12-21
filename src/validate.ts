@@ -161,6 +161,13 @@ export function validate(p) {
             Number.isFinite(d.book[k]) && d.book[k] >= 0 && d.book[k] <= 40,
         ) && color(d.book.paper),
       );
+    for (const name of ["headerTwips", "footerTwips", "gutterTwips"])
+      valid(
+        d[name] == null ||
+          (Number.isInteger(d[name]) && d[name] >= 0 && d[name] <= 14400),
+      );
+    for (const name of ["mirrorMargins", "gutterAtTop"])
+      valid(d[name] == null || typeof d[name] === "boolean");
     d.margin = Number(d.margin) || 70;
   }
   if (p.type === 1) {

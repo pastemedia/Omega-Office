@@ -331,6 +331,28 @@ export async function openFile(file: File) {
       }
       layout.header = await readPart("header");
       layout.footer = await readPart("footer");
+      const settingsFile = zip.file("word/settings.xml");
+      if (settingsFile) {
+        const settings = new DOMParser().parseFromString(
+          await settingsFile.async("string"),
+          "text/xml",
+        );
+        for (const name of ["mirrorMargins", "gutterAtTop"]) {
+          const setting = settings.getElementsByTagNameNS("*", name)[0];
+          if (
+            setting &&
+            !["0", "false", "off"].includes(
+              setting.getAttributeNS(setting.namespaceURI, "val"),
+            )
+          )
+            layout[name] = true;
+        }
+      }
+      for (const name of ["header", "footer", "gutter"]) {
+        const val = tag("pgMar")?.getAttribute("w:" + name);
+        if (val != null && /^\d+$/.test(val) && Number(val) <= 14400)
+          layout[name + "Twips"] = Number(val);
+      }
       const margin = +tag("pgMar")?.getAttribute("w:left");
       if (margin > 0) layout.margin = Math.min(180, Math.round(margin / 15));
       const width = +tag("pgSz")?.getAttribute("w:w"),
@@ -1240,8 +1262,11 @@ export async function word(d: any, reviewer = "") {
         }),
       ],
     });
-  const packed = await D.Packer.toBlob(
+  let packed = await D.Packer.toBlob(
     new D.Document({
+      multiplePages: d.mirrorMargins
+        ? { type: D.MultiplePagesType.MIRROR_MARGINS }
+        : undefined,
       background: d.pageColor ? { color: d.pageColor.slice(1) } : undefined,
       styles: Object.fromEntries(
         ["paragraph", "character"].map((kind) => [
@@ -1403,7 +1428,13 @@ export async function word(d: any, reviewer = "") {
                 right: margin,
                 top: margin,
                 bottom: margin,
-                ...part.sectionInsets,
+                ...(!i
+                  ? {
+                      gutter: d.gutterTwips ?? 0,
+                      header: d.headerTwips,
+                      footer: d.footerTwips,
+                    }
+                  : part.sectionInsets),
                 ...Object.fromEntries(
                   Object.entries<number>(i ? {} : d.insets || {}).map(
                     ([k, v]) => [k, Math.round(v * 15)],
@@ -1449,6 +1480,23 @@ export async function word(d: any, reviewer = "") {
       }),
     }),
   );
+  if (d.gutterAtTop) {
+    const pkg = await JSZip.loadAsync(packed);
+    const path = "word/settings.xml";
+    const settings = await pkg.file(path).async("string");
+    pkg.file(
+      path,
+      settings.replace(
+        "<w:defaultTabStop",
+        "<w:gutterAtTop/><w:defaultTabStop",
+      ),
+    );
+    packed = await pkg.generateAsync({
+      type: "blob",
+      mimeType: packed.type,
+      compression: "DEFLATE",
+    });
+  }
   return saveDrawings(
     await saveSources(await themed.save(packed), d),
     drawings,

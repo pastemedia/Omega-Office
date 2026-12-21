@@ -28,6 +28,7 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
   const [cols, setCols] = useState(2),
     [land, turn] = useState(false),
     [space, inset] = useState(18),
+    [binding, setBinding] = useState(data.gutterTwips ?? 0),
     [restart, start] = useState(""),
     [format, numbering] = useState("decimal"),
     [running, setRunning] = useState(""),
@@ -48,6 +49,7 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
       hr.dataset.cols = String(cols);
       hr.dataset.land = String(land);
       hr.dataset.margin = String(space);
+      hr.dataset.twipsgutter = String(binding);
       if (restart !== "") {
         hr.dataset.restart = restart;
         hr.dataset.numberFormat = format;
@@ -112,6 +114,23 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
         />
       </label>
       <label>
+        Section gutter (mm)
+        <input
+          type="number"
+          min={0}
+          max={254}
+          step={0.01}
+          value={Number(((binding * 25.4) / 1440).toFixed(2))}
+          onChange={(e) =>
+            setBinding(
+              Math.round(
+                (Math.max(0, Math.min(254, +e.target.value)) * 1440) / 25.4,
+              ),
+            )
+          }
+        />
+      </label>
+      <label>
         Restart numbering
         <input
           aria-label="Section start number"
@@ -164,13 +183,22 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
           <button onClick={() => hr.scrollIntoView({ block: "center" })}>
             {i + 2} · {hr.dataset.section} · {hr.dataset.cols} col ·{" "}
             {hr.dataset.land === "true" ? "Landscape" : "Portrait"} ·{" "}
-            {hr.dataset.margin} mm
+            {hr.dataset.margin} mm · Gutter{" "}
+            {Number(
+              (((Number(hr.dataset.twipsgutter) || 0) * 25.4) / 1440).toFixed(
+                2,
+              ),
+            )}{" "}
+            mm
           </button>
           <button
             onClick={() => {
               hr.dataset.cols = String(cols);
               hr.dataset.land = String(land);
               hr.dataset.margin = String(space);
+              for (const side of ["left", "right", "top", "bottom"])
+                delete hr.dataset["twips" + side];
+              hr.dataset.twipsgutter = String(binding);
               hr.dataset.section = kind;
               hr.dataset.running = running;
               hr.dataset.restart = restart;

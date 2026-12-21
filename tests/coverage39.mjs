@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { Document, Paragraph, Packer } from "docx";
+import { Document, Paragraph, Packer, MultiplePagesType } from "docx";
 import Excel from "exceljs";
 import JSZip from "jszip";
 import { PDFDocument } from "pdf-lib";
@@ -51,19 +51,45 @@ export async function coverage39(p, dir, native) {
   }
   console.log("Eight third-party DOCX import fixtures passed");
   const book = new Document({
+    multiplePages: { type: MultiplePagesType.MIRROR_MARGINS },
     sections: [
       {
-        properties: { page: { size: { width: 11906, height: 16838 } } },
-        children: [new Paragraph("Start"), new Paragraph("Section one")],
+        properties: {
+          page: {
+            size: { width: 11906, height: 16838 },
+            margin: {
+              left: 1440,
+              right: 720,
+              top: 1440,
+              bottom: 1080,
+              gutter: 360,
+              header: 550,
+              footer: 620,
+            },
+          },
+        },
+        children: [
+          new Paragraph("Start"),
+          new Paragraph({ text: "Section one", pageBreakBefore: true }),
+        ],
       },
       {
         properties: {
           page: {
             size: { width: 12240, height: 15840 },
-            margin: { top: 900, left: 720, right: 1080, bottom: 1200 },
+            margin: {
+              top: 900,
+              left: 720,
+              right: 1080,
+              bottom: 1200,
+              gutter: 300,
+            },
           },
         },
-        children: [new Paragraph("Section two")],
+        children: [
+          new Paragraph("Section two"),
+          new Paragraph({ text: "Final page", pageBreakBefore: true }),
+        ],
       },
     ],
   });
@@ -73,6 +99,16 @@ export async function coverage39(p, dir, native) {
   const marker = p.locator(".page hr[data-section]").first();
   await marker.waitFor();
   assert.equal(await marker.getAttribute("data-twipsright"), "1080");
+  assert.equal(await marker.getAttribute("data-twipsgutter"), "300");
+  const body = p.locator(".manuscriptStage .page");
+  assert.equal(await body.evaluate((el) => el.style.paddingLeft), "120px");
+  await p.locator(".wrNav nav").getByText("Layout", { exact: true }).click();
+  await p
+    .locator(".wrStrip")
+    .getByRole("button", { name: "Margins", exact: true })
+    .click();
+  assert.ok(await label("Mirror margins").isChecked());
+  assert.equal(await label("Binding gutter (mm)").inputValue(), "6.35");
   const bytes = native
     ? new Uint8Array(
         await p.evaluate(async () =>
@@ -81,23 +117,56 @@ export async function coverage39(p, dir, native) {
       )
     : await p.pdf({ preferCSSPageSize: true });
   const pages = (await PDFDocument.load(bytes)).getPages();
-  assert.equal(pages.length, 2);
+  assert.equal(pages.length, 4);
   assert.ok(Math.abs(pages[0].getWidth() - 595) < 2);
-  assert.ok(Math.abs(pages[1].getWidth() - 612) < 2);
+  assert.ok(Math.abs(pages[1].getWidth() - 595) < 2);
+  assert.ok(Math.abs(pages[2].getWidth() - 612) < 2);
+  assert.ok(Math.abs(pages[3].getWidth() - 612) < 2);
   await label("Project name").fill("MixedExport");
   p.once("dialog", (d) => d.accept());
   const saved = await save("MixedExport", "docx");
   const xml = await saved.file("word/document.xml").async("string");
+  assert.match(
+    await saved.file("word/settings.xml").async("string"),
+    /<w:mirrorMargins/,
+  );
+  const first = xml.match(/<w:pgMar [^>]+/g)[0];
+  for (const attr of [
+    'w:gutter="360"',
+    'w:header="550"',
+    'w:footer="620"',
+    'w:left="1440"',
+  ])
+    assert.ok(first.includes(attr), first);
+  assert.equal((xml.match(/<w:pageBreakBefore/g) || []).length, 2);
   const margin = xml.match(/<w:pgMar [^>]+/g).at(-1);
   for (const [key, val] of Object.entries({
     top: 900,
     left: 720,
     right: 1080,
     bottom: 1200,
+    gutter: 300,
   }))
     assert.ok(margin.includes("w:" + key + '="' + val + '"'));
   console.log(
     "Mixed A4 and Letter PDF pages and asymmetric DOCX section margins passed",
+  );
+  await label("Mirror margins").uncheck();
+  await label("Gutter at top").check();
+  assert.equal(await body.evaluate((el) => el.style.paddingTop), "120px");
+  assert.equal(await body.evaluate((el) => el.style.paddingLeft), "96px");
+  await label("Project name").fill("TopGutter");
+  p.once("dialog", (d) => d.accept());
+  const top = await save("TopGutter", "docx");
+  const settings = await top.file("word/settings.xml").async("string");
+  assert.match(settings, /<w:gutterAtTop/);
+  assert.doesNotMatch(settings, /<w:mirrorMargins/);
+  await home();
+  await load(path.join(dir, "TopGutter.docx"));
+  await marker.waitFor();
+  assert.equal(await body.evaluate((el) => el.style.paddingTop), "120px");
+  console.log(
+    "Four-page DOCX breaks, mirrored margins and side and top gutters passed",
   );
   await home();
   const sample = path.join(dir, "Proofing.txt");
