@@ -242,6 +242,7 @@ export async function sheets27(p, dir, native) {
   await action("Hide sheet");
   await tab("Review");
   await action("Show all notes");
+  assert.equal(await p.locator(".chart").count(), 0);
   await p
     .locator(".auditLink")
     .filter({ hasText: "Editable quantity" })

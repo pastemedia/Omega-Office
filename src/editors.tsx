@@ -1741,7 +1741,7 @@ export function Sheets({
           }
         />
       ))}
-      {s.chart && !tool && !focusMode && (
+      {s.chart && !tool && !audit && !focusMode && (
         <div className="chart">
           <b>{s.chart} chart</b>
           <button onClick={() => change({ chart: "" })}>
