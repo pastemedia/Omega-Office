@@ -441,6 +441,29 @@ export function report(data, values, cfg) {
               -places,
             );
           }
+          if (
+            ["PV", "FV", "PMT"].includes(name) &&
+            args.length >= 3 &&
+            args.length <= 5
+          ) {
+            const [rate, periods, amount, other = 0, type = 0] =
+              args.map(Number);
+            if (
+              ![rate, periods, amount, other].every(Number.isFinite) ||
+              ![0, 1].includes(type) ||
+              rate <= -1
+            )
+              throw Error("Check cash flow arguments");
+            const growth = Math.expm1(periods * Math.log1p(rate));
+            const factor =
+              (rate === 0 ? periods : growth / rate) * (1 + rate * type);
+            if (name === "PMT") {
+              if (!factor) throw Error("Payment requires a nonzero term");
+              return -(amount * (1 + growth) + other) / factor;
+            }
+            if (name === "PV") return -(other + amount * factor) / (1 + growth);
+            return -(other * (1 + growth) + amount * factor);
+          }
           if (name === "SIGN" && args.length === 1) return Math.sign(args[0]);
           if (name === "QUOTIENT" && args.length === 2 && args[1] !== 0)
             return Math.trunc(args[0] / args[1]);
@@ -796,7 +819,9 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           source row. Use RELATED with either lookup, SELECTEDVALUE, SWITCH,
           PRODUCT or MEDIAN. Statistical measures include VAR.P, VAR.S, STDEV.P,
           STDEV.S, PERCENTILE.INC and PERCENTILE.EXC. Use their X variants for
-          row expressions, such as VARX.P(Sales, Sales[Amount] * 2).
+          row expressions, such as VARX.P(Sales, Sales[Amount] * 2). PV, FV and
+          PMT accept a periodic rate, period count, cash flows and an optional
+          payment timing (0 for end or 1 for beginning).
         </small>
         <textarea
           style={{

@@ -7,6 +7,7 @@ import {
   ClipSettings,
   importClip,
 } from "./clips";
+import { Recorder } from "./recorder";
 import { uid } from "./model";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -522,6 +523,20 @@ export default function Video({ data, update, idx, index, notice, name }) {
     <>
       <div className="tools">
         {importButton}
+        <Recorder
+          notice={notice}
+          pause={() => play(false)}
+          save={(take) => {
+            if (take.clip) {
+              update({ ...data, scenes: [...scenes, take.clip] });
+              jump(scenes.length);
+            } else if (
+              !data.narration ||
+              window.confirm("Replace existing narration?")
+            )
+              update({ ...data, ...take });
+          }}
+        />
         {s && (
           <Pick
             accept=".mp4,.webm"

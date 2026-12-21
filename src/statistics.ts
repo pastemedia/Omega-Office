@@ -41,6 +41,14 @@ class Statistics extends FunctionPlugin {
       "discount",
       [n, n, n, n, { ...n, defaultValue: 0 }],
     ),
+    ...methods(["PRICEMAT", "YIELDMAT"], "maturity", [
+      n,
+      n,
+      n,
+      n,
+      n,
+      { ...n, defaultValue: 0 },
+    ]),
     AVERAGEIFS: {
       method: "averageifs",
       parameters: [r, r, { argumentType: A.NOERROR }],
@@ -197,6 +205,56 @@ class Statistics extends FunctionPlugin {
       },
     );
   }
+  private fraction(a: number, b: number, basis: number) {
+    const helper = this.dateTimeHelper;
+    let start = helper.numberToSimpleDate(a),
+      end = helper.numberToSimpleDate(b);
+    let years = (b - a) / 360;
+    if (basis === 1) years = (b - a) / helper.yearLengthForBasis(start, end);
+    if (basis === 3) years = (b - a) / 365;
+    if (basis === 0 || basis === 4) {
+      if (!basis) [start, end] = helper.toBasisUS(start, end);
+      years =
+        (360 * (end.year - start.year) +
+          30 * (end.month - start.month) +
+          (basis === 4 ? Math.min(30, end.day) : end.day) -
+          (basis === 4 ? Math.min(30, start.day) : start.day)) /
+        360;
+    }
+    return years;
+  }
+  maturity(ast, state) {
+    const price = ast.procedureName === "PRICEMAT";
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata(ast.procedureName),
+      (settlement, maturity, issue, rate, value, base) => {
+        const a = Math.trunc(settlement),
+          b = Math.trunc(maturity),
+          c = Math.trunc(issue),
+          basis = Math.trunc(base);
+        if (
+          c < 1 ||
+          c >= a ||
+          a >= b ||
+          b > 2958465 ||
+          rate < 0 ||
+          value < 0 ||
+          (!price && value === 0) ||
+          basis < 0 ||
+          basis > 4
+        )
+          return fail(ErrorType.NUM);
+        const due = 100 * (1 + rate * this.fraction(c, b, basis));
+        const accrued = 100 * rate * this.fraction(c, a, basis);
+        const remaining = this.fraction(a, b, basis);
+        if (price) return due / (1 + remaining * value) - accrued;
+        if (!remaining) return fail(ErrorType.DIV_BY_ZERO);
+        return (due / (value + accrued) - 1) / remaining;
+      },
+    );
+  }
   discount(ast, state) {
     const name = ast.procedureName;
     return this.runFunction(
@@ -217,22 +275,7 @@ class Statistics extends FunctionPlugin {
           basis > 4
         )
           return fail(ErrorType.NUM);
-        const helper = this.dateTimeHelper;
-        let start = helper.numberToSimpleDate(a),
-          end = helper.numberToSimpleDate(b);
-        let years = (b - a) / 360;
-        if (basis === 1)
-          years = (b - a) / helper.yearLengthForBasis(start, end);
-        if (basis === 3) years = (b - a) / 365;
-        if (basis === 0 || basis === 4) {
-          if (!basis) [start, end] = helper.toBasisUS(start, end);
-          years =
-            (360 * (end.year - start.year) +
-              30 * (end.month - start.month) +
-              (basis === 4 ? Math.min(30, end.day) : end.day) -
-              (basis === 4 ? Math.min(30, start.day) : start.day)) /
-            360;
-        }
+        const years = this.fraction(a, b, basis);
         if (name === "PRICEDISC") return y * (1 - x * years);
         if (name === "RECEIVED")
           return y * years >= 1 ? fail(ErrorType.NUM) : x / (1 - y * years);

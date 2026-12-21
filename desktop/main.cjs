@@ -5,7 +5,67 @@ const path = require("node:path"),
 require("./updates.cjs");
 let win, job;
 app.whenReady().then(() => {
-  session.defaultSession.setPermissionRequestHandler((w, p, cb) => cb(false));
+  // Restrict recording to the primary editor. Each take requires native confirmation.
+  const trusted = (w) =>
+    win && !win.isDestroyed() && win.webContents === w && win.isFocused();
+  session.defaultSession.setPermissionRequestHandler(
+    async (w, permission, cb, details) => {
+      if (!trusted(w) || !details.isMainFrame) return cb(false);
+      if (permission === "display-capture") return cb(true); // handled by the display picker below
+      if (
+        permission !== "media" ||
+        details.mediaTypes?.length !== 1 ||
+        details.mediaTypes[0] !== "audio"
+      )
+        return cb(false);
+      try {
+        const { response } = await dialog.showMessageBox(win, {
+          buttons: ["Cancel", "Record microphone"],
+          defaultId: 0,
+          cancelId: 0,
+          message: "Record narration using your microphone?",
+          detail:
+            "Audio stays in this project. Recording stops after two minutes or when you stop it.",
+        });
+        cb(response === 1 && trusted(w));
+      } catch {
+        cb(false);
+      }
+    },
+  );
+  session.defaultSession.setDisplayMediaRequestHandler(async (request, cb) => {
+    const active = () =>
+      win && !win.isDestroyed() && request.frame === win.webContents.mainFrame;
+    if (
+      !active() ||
+      !win.isFocused() ||
+      !request.userGesture ||
+      request.audioRequested ||
+      !request.videoRequested
+    )
+      return cb({});
+    try {
+      const { screen, desktopCapturer } = require("electron");
+      const display = screen.getDisplayMatching(win.getBounds());
+      const { response } = await dialog.showMessageBox(win, {
+        buttons: ["Cancel", "Record this display"],
+        defaultId: 0,
+        cancelId: 0,
+        message: "Record everything visible on this display?",
+        detail:
+          "Other apps and notifications will be included. No sound is captured. Return to Omega Office to stop. Maximum two minutes.",
+      });
+      if (response !== 1 || !active()) return cb({});
+      const sources = await desktopCapturer.getSources({
+        types: ["screen"],
+        thumbnailSize: { width: 0, height: 0 },
+      });
+      const video = sources.find((s) => s.display_id === String(display.id));
+      cb(video && active() ? { video } : {});
+    } catch {
+      cb({});
+    }
+  });
   win = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -172,7 +232,14 @@ ipcMain.handle(
           "-protocol_whitelist",
           "file",
           "-f",
-          bytes[0] === 82 ? "wav" : "mp3",
+          bytes[0] === 82
+            ? "wav"
+            : bytes[0] === 0x1a &&
+                bytes[1] === 0x45 &&
+                bytes[2] === 0xdf &&
+                bytes[3] === 0xa3
+              ? "matroska"
+              : "mp3",
           "-i",
           file,
         );

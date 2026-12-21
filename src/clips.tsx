@@ -69,11 +69,17 @@ export async function frame(a, t) {
   }
   return v;
 }
-export async function importClip(file: File, posterOnly = false) {
+export async function importClip(
+  file: File,
+  posterOnly = false,
+  recordedSeconds = 0,
+) {
   const video = await dataURL(file),
     id = uid();
   const v = await frame({ video, id }, 0);
-  if (!isFinite(v.duration) || v.duration < 0.1)
+  // A streamed WebM often omits the duration header.
+  const length = Number.isFinite(v.duration) ? v.duration : recordedSeconds;
+  if (!isFinite(length) || length < 0.1)
     throw Error("Video needs a known duration of at least 0.1 seconds.");
   const poster = canvas(
     320,
@@ -85,11 +91,11 @@ export async function importClip(file: File, posterOnly = false) {
     ...scene(poster.toDataURL("image/jpeg"), "Static"),
     video,
     id,
-    sourceDuration: v.duration,
+    sourceDuration: length,
     trim: 0,
     rate: 1,
     level: 1,
-    duration: v.duration,
+    duration: length,
     transition: "Cut",
     name: file.name,
   };

@@ -230,14 +230,22 @@ export function Timing({ item, edit, n }) {
       <label>
         After entrance
         <select
+          aria-label="After entrance"
           value={item.after || "Stay"}
           onChange={(e) => edit(n, { after: e.target.value })}
         >
-          {["Stay", "Pulse", "Tilt", "Fade out", "Fly out", "Shrink"].map(
-            (t) => (
-              <option key={t}>{t}</option>
-            ),
-          )}
+          {[
+            "Stay",
+            "Pulse",
+            "Tilt",
+            "Fade out",
+            "Fly out",
+            "Shrink",
+            "Line path",
+            "Arc path",
+          ].map((t) => (
+            <option key={t}>{t}</option>
+          ))}
         </select>
       </label>
       {item.after && item.after !== "Stay" && (
@@ -252,6 +260,44 @@ export function Timing({ item, edit, n }) {
           />
         </label>
       )}
+      {item.after && item.after !== "Stay" && (
+        <label>
+          Effect length (s)
+          <input
+            type="number"
+            min=".1"
+            max="60"
+            step=".1"
+            value={item.afterDuration ?? 0.65}
+            onChange={(e) =>
+              edit(n, {
+                afterDuration: Math.max(0.1, Math.min(60, +e.target.value)),
+              })
+            }
+          />
+        </label>
+      )}
+      {["Line path", "Arc path"].includes(item.after) &&
+        ["X", "Y"].map((axis) => (
+          <label key={axis}>
+            Move {axis} (px)
+            <input
+              type="number"
+              min="-960"
+              max="960"
+              step="10"
+              value={item["path" + axis] ?? (axis === "X" ? 150 : 0)}
+              onChange={(e) =>
+                edit(n, {
+                  ["path" + axis]: Math.max(
+                    -960,
+                    Math.min(960, +e.target.value),
+                  ),
+                })
+              }
+            />
+          </label>
+        ))}
       <small>
         Same groups play together. Click groups and after-effects are saved in
         Omega projects.
@@ -260,30 +306,115 @@ export function Timing({ item, edit, n }) {
   );
 }
 export function animateItem(element, it) {
-  const frames = {
-    Pulse: [{ scale: "1" }, { scale: "1.18" }, { scale: "1" }],
-    Tilt: [
-      { rotate: "0deg" },
-      { rotate: "-7deg" },
-      { rotate: "7deg" },
-      { rotate: "0deg" },
-    ],
-    "Fade out": [{ opacity: 1 }, { opacity: 0 }],
-    "Fly out": [
-      { translate: "0", opacity: 1 },
-      { translate: "105cqw", opacity: 0 },
-    ],
-    Shrink: [
-      { scale: "1", opacity: 1 },
-      { scale: ".05", opacity: 0 },
-    ],
-  }[it.after];
+  // The slide canvas is 960 units wide, independent of the presentation window.
+  const path = (arc: boolean) =>
+    Array.from({ length: arc ? 25 : 2 }, (_, i) => {
+      const t = arc ? i / 24 : i;
+      return {
+        translate:
+          (t * (it.pathX ?? 150)) / 9.6 +
+          "cqw " +
+          (t * (it.pathY ?? 0) - (arc ? 360 * t * (1 - t) : 0)) / 9.6 +
+          "cqw",
+      };
+    });
+  const frames =
+    {
+      Pulse: [{ scale: "1" }, { scale: "1.18" }, { scale: "1" }],
+      Tilt: [
+        { rotate: "0deg" },
+        { rotate: "-7deg" },
+        { rotate: "7deg" },
+        { rotate: "0deg" },
+      ],
+      "Fade out": [{ opacity: 1 }, { opacity: 0 }],
+      "Fly out": [
+        { translate: "0", opacity: 1 },
+        { translate: "105cqw", opacity: 0 },
+      ],
+      Shrink: [
+        { scale: "1", opacity: 1 },
+        { scale: ".05", opacity: 0 },
+      ],
+    }[it.after] ??
+    (it.after === "Line path"
+      ? path(false)
+      : it.after === "Arc path"
+        ? path(true)
+        : null);
   if (!frames) return;
   const delay = (+it.delay || 0) + (it.duration ?? 0.65) + (it.hold ?? 1);
   return element.animate(frames, {
-    duration: 650,
+    duration: 1000 * (it.afterDuration ?? 0.65),
     delay: delay * 1000,
     easing: "ease-in-out",
     fill: "forwards",
   });
+}
+
+export function AnimationPane({ items, selected, select }) {
+  const order = items
+    .map((item, index) => ({ item, index }))
+    .sort(
+      (a, b) =>
+        (a.item.cue || 0) - (b.item.cue || 0) ||
+        (a.item.delay || 0) - (b.item.delay || 0),
+    );
+  const end = ({
+    delay = 0,
+    duration = 0.65,
+    after,
+    hold = 1,
+    afterDuration = 0.65,
+  }) =>
+    delay + duration + (after && after !== "Stay" ? hold + afterDuration : 0);
+  const scale = order.reduce((max, { item }) => Math.max(max, end(item)), 1);
+  return (
+    <section className="prTimeline" aria-label="Animation pane" tabIndex={-1}>
+      <h3>Animation pane</h3>
+      <small>Seconds from each trigger · {scale.toFixed(2)} s scale</small>
+      {!order.length && <p>Add an object to animate.</p>}
+      {order.map(({ item, index }, i) => {
+        const cue = item.cue || 0,
+          delay = item.delay || 0,
+          duration = item.duration ?? 0.65;
+        const effect = item.after && item.after !== "Stay" ? item.after : "";
+        const pct = (x) => (100 * x) / scale + "%";
+        return (
+          <React.Fragment key={index}>
+            {(!i || cue !== (order[i - 1].item.cue || 0)) && (
+              <strong>{cue ? "Click " + cue : "Automatic"}</strong>
+            )}
+            <button
+              aria-pressed={selected === index}
+              onClick={() => select(index)}
+            >
+              <span>
+                {index + 1}.{" "}
+                {item.text ||
+                  item.alt ||
+                  (item.video ? "Video" : item.src ? "Picture" : "Shape")}
+              </span>
+              <small>
+                {item.enter || "None"}
+                {effect ? " → " + effect : ""} · {delay}s –{" "}
+                {end(item).toFixed(2)}s
+              </small>
+              <div aria-hidden="true">
+                <i style={{ left: pct(delay), width: pct(duration) }} />
+                {effect && (
+                  <i
+                    style={{
+                      left: pct(delay + duration + (item.hold ?? 1)),
+                      width: pct(item.afterDuration ?? 0.65),
+                    }}
+                  />
+                )}
+              </div>
+            </button>
+          </React.Fragment>
+        );
+      })}
+    </section>
+  );
 }

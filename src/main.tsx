@@ -413,14 +413,22 @@ function App() {
     select();
     query("");
   }
-  const makeMovie = async () => {
+  const makeMovie = async (recording?: any, length = 0) => {
     try {
       open(
         project(3, p.name + " Movie", {
           ratio: "16:9",
-          scenes: await Promise.all(
-            p.data.map(async (s) => scene(await renderSlide(s), "Static")),
-          ),
+          ...(recording?.narration ? recording : {}),
+          scenes: recording?.clip
+            ? [recording.clip]
+            : await Promise.all(
+                p.data.map(async (s) => ({
+                  ...scene(await renderSlide(s), "Static"),
+                  duration: recording?.narration
+                    ? Math.max(0.25, length / p.data.length)
+                    : s.advanceSeconds || 5,
+                })),
+              ),
         }),
       );
     } catch (e) {
@@ -853,7 +861,7 @@ function App() {
                 <Redo2 />
               </button>
               {p.type === 2 && (
-                <button onClick={makeMovie}>
+                <button onClick={() => makeMovie()}>
                   <Play />
                   Create Video
                 </button>
@@ -939,7 +947,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.40 · GPL v3 or later</p>
+            <p>Omega Office 0.41 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>

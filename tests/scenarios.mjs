@@ -401,7 +401,7 @@ End Sub`);
   assert.equal(await label("N2").inputValue(), "50");
   console.log("VBA range iteration, nested With and rollback passed");
   await editor.fill(
-    'Range("N2").Value = Mid("Omega",2,3)\nRange("N3").Value = InStr("Office","ice")\nRange("N4").Value = Fix(-2.9)',
+    'Range("N2").Value = Mid("Omega",2,3)\nRange("N3").Value = InStr("Office","ice")\nRange("N4").Value = Fix(-2.9)\nRange("N5").Value = Replace("xaba","a","$$",2,1)\nRange("N6").Value = InStrRev("abcabc","bc",5)\nRange("N7").Value = Sqr(81)',
   );
   await click("Preview macro");
   await click("Apply macro");
@@ -409,6 +409,9 @@ End Sub`);
     ["N2", "meg"],
     ["N3", "4"],
     ["N4", "-2"],
+    ["N5", "$$ba"],
+    ["N6", "2"],
+    ["N7", "9"],
   ])
     assert.equal(await label(k).inputValue(), v);
   console.log("VBA substring, search and numeric conversions passed");
@@ -574,7 +577,10 @@ Balance = SUMX(FILTER(Sales, Sales[Spent] >= 100), Sales[Budget] - Sales[Spent])
 All revenue = CALCULATE([Revenue], ALL(Sales))
 Single = IF(HASONEVALUE(Sales[Customer]), 1, 0)
 Count = CALCULATE(DISTINCTCOUNTNOBLANK(Sales[Customer]), REMOVEFILTERS(Sales))
-Default = COALESCE(BLANK(), 42)`);
+Default = COALESCE(BLANK(), 42)
+Payment = PMT(0, 9, -[Revenue])
+Future = ROUND(FV(0.1, 2, -100, 0, 1), 2)
+Current = ROUND(PV(0.1, 2, 0, -121), 2)`);
   await label("Filter field").selectOption("0");
   await label("Filter value").selectOption({ label: "A" });
   await p.getByText("Grand total", { exact: true }).waitFor();
@@ -593,6 +599,9 @@ Default = COALESCE(BLANK(), 42)`);
     ["G3", "1"],
     ["H3", "3"],
     ["I3", "42"],
+    ["J3", "100"],
+    ["K3", "231"],
+    ["L3", "100"],
   ])
     assert.equal(await label(k).inputValue(), v, k);
   await click("Edit data model");

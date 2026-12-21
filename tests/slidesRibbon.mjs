@@ -52,6 +52,18 @@ try {
   await tool("Slide sorter");
   await p.locator(".prSorter .rail button").first().click();
   await verify();
+  await tab("Transitions");
+  for (const effect of ["Box", "Plus", "Cover", "Wheel"]) {
+    await tool(effect);
+    await tool("Preview");
+    const slide = p.locator(".present .slide");
+    assert.equal(await slide.getAttribute("data-transition"), effect);
+    assert.equal(
+      await slide.evaluate((el) => getComputedStyle(el).animationName),
+      "pr" + effect,
+    );
+    await p.keyboard.press("Escape");
+  }
   await tab("File");
   const dl = p.waitForEvent("download");
   await tool("PPTX");
@@ -63,6 +75,10 @@ try {
     () => document.querySelectorAll(".tabs>div").length === 2,
   );
   await verify();
+  assert.equal(
+    await p.getByLabel("Transition", { exact: true }).inputValue(),
+    "Wheel",
+  );
   console.log("Slides ribbon layout, sorter and PPTX formatting passed");
 } finally {
   await browser.close();

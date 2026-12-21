@@ -199,6 +199,10 @@ async function readSlides(file: File) {
     }
     (s as any).transition =
       {
+        box: "Box",
+        plus: "Plus",
+        wheel: "Wheel",
+        cover: "Cover",
         split: "Split",
         circle: "Circle",
         diamond: "Diamond",
@@ -1743,6 +1747,10 @@ export async function output(p: any, ext: string, index = 0) {
       const path = "ppt/slides/slide" + (i + 1) + ".xml";
       const xml = await archive.file(path).async("string");
       const effect = {
+        Box: '<p:box dir="out"/>',
+        Plus: "<p:plus/>",
+        Wheel: '<p:wheel spokes="1"/>',
+        Cover: '<p:cover dir="lu"/>',
         Split: '<p:split orient="vert" dir="out"/>',
         Circle: "<p:circle/>",
         Diamond: "<p:diamond/>",

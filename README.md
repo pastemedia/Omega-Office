@@ -1,4 +1,4 @@
-# Omega Office 0.40.0
+# Omega Office 0.41.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -17,9 +17,16 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
 
+## Recording and calculation updates in 0.41
+
+- Slides → Record starts an Omega Video project. A microphone take divides the narration time evenly among static slide images, with a minimum of 0.25 seconds per slide. A screen take creates a single silent clip. Video can also append screen clips or replace narration. Capture requires confirmation for each take. Stop within two minutes or 44 MiB. Screen capture includes notifications and everything visible on the chosen display.
+- Slides → Animations → Animation pane groups objects by click and displays their timing. Select an object and set After entrance to Line path or Arc path, then adjust displacement and timing. Save as an Omega project to retain animation settings. Box, Plus, Wheel and Cover slide transitions also export to PPTX.
+- Sheets adds PRICEMAT and YIELDMAT, faster single-cell undo and smaller bulk comparisons. The standalone VBA interpreter adds binary InStrRev and Replace, Space and Sqr. Data model reports support PV, FV and PMT for periodic cash flows with rates above −100%.
+- Run node tests/largeSheet.mjs for the 25,000-row calculation test. The desktop scenarios use synthetic media tracks for recording. These checks do not verify the operating system's device permissions or physical hardware.
+
 ## Slides preview in 0.40
 
-The collapsible ribbon groups offline tools under eleven tabs. Try Home → Layout, Design → Themes, and View → Slide sorter. Record supports rehearsal timings and sending slides to Omega Video. Narration and screen recording are unavailable. PPTX text formatting imports the first run and paragraph per box. Mixed formatting within a box is flattened.
+The collapsible ribbon groups offline tools under eleven tabs. Try Home → Layout, Design → Themes, and View → Slide sorter. Record supports rehearsal timings and sending slides to Omega Video. PPTX text formatting imports the first run and paragraph per box. Mixed formatting within a box is flattened.
 
 ## What's new in 0.39
 

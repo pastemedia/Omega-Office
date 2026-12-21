@@ -317,3 +317,150 @@
     display: none !important;
   }
 }
+.prTimeline {
+  max-height: 320px;
+  overflow: auto;
+  padding: 4px 4px 10px;
+  border-bottom: 1px solid #ccd6e4;
+}
+.prTimeline strong {
+  display: block;
+  font-size: 12px;
+  margin: 12px 0 4px;
+}
+.prTimeline button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid transparent;
+}
+.prTimeline button[aria-pressed="true"] {
+  background: #fff1e9;
+  border-color: #df663b;
+}
+.prTimeline span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prTimeline button div {
+  background: #e3eaf2;
+  height: 6px;
+  margin-top: 6px;
+  position: relative;
+}
+.prTimeline i {
+  position: absolute;
+  height: 100%;
+  background: #16835b;
+  min-width: 1px;
+}
+.prTimeline i + i {
+  background: #c64e20;
+}
+.prEffect i[data-fx="Box"] {
+  border: 5px double white;
+}
+.prEffect i[data-fx="Plus"] {
+  clip-path: polygon(
+    34% 0,
+    66% 0,
+    66% 34%,
+    100% 34%,
+    100% 66%,
+    66% 66%,
+    66% 100%,
+    34% 100%,
+    34% 66%,
+    0 66%,
+    0 34%,
+    34% 34%
+  );
+}
+.prEffect i[data-fx="Wheel"] {
+  background: conic-gradient(#3593ce 70%, #d8edff 70%);
+  border-radius: 50%;
+}
+.prEffect i[data-fx="Cover"] {
+  background: linear-gradient(135deg, #d8edff 45%, #3593ce 46%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .present .slide[data-transition="Box"] {
+    animation-name: prBox;
+  }
+  .present .slide[data-transition="Plus"] {
+    animation-name: prPlus;
+  }
+  .present .slide[data-transition="Cover"] {
+    animation-name: prCover;
+  }
+  .present .slide[data-transition="Wheel"] {
+    animation-name: prWheel;
+    mask-image: conic-gradient(black var(--wheel-turn), transparent 0);
+  }
+}
+@property --wheel-turn {
+  syntax: "<angle>";
+  initial-value: 360deg;
+  inherits: false;
+}
+@keyframes prWheel {
+  from {
+    --wheel-turn: 0deg;
+  }
+  to {
+    --wheel-turn: 360deg;
+  }
+}
+@keyframes prBox {
+  from {
+    clip-path: inset(50%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes prCover {
+  from {
+    transform: translate(100%, 100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes prPlus {
+  from {
+    clip-path: polygon(
+      50% 0,
+      50% 0,
+      50% 50%,
+      100% 50%,
+      100% 50%,
+      50% 50%,
+      50% 100%,
+      50% 100%,
+      50% 50%,
+      0 50%,
+      0 50%,
+      50% 50%
+    );
+  }
+  to {
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% 0,
+      100% 0,
+      100% 100%,
+      100% 100%,
+      100% 100%,
+      0 100%,
+      0 100%,
+      0 100%,
+      0 0,
+      0 0
+    );
+  }
+}

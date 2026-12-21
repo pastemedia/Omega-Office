@@ -794,6 +794,8 @@ export function SheetRibbon(p) {
                     "DISC",
                     "INTRATE",
                     "PRICEDISC",
+                    "PRICEMAT",
+                    "YIELDMAT",
                     "RECEIVED",
                     "YIELDDISC",
                   ],

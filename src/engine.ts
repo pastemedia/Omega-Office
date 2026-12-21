@@ -403,7 +403,7 @@ function input(s, k) {
     return "'" + v;
   return v;
 }
-// Keep hints outside persisted data. Undo, imports and bulk edits use the full diff.
+// Keep hints outside persisted data. Direct edits and their inverse can share a key.
 const edits = new WeakMap<object, { prior: WeakRef<object>; key: string }>();
 export function editedCells(cells, key, value) {
   const next = { ...cells, [key]: value };
@@ -415,24 +415,35 @@ export function populate(h, sheets, previous = []) {
     sheets.forEach((s, i) => {
       const prev = previous[i];
       if (prev?.cells === s.cells && prev.formats === s.formats) return;
-      const edit = edits.get(s.cells);
-      if (
-        prev &&
-        edit?.prior.deref() === prev.cells &&
-        prev.formats === s.formats
-      ) {
-        const next = input(s, edit.key);
-        if (next !== input(prev, edit.key))
-          h.setCellContents(address(i, edit.key), next);
-        return;
+      if (prev && prev.formats === s.formats) {
+        const forward = edits.get(s.cells),
+          undo = edits.get(prev.cells);
+        const key =
+          forward?.prior.deref() === prev.cells
+            ? forward.key
+            : undo?.prior.deref() === s.cells
+              ? undo.key
+              : undefined;
+        if (key !== undefined) {
+          const next = input(s, key);
+          if (next !== input(prev, key))
+            h.setCellContents(address(i, key), next);
+          return;
+        }
       }
-      for (const k of new Set([
-        ...Object.keys(prev?.cells || {}),
-        ...Object.keys(s.cells),
-      ])) {
-        const next = input(s, k);
-        if (!prev || next !== input(prev, k))
-          h.setCellContents(address(i, k), next);
+      // Process deletions separately to avoid allocating a union of both key sets.
+      if (prev)
+        for (const key of Object.keys(prev.cells)) {
+          if (
+            !Object.prototype.hasOwnProperty.call(s.cells, key) &&
+            input(prev, key) !== null
+          )
+            h.setCellContents(address(i, key), null);
+        }
+      for (const key of Object.keys(s.cells)) {
+        const next = input(s, key);
+        if (!prev || next !== input(prev, key))
+          h.setCellContents(address(i, key), next);
       }
     }),
   );
@@ -497,6 +508,7 @@ export function calculator() {
       h?.destroy();
       h = null;
       previous = [];
+      result = [];
     },
     run(sheets) {
       if (

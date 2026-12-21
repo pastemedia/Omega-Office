@@ -1,3 +1,4 @@
+import { capture } from "./capture.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
@@ -170,6 +171,37 @@ export async function coverage39(p, dir, native) {
     await ribbonTool(name);
   await p.getByTitle("Align center", { exact: true }).click();
   await click("Bring to front");
+  await ribbonTab("Animations");
+  await ribbonTool("Animation pane");
+  await p.locator(".prTimeline button").first().click();
+  await label("Click group").selectOption("1");
+  await label("After entrance").selectOption("Arc path");
+  await label("Move X (px)").fill("96");
+  await p
+    .locator(".prTimeline")
+    .getByText("Click 1", { exact: true })
+    .waitFor();
+  await ribbonTool("Preview");
+  const moving = p.locator(".present .item").first();
+  await moving.waitFor({ state: "attached" });
+  assert.equal(await moving.isVisible(), false);
+  await p.keyboard.press("ArrowRight");
+  await moving.waitFor();
+  if (
+    !(await p.evaluate(
+      () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+    ))
+  ) {
+    const frames = await moving.evaluate((el) =>
+      el
+        .getAnimations()
+        .map((a) => a.effect.getKeyframes())
+        .find((f) => f.length === 25),
+    );
+    assert.equal(frames.length, 25);
+    assert.match(frames.at(-1).translate, /10cqw/);
+  }
+  await p.keyboard.press("Escape");
   await ribbonTab("View");
   await ribbonTool("Slide sorter");
   await p.locator(".prSorter .rail button").first().click();
@@ -200,4 +232,5 @@ export async function coverage39(p, dir, native) {
   console.log(
     "Slide alignment, layer controls and timed PPTX transitions passed",
   );
+  await capture(p);
 }

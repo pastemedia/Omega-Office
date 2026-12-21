@@ -7,7 +7,7 @@ import { numberNotes } from "./noteManager";
 import { LineGutter } from "./lineGutter";
 import { pageArt } from "./pageArt";
 import { usePrintSections } from "./pagination";
-import { Diagram, Timing, animateItem } from "./diagram";
+import { Diagram, Timing, animateItem, AnimationPane } from "./diagram";
 import { WorkbookFind } from "./checks";
 import { Search as FindCells } from "lucide-react";
 import { editedCells, calculator, formulaNames } from "./engine";
@@ -1949,7 +1949,7 @@ export function SlideView({
     </div>
   );
 }
-import { SlideRibbon } from "./slideRibbon";
+import { SlideRibbon, transitions } from "./slideRibbon";
 import { Film, Presentation } from "lucide-react";
 export function Slides({
   data,
@@ -1962,6 +1962,7 @@ export function Slides({
   send,
 }) {
   const [view, setView] = useState({
+    timeline: false,
     sorter: false,
     outline: false,
     gray: false,
@@ -2225,6 +2226,9 @@ export function Slides({
         </div>
         {panel && (
           <aside className="panel">
+            {view.timeline && (
+              <AnimationPane items={s.items} selected={n} select={sel} />
+            )}
             <h3>Design</h3>
             <label>
               Transition
@@ -2233,18 +2237,7 @@ export function Slides({
                 value={s.transition ?? "Fade"}
                 onChange={(e) => change({ transition: e.target.value })}
               >
-                {[
-                  "None",
-                  "Fade",
-                  "Push",
-                  "Wipe",
-                  "Zoom",
-                  "Move",
-                  "Split",
-                  "Circle",
-                  "Diamond",
-                  "Blinds",
-                ].map((v) => (
+                {transitions.map((v) => (
                   <option key={v}>{v}</option>
                 ))}
               </select>

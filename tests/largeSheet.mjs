@@ -33,6 +33,11 @@ try {
   edits = 0;
   assert.equal(calc.run([changed])[0][0][1], expected - 1990);
   assert.equal(edits, 0);
+  assert.equal(calc.run([sample])[0][0][1], expected);
+  assert.equal(edits, 0, "undo should not enumerate the sheet");
+  const bulk = { ...source, cells: { A1: 7, B1: "=SUM(A1:A25000)" } };
+  assert.equal(calc.run([bulk])[0][0][1], 7);
+  assert.equal(calc.run([source])[0][0][1], expected);
   calc.dispose();
   full.dispose();
   console.log(

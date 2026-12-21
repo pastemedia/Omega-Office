@@ -1,3 +1,4 @@
+import { Recorder } from "./recorder";
 import React, { useState } from "react";
 import {
   AlignLeft,
@@ -81,7 +82,7 @@ const themes = [
   ["Graphite", "#18212b", "#ffffff", "#8dd3ff", "Verdana"],
   ["Garden", "#e5f7ed", "#113a30", "#087155", "Verdana"],
 ];
-const transitions = [
+export const transitions = [
   "None",
   "Fade",
   "Move",
@@ -92,6 +93,10 @@ const transitions = [
   "Circle",
   "Diamond",
   "Blinds",
+  "Box",
+  "Plus",
+  "Wheel",
+  "Cover",
 ];
 const entrances = [
   "None",
@@ -777,6 +782,16 @@ export function SlideRibbon(p) {
               ) : (
                 <Group name="Advanced animation">
                   {title(
+                    "Animation pane",
+                    List,
+                    () => {
+                      const show = !view.timeline || !panel;
+                      setting({ timeline: show, sorter: false });
+                      if (show) extra(".prTimeline");
+                    },
+                    view.timeline && panel,
+                  )}
+                  {title(
                     paint ? "Apply animation" : "Animation painter",
                     Paintbrush,
                     () => {
@@ -793,6 +808,9 @@ export function SlideRibbon(p) {
                               "cue",
                               "after",
                               "hold",
+                              "afterDuration",
+                              "pathX",
+                              "pathY",
                             ].map((k) => [k, item[k]]),
                           ),
                         );
@@ -842,6 +860,13 @@ export function SlideRibbon(p) {
           )}
           {tab === "Record" && (
             <>
+              <Group name="Capture">
+                <Recorder
+                  slides
+                  notice={notice}
+                  save={(take, length) => movie(take, length)}
+                />
+              </Group>
               <Group name="Rehearse timings">
                 {title(
                   start ? "Save timing" : "Start timer",
