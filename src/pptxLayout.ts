@@ -9,7 +9,14 @@ const first = (e: Element | Document, tag: string) =>
 // use a separate origin and extent, which may differ on each axis.
 type Turn = { rotate: number; flipH: boolean; flipV: boolean };
 type Pivot = Turn & { cx: number; cy: number; outer?: Pivot };
-type Frame = { x: number; y: number; sx: number; sy: number; pivot?: Pivot };
+type Frame = {
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+  groups?: string[];
+  pivot?: Pivot;
+};
 function turn(xf: Element): Turn {
   const flag = (key: string) =>
     ["true", "1", "on"].includes(xf?.getAttribute(key));
@@ -53,6 +60,7 @@ export function placeObject(
     rotate: ((rotate % 360) + 360) % 360,
     flipH,
     flipV,
+    groups: frame.groups,
   };
 }
 function groupFrame(group: Element, parent: Frame): Frame {
@@ -93,7 +101,7 @@ function drawingObjects(doc: Document, owner: string) {
   const stack = [
     {
       children: Array.from(tree.children)[Symbol.iterator](),
-      frame: { x: 0, y: 0, sx: 1, sy: 1 },
+      frame: { x: 0, y: 0, sx: 1, sy: 1 } as Frame,
     },
   ];
   while (stack.length) {
@@ -133,7 +141,10 @@ function drawingObjects(doc: Document, owner: string) {
     if (group) {
       stack.push({
         children: Array.from(shape.children)[Symbol.iterator](),
-        frame: groupFrame(shape, frame),
+        frame: {
+          ...groupFrame(shape, frame),
+          groups: [...(frame.groups ?? []), crypto.randomUUID()],
+        },
       });
       continue;
     }

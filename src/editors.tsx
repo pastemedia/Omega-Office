@@ -1,3 +1,10 @@
+import {
+  together,
+  selectionRange,
+  editMember,
+  groupAdjacent,
+  ungroup,
+} from "./slideGroups";
 import { ColumnWidths } from "./columnWidths";
 import { columnLayout } from "./writerColumns";
 import { soundData } from "./transitionSound";
@@ -2056,7 +2063,13 @@ export function SlideView({
                 : it.enter
               : undefined
           }
-          className={selected === i ? "item marked" : "item"}
+          className={
+            selected === i
+              ? "item marked"
+              : together(it, s.items[selected])
+                ? "item grouped"
+                : "item"
+          }
           onPointerDown={(e) => {
             if (!move) return;
             e.stopPropagation();
@@ -2160,6 +2173,7 @@ export function Slides({
     [show, play] = useState(false),
     [panel, toggle] = useState(true);
   const item = s.items[n];
+  const range = selectionRange(s.items, n);
   const soundtrack = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     const audio = soundtrack.current;
@@ -2209,8 +2223,7 @@ export function Slides({
   }, [show]);
   const change = (o) =>
     update(data.map((a, i) => (i === idx ? { ...a, ...o } : a)));
-  const edit = (i, o) =>
-    change({ items: s.items.map((a, k) => (k === i ? { ...a, ...o } : a)) });
+  const edit = (i, o) => change({ items: editMember(s.items, i, o) });
   function add(o) {
     change({ items: [...s.items, o] });
     sel(s.items.length);
@@ -2658,6 +2671,36 @@ export function Slides({
             {item && (
               <>
                 <h3>Arrange object</h3>
+                {item.groups?.length > 0 && (
+                  <small>
+                    {range.end - range.start} grouped · Drag to move together.
+                    Formatting applies to the selected object.
+                  </small>
+                )}
+                <div className="row" style={{ flexWrap: "wrap" }}>
+                  <button
+                    disabled={range.start === 0}
+                    onClick={() =>
+                      change({ items: groupAdjacent(s.items, n, -1) })
+                    }
+                  >
+                    Group with previous
+                  </button>
+                  <button
+                    disabled={range.end === s.items.length}
+                    onClick={() =>
+                      change({ items: groupAdjacent(s.items, n, 1) })
+                    }
+                  >
+                    Group with next
+                  </button>
+                  <button
+                    disabled={!item.groups?.length}
+                    onClick={() => change({ items: ungroup(s.items, n) })}
+                  >
+                    Ungroup
+                  </button>
+                </div>
                 <div className="row" style={{ flexWrap: "wrap" }}>
                   {["Left", "Center", "Right", "Top", "Middle", "Bottom"].map(
                     (label, i) => (
@@ -2683,11 +2726,15 @@ export function Slides({
                     <button
                       key={label}
                       onClick={() => {
-                        const items = s.items.filter((_, j) => j !== n);
-                        if (i) items.push(item);
-                        else items.unshift(item);
+                        const items = [...s.items];
+                        const block = items.splice(
+                          range.start,
+                          range.end - range.start,
+                        );
+                        const target = i ? items.length : 0;
+                        items.splice(target, 0, ...block);
                         change({ items });
-                        sel(i ? items.length - 1 : 0);
+                        sel(target + n - range.start);
                       }}
                     >
                       {label}

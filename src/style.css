@@ -769,6 +769,7 @@ article:hover .actions,
   cursor: move;
   touch-action: none;
 }
+.slides .item.grouped { outline: 2px dashed #42acff; outline-offset: 3px; }
 .marked {
   outline: 2px solid #42acff;
   outline-offset: 3px;

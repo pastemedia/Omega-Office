@@ -20,7 +20,7 @@ if (
   throw Error("Incorrect FFmpeg checksum");
 const seen = new Set();
 let notices =
-  "Omega Office 0.80.0 · GPL-3.0-or-later\n\nIncludes a private CPython runtime, PBIXRay and dependencies. See resources/model-reader for licenses and sources.json.\nIncludes a separate Ghostscript 10.08.1 executable, AGPL v3. See resources/press/SOURCE.txt and doc/COPYING.\nIncludes FFmpeg from " +
+  "Omega Office 0.81.0 · GPL-3.0-or-later\n\nIncludes a private CPython runtime, PBIXRay and dependencies. See resources/model-reader for licenses and sources.json.\nIncludes a separate Ghostscript 10.08.1 executable, AGPL v3. See resources/press/SOURCE.txt and doc/COPYING.\nIncludes FFmpeg from " +
   url +
   " (GPL build). See https://ffmpeg.org/ and https://github.com/eugeneware/ffmpeg-static for source and build information.\n";
 function include(pkg, base = ".") {

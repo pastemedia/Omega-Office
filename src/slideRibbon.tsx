@@ -436,6 +436,7 @@ export function SlideRibbon(p) {
                   () =>
                     add({
                       ...structuredClone(clip),
+                      groups: undefined,
                       x: Math.min(clip.x + 16, 900),
                       y: Math.min(clip.y + 16, 490),
                     }),

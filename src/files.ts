@@ -1,3 +1,4 @@
+import { groupXml } from "./slideGroups";
 import { layoutReader, placeObject } from "./pptxLayout";
 import { readColumns, gapTwips, tracks } from "./writerColumns";
 import { addSound, readSound } from "./transitionSound";
@@ -1832,6 +1833,8 @@ export async function output(
   else if (ext === "pptx") {
     const PPT = (await import("pptxgenjs")).default;
     let deck = new PPT();
+    // Objects use points on a 960 by 540 canvas. Match that physical size.
+    deck.layout = "LAYOUT_WIDE";
     for (let s of d) {
       let a = deck.addSlide();
       if (s.notes) a.addNotes(s.notes);
@@ -1892,7 +1895,7 @@ export async function output(
       );
       archive.file(
         path,
-        xml.replace(
+        groupXml(xml, [...decoration(d[i]), ...d[i].items]).replace(
           /(<\/p:clrMapOvr>|<p:clrMapOvr[^>]*\/>)/,
           "$1" +
             transitionXml(

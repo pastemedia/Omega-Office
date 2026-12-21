@@ -1,4 +1,4 @@
-# Omega Office 0.80.0
+# Omega Office 0.81.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,23 +27,29 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Editable groups and slide sizing in Slides 0.81
+
+Select an object and open **Arrange object**. **Group with previous** and **Group with next** combine adjacent objects or groups in layer order. Drag a member or change its Left or Top value to move the outer group. Bring to front and Send to back move the entire group. **Ungroup** removes one level at a time. Formatting, resizing, rotation, copying and deleting still target the selected member.
+
+Slides imports and exports nested PowerPoint groups for supported objects. It applies group transforms to the children and rebuilds group bounds when saving. Original group names, group-level animations, group effects and unsupported shapes may be lost. The exported widescreen slide now matches the editor's 960 × 540 point canvas, fixing size and position drift on reopen. Original custom paper sizes are still converted to widescreen.
+
 ## Object orientation in Slides 0.80
 
 Select a picture, text box or rectangle and use **Arrange object** to set an angle, turn it 90° clockwise, flip either axis or reset its orientation. Slides reads PowerPoint rotation and flip settings, including group turns around a shared centre. The editor, PNG and video slide renderer, and PPTX export apply these settings.
 
-Groups still export as individual objects. Complex combinations of nested rotations and nonuniform scaling can differ from PowerPoint. Keep the original for group structure, group-level animation and advanced typography.
+Complex combinations of nested rotations and nonuniform scaling can differ from PowerPoint. Keep the original for group structure, group-level animation and advanced typography.
 
 ## Grouped graphics in Slides 0.79
 
 When opening PPTX, Slides follows nested groups on slides, layouts and masters. It applies the group offsets and horizontal and vertical scales to supported object boxes in drawing order. Hidden groups are skipped. Slide objects can be edited individually. For inherited graphics, use **Make artwork editable** first.
 
-PPTX export flattens the groups. Keep the original for editable group structure, rotation, flips, scaled typography and group-level animation.
+Keep the original for scaled typography and group-level animation.
 
 ## Inherited artwork in Slides 0.78
 
 Slides now imports top-level master and layout text, solid rectangles and embedded PNG, JPEG and GIF pictures behind slide content. New slides inherit this artwork from the current slide. In **Slide master**, use **Hide inherited artwork** to switch it off or **Make artwork editable** to turn it into ordinary objects on that slide. Save the Omega project to retain the separate layer.
 
-PPTX export places visible artwork on each slide as ordinary objects. It does not recreate shared masters. Keep the original for groups, complex shapes, picture crops, effects and original master definitions.
+PPTX export places visible artwork on each slide as ordinary objects. It does not recreate shared masters. Keep the original for complex shapes, picture crops, effects and original master definitions.
 
 ## PowerPoint layout import in Slides 0.77
 
