@@ -23,20 +23,23 @@ module.exports = async ({ appOutDir }) => {
         OriginalFilename: "Omega Office.exe",
       },
     );
-    vi.setProductVersion(0, 51, 0, 0, 1033);
+    vi.setProductVersion(0, 52, 0, 0, 1033);
     vi.outputToResourceEntries(res.entries);
   }
   res.outputResource(exe);
   fs.writeFileSync(file, Buffer.from(exe.generate()));
-  if (process.env.OMEGA_SIGN_THUMBPRINT)
+  const preview = process.env.OMEGA_PREVIEW_ID;
+  if (preview && process.env.OMEGA_SIGN_THUMBPRINT)
+    throw Error("Conflicting preview and production signing settings");
+  if (preview || process.env.OMEGA_SIGN_THUMBPRINT)
     require("node:child_process").execFileSync(
       "powershell.exe",
       [
         "-NoProfile",
         "-NonInteractive",
         "-File",
-        "desktop/sign.ps1",
-        "-File",
+        preview ? "preview-sign.ps1" : "desktop/sign.ps1",
+        preview ? "-App" : "-File",
         file,
       ],
       { stdio: "inherit" },

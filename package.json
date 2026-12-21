@@ -1,7 +1,7 @@
 {
   "name": "omega-office",
   "productName": "Omega Office",
-  "version": "0.51.0",
+  "version": "0.52.0",
   "license": "GPL-3.0-or-later",
   "description": "Offline documents, worksheets, slides and movies",
   "author": "Omega Office contributors",
@@ -11,6 +11,7 @@
     "start": "npm run build && electron .",
     "dev": "vite",
     "win": "node prepare.mjs && npm run build && electron-builder --win nsis --x64 --publish never",
+    "win:selfsigned": "powershell.exe -NoProfile -NonInteractive -File preview-sign.ps1",
     "win:signed": "node -e \"if(!process.env.OMEGA_SIGN_THUMBPRINT)throw Error('Set OMEGA_SIGN_THUMBPRINT')\" && npm run win && powershell.exe -NoProfile -NonInteractive -File desktop/sign.ps1 -File release/OmegaOffice-Setup.exe",
     "test": "node tests/check.mjs"
   },

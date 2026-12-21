@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import "./office-launch.mjs";
 import "./updates.mjs";
 import "./financial.mjs";
@@ -9,7 +10,7 @@ import { scenarios } from "./scenarios.mjs";
 import { _electron as electron } from "playwright-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 if (process.platform !== "win32") throw Error("Run on a Windows x64 machine");
@@ -20,6 +21,37 @@ const unsigned = path.join(profile, "unsigned.exe");
 writeFileSync(unsigned, "test fixture");
 await assert.rejects(verify(unsigned, "v0.42.0"), (e) => e.code === 2);
 console.log("Unsigned update refused by Windows signature checks");
+const signingTest = mkdtempSync(path.join(tmpdir(), "omega-signing-"));
+try {
+  execFileSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-File",
+      "preview-sign.ps1",
+      "-TestDirectory",
+      signingTest,
+    ],
+    {
+      stdio: "inherit",
+      env: Object.fromEntries(
+        Object.entries(process.env).filter(
+          ([key]) => key.toLowerCase() !== "psmodulepath",
+        ),
+      ),
+    },
+  );
+  await assert.rejects(
+    verify(path.join(signingTest, "OmegaOffice-Setup.exe"), "v0.52.0"),
+    (e) => e.code === 2,
+  );
+  console.log(
+    "Self-signed preview app and installer matched and untrusted update refused",
+  );
+} finally {
+  rmSync(signingTest, { recursive: true, force: true });
+}
 const run = async (task) => {
   const app = await electron.launch({
     executablePath,

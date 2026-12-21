@@ -1,4 +1,4 @@
-# Omega Office 0.51.0
+# Omega Office 0.52.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -15,7 +15,13 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 ## Windows 10 and 11
 
-For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. Verify the file against a separately authenticated SHA-256 digest before installing. Unsigned and self-signed builds can both produce unknown publisher or SmartScreen warnings.
+
+### Self-signed preview builds
+
+On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
+
+A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
 ## Slides entrances in 0.51
 
