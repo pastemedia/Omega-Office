@@ -337,13 +337,27 @@ export function Book({ data, update, close, name, notice }) {
           line.textContent = i + 1 + ". " + n.dataset.endnote;
           root.append(line);
         });
+      // Use the same embedded serif for unstyled book text on every host.
+      // Explicit manuscript and run-level fonts still take precedence.
+      const bodyFont =
+        (data.font ? data.font + "," : "") + "Tinos," + fallbacks;
       const temp = document.createElement("div");
       temp.className = "bookprobe";
-      temp.style.fontFamily = (data.font ?? "Georgia") + "," + fallbacks;
+      temp.style.fontFamily = bodyFont;
       temp.innerHTML = root.innerHTML;
       host.replaceChildren(temp);
       await Promise.all(
         Array.from(temp.querySelectorAll("img")).map((img) => img.decode()),
+      );
+      // The hidden probe does not include generated running heads or notes.
+      // Resolve their faces before measuring the first leaf.
+      await Promise.all(
+        [
+          "400 9pt Arimo",
+          "700 32pt Arimo",
+          "400 9pt Tinos",
+          "700 28pt Tinos",
+        ].map((face) => document.fonts.load(face)),
       );
       await document.fonts.ready;
       if (!active) return;
@@ -394,7 +408,7 @@ export function Book({ data, update, close, name, notice }) {
           body = document.createElement("div");
           body.className = "typeset";
           Object.assign(body.style, {
-            fontFamily: (data.font || "Georgia") + "," + fallbacks,
+            fontFamily: bodyFont,
             fontSize: (data.points || 11) + "pt",
             columnCount: opts.frames === 2 ? 2 : "auto",
             columnGap: "7mm",

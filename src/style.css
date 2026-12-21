@@ -1,3 +1,12 @@
+@import "@fontsource/tinos/400.css";
+@import "@fontsource/tinos/400-italic.css";
+@import "@fontsource/tinos/700.css";
+@import "@fontsource/tinos/700-italic.css";
+@import "@fontsource/arimo/400.css";
+@import "@fontsource/arimo/400-italic.css";
+@import "@fontsource/arimo/700.css";
+@import "@fontsource/arimo/700-italic.css";
+
 * {
   box-sizing: border-box;
 }
@@ -1458,6 +1467,10 @@ sup[data-note] {
   display: flex;
   flex-direction: column;
 }
+.bookprobe,
+.leaf {
+  text-rendering: geometricPrecision;
+}
 .typeset {
   flex: 1;
   min-height: 0;
@@ -1475,12 +1488,12 @@ sup[data-note] {
   border-collapse: collapse;
 }
 .typeset h1 {
-  font: 700 28pt Georgia;
+  font: 700 28pt Tinos, serif;
   margin: 0 0 12mm;
   text-align: left;
 }
 .leaf.Modern h1 {
-  font: 700 32pt Arial;
+  font: 700 32pt Arimo, sans-serif;
   letter-spacing: -0.05em;
   color: #195787;
 }
@@ -1492,11 +1505,11 @@ sup[data-note] {
 .folio {
   position: absolute;
   inset-inline: 12%;
-  font: 9pt Arial;
+  font: 9pt Arimo, sans-serif;
   color: #444;
 }
 .footnotes {
-  font: 9pt/1.45 Georgia;
+  font: 9pt/1.45 Tinos, serif;
   flex-shrink: 0;
 }
 .footnotes:not(:empty) {

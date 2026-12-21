@@ -537,6 +537,8 @@ export function Writer({
                 {[
                   "Arial",
                   "Georgia",
+                  "Tinos",
+                  "Arimo",
                   "Calibri",
                   "Times New Roman",
                   "Cambria",

@@ -93,6 +93,21 @@ export async function illustratedFlow(p, dir, native = false) {
       foot: n.nextElementSibling.textContent,
     })),
   );
+  const ends = pages.map((page) => page.text.match(/part\d{3}/g)?.at(-1));
+  console.log("Book leaf endings", ends.join(","));
+  assert.deepEqual(ends, ["part160", "part336", "part520", "part600"]);
+  const fonts = await p.evaluate(() => ({
+    body: getComputedStyle(document.querySelector(".leaf .typeset")).fontFamily,
+    running: getComputedStyle(document.querySelector(".leaf .running"))
+      .fontFamily,
+    loaded: [...document.fonts]
+      .filter((f) => f.status === "loaded")
+      .map((f) => f.family.replace(/['"]/g, "")),
+  }));
+  assert.ok(fonts.body.startsWith("Tinos"), fonts.body);
+  assert.ok(fonts.running.startsWith("Arimo"), fonts.running);
+  for (const font of ["Tinos", "Arimo"])
+    assert.ok(fonts.loaded.includes(font), font);
   assert.ok(pages.length > 2);
   assert.match(pages[0].text, /Field manualIllustrated instructionspart001/);
   assert.ok(pages.every((v) => v.fits && v.text.length > 0));

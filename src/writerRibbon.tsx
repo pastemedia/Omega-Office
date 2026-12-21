@@ -323,6 +323,8 @@ export function WriterRibbon(props) {
                       {[
                         "Arial",
                         "Georgia",
+                        "Tinos",
+                        "Arimo",
                         "Calibri",
                         "Times New Roman",
                         "Courier New",

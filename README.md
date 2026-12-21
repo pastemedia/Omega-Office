@@ -1,4 +1,4 @@
-# Omega Office 0.62.0
+# Omega Office 0.63.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -159,6 +159,8 @@ The collapsible ribbon groups offline tools under eleven tabs. Try Home → Layo
 
 ## Illustrated paragraphs in Writer
 
+Book layout uses bundled Tinos for unstyled body text and Arimo for running heads and folios. Both are available in the Writer font menus and work offline. Existing books without an explicit font can reflow. Select Georgia in Body font to request the earlier typeface on systems that provide it. Explicit fonts and uncovered characters can still vary between computers.
+
 Book layout can continue long paragraphs containing inline pictures, line breaks and footnotes across pages. When a heading and its entire paragraph cannot fit on a fresh page, Writer tries to keep the heading with the first lines. Front and behind-text layers, oversized individual objects and nested tables can still require manual layout.
 
 ## What's new in 0.39
@@ -281,7 +283,9 @@ An explicit Latin font now overrides an inherited theme font when exported.
 
 - Open **Typography & styles → Document theme**. Change the two Latin typefaces and palette, then choose Apply theme. Select text and use Link selected text to follow the chosen font and accent. This affects linked text and fills. Direct formatting, borders and unlinked objects can retain separate colors.
 - Choose **Table tools → Theme table** for an accent header and alternating body fills. Imported conditional fills can follow row and column changes. Cell fill overrides the rule for one cell. Reset cell fill restores inheritance. DOCX export generates a theme and native table style definitions for supported fills. Custom effects, script-specific font schemes, table border rules and all original style names are not preserved.
-- Book layout can continue oversized text and illustrated rows on new pages with repeated headers. **Keep row together** toggles Word's row splitting restriction. Merged groups, nested tables and rows with embedded items may still need manual layout changes.
+- Book layout uses bundled Tinos for unstyled body text and Arimo for running heads and folios. Both are available in the Writer font menus and work offline. Existing books without an explicit font can reflow. Select Georgia in Body font to request the earlier typeface on systems that provide it. Explicit fonts and uncovered characters can still vary between computers.
+
+Book layout can continue oversized text and illustrated rows on new pages with repeated headers. **Keep row together** toggles Word's row splitting restriction. Merged groups, nested tables and rows with embedded items may still need manual layout changes.
 
 ## What's new in 0.24
 
