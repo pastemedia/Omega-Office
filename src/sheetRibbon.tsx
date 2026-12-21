@@ -849,6 +849,7 @@ export function SheetRibbon(p) {
                   Lookup: [
                     "XLOOKUP",
                     "LOOKUP",
+                    "INDIRECT",
                     "VLOOKUP",
                     "INDEX",
                     "MATCH",

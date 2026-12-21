@@ -1,4 +1,4 @@
-# Omega Office 0.83.0
+# Omega Office 0.84.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,12 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Dynamic worksheet references in Sheets 0.84
+
+Choose **Formulas → Lookup → INDIRECT**. If B3 contains April, `=SUM(INDIRECT(B3&"!B3:B5"))` adds April's B3 through B5. Changing B3 to May switches the worksheet. For names with spaces, surround the sheet name with single quotes in the reference. Use `=INDIRECT("R[-1]C",FALSE)` to read the cell above. The original formula is saved to XLSX.
+
+The worksheet calculator supports A1, absolute and relative R1C1, workbook range names and rectangular references up to 100,000 cells. It resolves targets when the workbook recalculates, with a 16-pass limit for chained selectors. External workbooks, whole rows and columns, structured table references and dynamic array spills are outside this implementation. Tracing displays the resolved target. Separate tools such as Goal Seek do not resolve dynamic addresses.
 
 ## Lookup and engineering formulas in Sheets 0.83
 

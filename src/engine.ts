@@ -1,3 +1,4 @@
+import { DynamicReferences } from "./indirect";
 import "./sheetLookup";
 import "./sheetInformation";
 import "./database";
@@ -371,7 +372,10 @@ HF.registerFunctionPlugin(Functions, {
     Object.keys(Functions.implementedFunctions).map((name) => [name, name]),
   ),
 });
-export const formulaNames = HF.getRegisteredFunctionNames("enGB")
+export const formulaNames = [
+  ...HF.getRegisteredFunctionNames("enGB"),
+  "INDIRECT",
+]
   .filter((n) => !n.startsWith("HF."))
   .sort();
 export const address = (sheet, k) => ({
@@ -416,7 +420,16 @@ export function editedCells(cells, key, value) {
   edits.set(next, { prior: new WeakRef(cells), key });
   return next;
 }
-export function populate(h, sheets, previous = []) {
+export function populate(
+  h,
+  sheets,
+  previous = [],
+  dynamic?: DynamicReferences,
+) {
+  const write = (addr, value) => {
+    dynamic?.track(addr, value);
+    h.setCellContents(addr, value);
+  };
   return h.batch(() =>
     sheets.forEach((s, i) => {
       const prev = previous[i];
@@ -432,8 +445,7 @@ export function populate(h, sheets, previous = []) {
               : undefined;
         if (key !== undefined) {
           const next = input(s, key);
-          if (next !== input(prev, key))
-            h.setCellContents(address(i, key), next);
+          if (next !== input(prev, key)) write(address(i, key), next);
           return;
         }
       }
@@ -444,12 +456,11 @@ export function populate(h, sheets, previous = []) {
             !Object.prototype.hasOwnProperty.call(s.cells, key) &&
             input(prev, key) !== null
           )
-            h.setCellContents(address(i, key), null);
+            write(address(i, key), null);
         }
       for (const key of Object.keys(s.cells)) {
         const next = input(s, key);
-        if (!prev || next !== input(prev, key))
-          h.setCellContents(address(i, key), next);
+        if (!prev || next !== input(prev, key)) write(address(i, key), next);
       }
     }),
   );
@@ -457,6 +468,7 @@ export function populate(h, sheets, previous = []) {
 export const arrayFormula =
   /^=(MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
 export function calculator() {
+  let dynamic = new DynamicReferences();
   let h,
     previous = [],
     result = [];
@@ -519,6 +531,7 @@ export function calculator() {
       return refs;
     },
     dispose() {
+      dynamic = new DynamicReferences();
       h?.destroy();
       h = null;
       previous = [];
@@ -536,7 +549,8 @@ export function calculator() {
         h = createEngine(sheets);
         result = sheets.map(() => [[]]);
       }
-      const changes = populate(h, sheets, previous);
+      const changes = populate(h, sheets, previous, dynamic);
+      dynamic.refresh(h, sheets, changes);
       const next = result.slice(),
         modified = new Set();
       // HyperFormula reports only the new output when an array shrinks.

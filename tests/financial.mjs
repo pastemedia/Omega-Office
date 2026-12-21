@@ -326,6 +326,69 @@ try {
       formulaNames.length +
       " registered functions",
   );
+  const { editedCells } = await server.ssrLoadModule("/src/engine.ts");
+  const base = {
+    name: "Orders",
+    names: { amounts: "A1:A2" },
+    cells: {
+      A1: 5,
+      A2: 7,
+      A3: "A1",
+      A4: "A2",
+      A5: "A3",
+      A6: "Rates",
+      B1: "=INDIRECT(A3)",
+      B2: '=SUM(INDIRECT("$A$1:A2"))',
+      B3: '=INDIRECT("R[-1]C[-1]",FALSE)',
+      B4: '=INDIRECT("A"&ROW())',
+      B5: "=INDIRECT(INDIRECT(A5))",
+      B6: '=SUM(INDIRECT("Amounts"))',
+      C1: '=INDIRECT(A6&"!A1")',
+      C2: '=INDIRECT("missing!A1")',
+      C3: '=INDIRECT("A1")+INDIRECT("A2")',
+      C4: '=INDIRECT("C4")',
+      C5: '=INDIRECT("A1+1")',
+      C6: '=IFERROR(INDIRECT("XFE1"),-1)',
+      D1: '=INDIRECT("R2C1",0)',
+      D2: '=INDIRECT(IF(A1=5,"A2","A1"))',
+      D3: '=INDIRECT("A1048577")',
+      D4: '=INDIRECT("[book.xlsx]Rates!A1")',
+      D5: '=INDIRECT("A1:A100001")',
+      D6: '="INDIRECT(A1)"',
+      E1: "=B1*2",
+      E2: "=INDIRECT(ADDRESS(2,1))",
+      E3: '=INDIRECT("A"&COLUMN(A1))',
+      E4: '=INDIRECT("A"&ROUNDDOWN(2.9,0))',
+      E5: "=INDIRECT(A4)",
+      E6: '=INDIRECT("A2")',
+    },
+  };
+  const rates = { name: "Rates", cells: { A1: 11 } },
+    other = { name: "West's Rate", cells: { A1: 13 } };
+  const run = (s = base) => calc.run([s, rates, other])[0];
+  const firstValues = run();
+  for (const [col, expected] of [
+    [1, [5, 12, 7, "A2", 5, 12]],
+    [2, [11, "#REF!", 12, "#CYCLE!", "#REF!", -1]],
+    [3, [7, 7, "#REF!", "#REF!", "#REF!", "INDIRECT(A1)"]],
+    [4, [10, 7, 5, 7, 7, 7]],
+  ])
+    assert.deepEqual(
+      firstValues.map((row) => row[col]),
+      expected,
+    );
+  const edit = (s, k, v) => ({ ...s, cells: editedCells(s.cells, k, v) });
+  const changedAddress = edit(base, "A3", "A2");
+  assert.equal(run(changedAddress)[0][4], 14);
+  assert.equal(run(edit(changedAddress, "A2", 42))[4][1], 42);
+  assert.equal(run(changedAddress)[4][1], 7);
+  assert.equal(run()[0][4], 10);
+  assert.equal(run(edit(base, "A6", "''West''s Rate'"))[0][2], 13);
+  assert.equal(run(edit(base, "B1", 99))[0][4], 198);
+  assert.equal(run()[0][4], 10);
+  console.log(
+    "INDIRECT passed 24 address cases and 7 selector, target, undo and replacement checks",
+  );
   calc.dispose();
 } finally {
   await server.close();
