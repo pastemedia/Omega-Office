@@ -183,6 +183,7 @@ export function validate(p) {
               (p) =>
                 typeof p?.key === "string" &&
                 rectangle(p.key)?.a === p.key &&
+                (p.alt == null || typeof p.alt === "string") &&
                 picture(p.src) &&
                 p.src.length <= 16000000 &&
                 [p.width, p.height].every(
@@ -197,6 +198,21 @@ export function validate(p) {
               validSpark(k, v),
             ),
         );
+      if (s.editable)
+        valid(
+          Object.keys(s.editable).every(
+            (k) => rectangle(k)?.a === k && s.editable[k] === true,
+          ),
+        );
+      for (const attrs of [s.structure, s.protect])
+        if (attrs)
+          valid(
+            typeof attrs === "object" &&
+              Object.entries(attrs).every(
+                ([k, v]) =>
+                  /^[a-zA-Z][a-zA-Z0-9]*$/.test(k) && typeof v === "string",
+              ),
+          );
       for (const list of [s.locked, s.visuals, s.tables])
         if (list)
           valid(

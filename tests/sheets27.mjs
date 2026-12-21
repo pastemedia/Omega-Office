@@ -11,6 +11,7 @@ export async function sheets27(p, dir, native) {
   const home = () => p.getByTitle("Home", { exact: true }).click();
   const wb = new Excel.Workbook(),
     s = wb.addWorksheet("Analysis");
+  wb.addWorksheet("Reference").getCell("A1").value = "Lookup";
   s.addRows([
     [1, 2, 1, 10],
     [2, 4, 0, 9],
@@ -20,6 +21,7 @@ export async function sheets27(p, dir, native) {
   // The criteria columns constrain the same quantity field twice.
   s.getRow(7).values = ["Region", "Qty", "Price"];
   s.getRow(8).values = ["North", 2, 5];
+  s.getCell("B8").note = "Editable quantity";
   s.getRow(9).values = ["Northeast", 4, 10];
   s.getRow(10).values = ["South", 6, 15];
   s.getRow(11).values = ["West", 8, 20];
@@ -171,6 +173,27 @@ export async function sheets27(p, dir, native) {
   assert.equal(await sparks.count(), 3);
   await p.screenshot({ path: path.join(dir, "Sparklines.png") });
   await tab("Page Layout");
+  await tab("Review");
+  await action("Statistics");
+  await p
+    .locator(".auditLink")
+    .filter({ hasText: "1 pictures" })
+    .first()
+    .waitFor();
+  await action("Check accessibility");
+  const warning = p.locator(".auditLink").filter({ hasText: "needs alt text" });
+  await warning.waitFor();
+  await tab("Page Layout");
+  const alt = "Star & quantity";
+  await label("Picture alt text").fill(alt);
+  await warning.waitFor({ state: "detached" });
+  await p.getByTitle("Close audit").click();
+  await tab("View");
+  await address("B8:C10");
+  await action("Zoom to selection");
+  assert.equal(await label("Sheet zoom").inputValue(), "2");
+  await action("100%");
+  await tab("Page Layout");
   await label("Page margins").selectOption("0.25");
   await label("Print headings").check();
   await label("Print gridlines").check();
@@ -207,6 +230,36 @@ export async function sheets27(p, dir, native) {
   console.log(
     "Precedent ranges, dependent formulas and live watch updates passed",
   );
+  await tab("View");
+  const reference = p
+    .locator(".sheetTabs")
+    .getByText("Reference", { exact: true });
+  await reference.click();
+  await action("Hide sheet");
+  await reference.waitFor({ state: "detached" });
+  await label("Unhide sheet").selectOption("1");
+  await reference.click();
+  await action("Hide sheet");
+  await tab("Review");
+  await action("Show all notes");
+  await p
+    .locator(".auditLink")
+    .filter({ hasText: "Editable quantity" })
+    .click();
+  await action("Show all notes");
+  await address("B8");
+  await action("Allow edit ranges");
+  await address("C18");
+  await action("Allow edit ranges");
+  await action("Protect sheet");
+  await action("Protect workbook");
+  await p.getByTitle("New sheet", { exact: true }).click();
+  assert.equal(await p.locator(".sheetTabs button").count(), 2);
+  assert.equal(await label("B9").isEditable(), false);
+  await label("B8").fill("7");
+  assert.equal(await label("B12").inputValue(), "26");
+  await label("B8").fill("2");
+  await tab("Home");
   const dest = path.join(dir, "Regression.xlsx"),
     download = native ? null : p.waitForEvent("download");
   await click("Export");
@@ -224,6 +277,16 @@ export async function sheets27(p, dir, native) {
   assert.equal((xml.match(/<x14:sparklineGroup\b/g) || []).length, 3);
   for (const type of ["line", "column", "stacked"])
     assert.ok(xml.includes('type="' + type + '"'));
+  assert.match(xml, /<sheetProtection [^>]*sheet="1"/);
+  const book = await (
+    await JSZip.loadAsync(fs.readFileSync(dest))
+  )
+    .file("xl/workbook.xml")
+    .async("string");
+  assert.match(book, /<workbookProtection [^>]*lockStructure="1"/);
+  assert.equal(out.getWorksheet(2).state, "hidden");
+  for (const key of ["B8", "C18"])
+    assert.equal(sheet.getCell(key).protection.locked, false);
   assert.ok(sheet.pageSetup.showGridLines && sheet.pageSetup.showRowColHeaders);
   assert.equal(sheet.pageSetup.margins.left, 0.25);
   const drawings = await (
@@ -233,6 +296,7 @@ export async function sheets27(p, dir, native) {
     .async("string");
   assert.doesNotMatch(drawings, /<xdr:oneCellAnchor[^>]*editAs/);
   assert.match(drawings, /<xdr:pic>/);
+  assert.ok(drawings.includes('descr="Star &amp; quantity"'));
   assert.match(drawings, /<c:chart /);
   assert.equal(sheet.getImages().length, 1);
   assert.equal(sheet.getImages()[0].range.tl.nativeRow, 11);
@@ -254,7 +318,22 @@ export async function sheets27(p, dir, native) {
   await home();
   await open("Regression.xlsx");
   await check();
+  assert.equal(await reference.count(), 0);
+  assert.equal(await label("B9").isEditable(), false);
+  assert.ok(await label("B8").isEditable());
+  assert.ok(await label("C18").isEditable());
+  await tab("Review");
+  await action("Unprotect workbook");
+  await action("Unprotect sheet");
+  assert.ok(await label("B9").isEditable());
+  console.log(
+    "Sheet protection, editable cells, notes, hidden sheets and workbook structure passed",
+  );
   await image.waitFor();
+  assert.equal(await image.getAttribute("alt"), alt);
+  console.log(
+    "Picture descriptions, accessibility review, workbook statistics and zoom to selection passed",
+  );
   await tab("Insert");
   assert.equal(
     await p.getByTitle("Chart type", { exact: true }).inputValue(),

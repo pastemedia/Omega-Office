@@ -122,6 +122,8 @@ export async function workbook(buffer, sheets, values, arrays = []) {
     !dynamic &&
     !sheets.some(
       (s) =>
+        s.protect ||
+        s.structure ||
         s.pictures?.length ||
         Object.keys(s.sparklines || {}).length ||
         s.chart ||
@@ -131,6 +133,24 @@ export async function workbook(buffer, sheets, values, arrays = []) {
     return new Blob([buffer]);
   const z = await JSZip.loadAsync(buffer);
   const read = (path) => z.file(path)?.async("string");
+  function element(name, attrs) {
+    const pairs = Object.entries(attrs)
+      .filter(
+        ([k, v]) => /^[a-zA-Z][a-zA-Z0-9]*$/.test(k) && typeof v === "string",
+      )
+      .map(([k, v]) => k + '="' + esc(v).replaceAll('"', "&quot;") + '"');
+    return "<" + name + " " + pairs.join(" ") + "/>";
+  }
+  if (sheets[0].structure) {
+    const path = "xl/workbook.xml";
+    z.file(
+      path,
+      (await read(path)).replace(
+        /<(?:bookViews|sheets)\b/,
+        (tag) => element("workbookProtection", sheets[0].structure) + tag,
+      ),
+    );
+  }
   let types = await read("[Content_Types].xml");
   if (dynamic) {
     z.file(
@@ -154,6 +174,16 @@ export async function workbook(buffer, sheets, values, arrays = []) {
     );
   }
   for (const [i, s] of sheets.entries()) {
+    if (s.protect) {
+      const path = "xl/worksheets/sheet" + (i + 1) + ".xml";
+      z.file(
+        path,
+        (await read(path)).replace(
+          /<\/sheetData>|<sheetData\s*\/>/,
+          (tag) => tag + element("sheetProtection", s.protect),
+        ),
+      );
+    }
     if (arrays[i] && Object.keys(arrays[i]).length) {
       const path = "xl/worksheets/sheet" + (i + 1) + ".xml";
       z.file(
@@ -190,6 +220,30 @@ export async function workbook(buffer, sheets, values, arrays = []) {
         comment.setAttribute("authorId", String(names.get(name)));
       }
       z.file(notes, new XMLSerializer().serializeToString(doc));
+    }
+    if (s.pictures?.some((pic) => pic.alt)) {
+      const refs = await read(
+        "xl/worksheets/_rels/sheet" + (i + 1) + ".xml.rels",
+      );
+      const part = refs?.match(
+        /Target="\.\.\/(drawings\/drawing\d+\.xml)"/,
+      )?.[1];
+      if (part) {
+        const path = "xl/" + part;
+        let index = 0;
+        z.file(
+          path,
+          (await read(path)).replace(/<xdr:cNvPr\b/g, (tag) => {
+            const alt = s.pictures[index++]?.alt;
+            return alt
+              ? tag +
+                  ' descr="' +
+                  esc(alt).replaceAll('"', "&quot;").replaceAll("\n", "&#10;") +
+                  '"'
+              : tag;
+          }),
+        );
+      }
     }
     if (!s.chart) continue;
     const n = i + 1,
@@ -327,6 +381,7 @@ export async function chartsOf(bytes) {
 // Read classic Excel notes independently of VML layout and part naming.
 export async function normalizeNotes(bytes: ArrayBuffer) {
   const zip = await JSZip.loadAsync(bytes),
+    descriptions = new Map(),
     notes = {},
     sparks = new Map();
   let changed = false;
@@ -337,7 +392,17 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
     );
   const tags = (node, name) =>
     Array.from<Element>(node.getElementsByTagNameNS("*", name));
-  const sheets = tags(await parse("xl/workbook.xml"), "sheet");
+  const book = await parse("xl/workbook.xml");
+  const attrs = (el: Element) =>
+    el &&
+    Object.fromEntries(
+      Array.from(el.attributes)
+        .filter((a) => !a.namespaceURI)
+        .map((a) => [a.name, a.value]),
+    );
+  const structure = attrs(tags(book, "workbookProtection")[0]),
+    protections = new Map();
+  const sheets = tags(book, "sheet");
   const rels = tags(await parse("xl/_rels/workbook.xml.rels"), "Relationship");
   for (const sheet of sheets) {
     const ref = rels
@@ -349,6 +414,13 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
     const worksheet = zip.file("xl/worksheets/" + name);
     if (worksheet) {
       const body = await worksheet.async("string");
+      if (body.includes("sheetProtection")) {
+        const doc = new DOMParser().parseFromString(body, "application/xml");
+        protections.set(
+          sheet.getAttribute("name"),
+          attrs(tags(doc, "sheetProtection")[0]),
+        );
+      }
       if (body.includes("sparklineGroup")) {
         const title = sheet.getAttribute("name");
         sparks.set(
@@ -365,6 +437,17 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
     let rewrite = false;
     for (const rel of tags(xml, "Relationship")) {
       const type = rel.getAttribute("Type")?.split("/").pop();
+      if (type === "drawing" && rel.getAttribute("TargetMode") !== "External") {
+        const part =
+          "xl/drawings/" + rel.getAttribute("Target")?.split("/").pop();
+        if (zip.file(part))
+          descriptions.set(
+            sheet.getAttribute("name"),
+            tags(await parse(part), "pic").map(
+              (pic) => tags(pic, "cNvPr")[0]?.getAttribute("descr") || "",
+            ),
+          );
+      }
       if (!["comments", "vmlDrawing"].includes(type)) continue;
       if (
         type === "comments" &&
@@ -401,6 +484,9 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
   return {
     notes,
     sparks,
+    structure,
+    protections,
+    descriptions,
     embeddedModel: Object.keys(zip.files).some((p) =>
       /^xl\/model\/[^/]+\.data$/i.test(p),
     ),

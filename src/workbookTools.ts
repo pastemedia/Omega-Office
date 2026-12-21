@@ -100,6 +100,7 @@ export function changeStructure(data, idx, action, cell, name = "") {
         s.merges?.length ||
         s.tables?.length ||
         s.locked?.length ||
+        Object.keys(s.editable || {}).length ||
         Object.keys(s.names || {}).length ||
         s.modelReport ||
         data.some(

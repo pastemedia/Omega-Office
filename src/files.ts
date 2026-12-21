@@ -401,10 +401,12 @@ export async function openFile(file: File) {
     return project(
       1,
       name,
-      wb.worksheets.map((ws) => {
+      wb.worksheets.map((ws, i) => {
         const s: any = { ...sheet(ws.name), ...charts[ws.name] };
         s.formats = {};
-        s.pictures = sheetImages(ws, wb);
+        s.pictures = sheetImages(ws, wb, normalized.descriptions.get(ws.name));
+        if (!i && normalized.structure) s.structure = normalized.structure;
+        s.protect = normalized.protections.get(ws.name);
         s.sparklines = normalized.sparks.get(ws.name) || {};
         s.extras = normalized.notes[ws.id] || {};
         s.rowSettings = {};
@@ -464,6 +466,9 @@ export async function openFile(file: File) {
           fitToHeight: ws.pageSetup.fitToHeight,
         };
         model.rows.forEach((r) => {
+          for (const c of r.cells || [])
+            if (c.style?.protection?.locked === false)
+              (s.editable ??= {})[c.address] = true;
           if (r.height || r.hidden)
             s.rowSettings[r.number] = { height: r.height, hidden: r.hidden };
         });
@@ -1428,6 +1433,10 @@ export async function output(p: any, ext: string, index = 0) {
       arrays = [],
       values = calculate(d, arrays);
     wb.calcProperties.fullCalcOnLoad = true;
+    const activeTab = d.findIndex(
+      (a) => !["hidden", "veryHidden"].includes(a.state),
+    );
+    if (activeTab > 0) wb.views = [{ activeTab, firstSheet: activeTab } as any];
     d.forEach((s, i) => {
       let ws = wb.addWorksheet(s.name);
       for (const pic of s.pictures || []) {
@@ -1628,6 +1637,13 @@ export async function output(p: any, ext: string, index = 0) {
         });
       }
       for (const ref of s.merges || []) ws.mergeCellsWithoutStyle(ref);
+      for (const k of Object.keys(s.editable || {})) {
+        const c = ws.getCell(k);
+        c.style = {
+          ...c.style,
+          protection: { ...c.protection, locked: false, hidden: false },
+        };
+      }
     });
     b = await workbook(await wb.xlsx.writeBuffer(), d, values, arrays);
   } else if (ext === "png")

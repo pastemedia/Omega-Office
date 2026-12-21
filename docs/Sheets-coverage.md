@@ -1,4 +1,4 @@
-# Omega Sheets 0.37 ribbon
+# Omega Sheets 0.38 ribbon
 
 The ribbon works offline. Its nine tabs organize the commands below. The shortcuts beside the tabs open detailed panels. The address box accepts A1 addresses and rectangular ranges such as B2:B10. Enter or ✓ commits a formula, Escape or × cancels it, and leaving the formula bar commits it. Drag the lower edge to expand the formula bar.
 
@@ -10,8 +10,8 @@ The ribbon works offline. Its nine tabs organize the commands below. The shortcu
 | Page Layout | Picture selection, position, width and ordering, paper size, margins, orientation, print area, preview, repeat top row, fit to width, gridlines and headings | Separate gridline and heading print choices are stored in XLSX. Display choices apply to the session. No full Excel theme designer or page break editor. |
 | Formulas | Function browser, six common function lists, AutoSum, names, precedent and dependent tracing, live watch window, formula errors, show formulas and macro tools | Category menus insert the opening of a formula. Calculation is automatic. No complete Excel function catalog, step-through formula evaluator or manual calculation mode. |
 | Data | Query and model panels, sort, text filter, split columns, remove duplicates, validation and Goal Seek | Local transformations and supported model operations only. No full Power Query or DAX engine. |
-| Review | Workbook counts, script tools, previous and next note, editing and deletion, local range locks | Notes are cell comments. Locks help prevent accidental changes. No encrypted workbook protection or shared review. |
-| View | Normal view, print preview, gridlines, headings, formula bar, zoom, freeze panes, sheet switching and macros | No independent spreadsheet windows, custom view manager or split scrolling. |
+| Review | Workbook counts, script tools, previous and next note, all notes pane, editing and deletion, local range locks, sheet protection, editable ranges and workbook structure protection | Notes are cell comments. Locks help prevent accidental changes. No encrypted workbook protection or shared review. |
+| View | Normal view, print preview, gridlines, headings, formula bar, zoom, freeze panes, sheet switching, hide and unhide sheets and macros | No independent spreadsheet windows, custom view manager or split scrolling. |
 | Help | Keyboard shortcuts and selected range size | No online help service. |
 
 ### New commands and file limits
@@ -25,3 +25,11 @@ Trace results use the calculation engine. The results panel lists up to 100 refe
 The Windows scenario checks a changing watched total, both trace directions, all three sparkline types, print preview, XLSX print settings and a shared picture and chart drawing after reopening.
 
 The formula bar also carries the original function presets and pivot tools. Pivot reports expose refresh and slicer commands. The test in tests/sheets27.mjs opens every tab, toggles gridlines, formats a range, checks AutoSum, cancels and confirms formula edits, switches formula display, chooses a logical function and reads the exported XLSX with ExcelJS. It does not test every ribbon command or certify Excel parity.
+
+## Review and View in 0.38
+
+Use **Allow edit ranges** on a selection of up to 20,000 cells. Apply it again to remove the exception. **Protect sheet** permits value edits in marked inputs while blocking worksheet formatting and structural edits. **Protect workbook** keeps sheet names, order, visibility and membership fixed. Protection settings, individually unlocked cells and hidden tabs travel with XLSX. Local range locks are separate. Keep one tab visible. Very hidden worksheets stay out of the Unhide menu.
+
+These controls guard against mistakes. They do not restrict access to data or encrypt files. Password creation and verification, per-user permissions, inherited row or column permissions and Excel's individual action permissions are unsupported. Keep the original for complex protection configurations.
+
+**Statistics** lists filled cells, formulas, notes, pictures and tables per sheet. **Check accessibility** lists missing picture descriptions and merged ranges. Set picture descriptions under **Page Layout → Arrange**. **Zoom to selection** uses the available grid area at 50–200% zoom. Clear filters first.

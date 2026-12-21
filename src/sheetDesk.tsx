@@ -2,6 +2,7 @@ import { Macros } from "./macros";
 import { Model } from "./dataModel";
 import { GoalSeek, PasteSpecial } from "./sheetActions";
 import { Query } from "./query";
+import { hiddenSheet } from "./sheetProtection";
 import React, { useState, useEffect, useRef } from "react";
 import { FileSpreadsheet, X } from "lucide-react";
 import { rectangle, inside } from "./ranges";
@@ -354,16 +355,19 @@ export function Desk({
       {tool === "Sheets" && (
         <>
           <div className="tabList">
-            {data.map((a, i) => (
-              <button
-                key={a.name}
-                className={i === idx ? "chosen" : ""}
-                onClick={() => index(i)}
-              >
-                <FileSpreadsheet />
-                {a.name}
-              </button>
-            ))}
+            {data.map(
+              (a, i) =>
+                !hiddenSheet(a) && (
+                  <button
+                    key={a.name}
+                    className={i === idx ? "chosen" : ""}
+                    onClick={() => index(i)}
+                  >
+                    <FileSpreadsheet />
+                    {a.name}
+                  </button>
+                ),
+            )}
           </div>
           {input("New name", name, rename)}
           {button(

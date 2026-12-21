@@ -138,6 +138,61 @@ export function AuditPane({
 }) {
   const [watch, set] = useState([]);
   const links = useMemo(() => {
+    if (audit === "Statistics")
+      return data.map((s, i) => {
+        let cells = 0,
+          formulas = 0;
+        for (const key in s.cells) {
+          const v = s.cells[key];
+          if (v == null || v === "") continue;
+          cells++;
+          if (String(v).startsWith("=")) formulas++;
+        }
+        const notes = Object.keys(s.extras || {}).filter(
+          (k) => s.extras[k]?.note,
+        ).length;
+        return {
+          i,
+          k: "A1",
+          detail: [
+            cells + " filled cells",
+            formulas + " formulas",
+            notes + " notes",
+            (s.pictures?.length || 0) + " pictures",
+            (s.tables?.length || 0) + " tables",
+          ].join(" · "),
+        };
+      });
+    if (audit === "Accessibility")
+      return data.flatMap((s, i) => [
+        ...(s.pictures || []).flatMap((pic, n) =>
+          pic.alt?.trim()
+            ? []
+            : [
+                {
+                  i,
+                  k: pic.key,
+                  detail:
+                    "Picture " +
+                    (n + 1) +
+                    " needs alt text. Add a description in Page Layout → Arrange.",
+                },
+              ],
+        ),
+        ...(s.merges || []).map((ref) => ({
+          i,
+          k: ref.split(":")[0],
+          ref,
+          detail:
+            "Merged cells can make navigation difficult. Consider unmerging.",
+        })),
+      ]);
+    if (audit === "Notes")
+      return data.flatMap((s, i) =>
+        Object.keys(s.extras || {})
+          .filter((k) => s.extras[k]?.note)
+          .map((k) => ({ i, k })),
+      );
     if (audit === "Watch")
       return watch.flatMap(({ name, k }) => {
         const i = data.findIndex((s) => s.name === name);
@@ -172,7 +227,14 @@ export function AuditPane({
           reverse={audit === "Dependents"}
         />
       )}
-      <aside className="auditPane panel" aria-label="Formula inspection">
+      <aside
+        className="auditPane panel"
+        aria-label={
+          ["Statistics", "Notes", "Accessibility"].includes(audit)
+            ? audit
+            : "Formula inspection"
+        }
+      >
         <div className="row">
           <b>
             {audit}
@@ -192,6 +254,11 @@ export function AuditPane({
             Watch {cell}
           </button>
         )}
+        {audit === "Accessibility" && (
+          <small>
+            Checks pictures for missing descriptions and flags merged cells.
+          </small>
+        )}
         {!links.length && (
           <small>
             {audit === "Watch"
@@ -199,7 +266,7 @@ export function AuditPane({
               : "No matching cells found."}
           </small>
         )}
-        {links.map(({ i, k, ref }, n) => (
+        {links.map(({ i, k, ref, detail }, n) => (
           <div key={n} className="row">
             <button
               className="auditLink"
@@ -208,13 +275,25 @@ export function AuditPane({
               <b>
                 {data[i].name}!{ref || k}
               </b>
-              {!ref && (
-                <>
-                  <span>{String(data[i].cells[k] ?? "")}</span>
-                  <strong>
-                    {String(calculated[i][rowNum(k) - 1]?.[column(k)] ?? "")}
-                  </strong>
-                </>
+              {detail ? (
+                <span>{detail}</span>
+              ) : audit === "Notes" ? (
+                <span
+                  style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+                >
+                  {[data[i].extras[k].author, data[i].extras[k].note]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              ) : (
+                !ref && (
+                  <>
+                    <span>{String(data[i].cells[k] ?? "")}</span>
+                    <strong>
+                      {String(calculated[i][rowNum(k) - 1]?.[column(k)] ?? "")}
+                    </strong>
+                  </>
+                )
               )}
             </button>
             {audit === "Watch" && (

@@ -14,9 +14,11 @@ import { defaultDrawing } from "./drawingModel";
 import { bitmap, dataURL } from "./model";
 import { rectangle } from "./ranges";
 import { keyAt } from "./workbookTools";
-export function sheetImages(ws, wb) {
+export function sheetImages(ws, wb, descriptions = []) {
+  let index = 0;
   const pictures = [];
   for (const { imageId, range } of ws.getImages().slice(0, 200)) {
+    const alt = descriptions[index++] || "";
     const img = wb.getImage(Number(imageId));
     if (
       !img?.buffer ||
@@ -37,6 +39,7 @@ export function sheetImages(ws, wb) {
     const width = range.ext?.width || (range.br?.col - a.col) * 110 || 110;
     const height = range.ext?.height || (range.br?.row - a.row) * 28 || 80;
     pictures.push({
+      alt,
       key,
       src: "data:image/" + mime + ";base64," + btoa(binary),
       width: Math.max(1, Math.min(1600, width)),
@@ -153,6 +156,13 @@ export function ArrangePictures({ p, action }) {
           ))}
         </select>
         <input
+          aria-label="Picture alt text"
+          placeholder="Alt text"
+          value={item.alt || ""}
+          onChange={(e) => patch({ alt: e.target.value })}
+          style={{ width: 128 }}
+        />
+        <input
           type="range"
           aria-label="Picture width"
           min={12}
@@ -206,7 +216,7 @@ export function CellPictures({ images, k }) {
         className="sheetPicture"
         key={i}
         src={item.src}
-        alt={"Picture " + (i + 1)}
+        alt={item.alt || "Picture " + (i + 1)}
         style={{ width: item.width, height: item.height, zIndex: i + 1 }}
       />
     ) : null,

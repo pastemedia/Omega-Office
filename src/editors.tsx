@@ -646,7 +646,55 @@ export function Writer({
     </>
   );
 }
-export function Sheets({ data, update, idx, index, notice, send, openFile }) {
+import {
+  blocked,
+  hiddenSheet,
+  protectedSheet,
+  toggleProtection,
+} from "./sheetProtection";
+export function Sheets({
+  data,
+  update: commit,
+  idx: requested,
+  index: activate,
+  notice,
+  send,
+  openFile,
+}) {
+  const idx =
+    data[requested] && !hiddenSheet(data[requested])
+      ? requested
+      : Math.max(
+          0,
+          data.findIndex((a) => !hiddenSheet(a)),
+        );
+  useEffect(() => {
+    if (requested !== idx) activate(idx);
+  }, [requested, idx]);
+  let pending = data;
+  const update = (next) => {
+    const message = blocked(data, next);
+    if (message) {
+      notice(message);
+      return;
+    }
+    pending = next;
+    commit(next);
+  };
+  const index = (i) => {
+    if (pending[i] && !hiddenSheet(pending[i])) activate(i);
+    else if (pending[i]) notice("Unhide this sheet first");
+  };
+  const protection = (book = false) => {
+    const key = book ? "structure" : "protect",
+      target = book ? 0 : idx;
+    const value = toggleProtection(
+      data[target][key] || (book ? {} : { objects: "1", scenarios: "1" }),
+      book ? "lockStructure" : "sheet",
+    );
+    commit(data.map((a, i) => (i === target ? { ...a, [key]: value } : a)));
+  };
+
   const s = data[idx],
     [cell, focus] = useState("A1"),
     [filter, search] = useState(""),
@@ -710,7 +758,9 @@ export function Sheets({ data, update, idx, index, notice, send, openFile }) {
     [raw, values],
   );
   const locks = useMemo(() => (s.locked || []).map(rectangle), [s.locked]);
-  const locked = (k) => locks.some((r) => inside(r, colNum(k), rowNum(k) - 1));
+  const locked = (k) =>
+    (protectedSheet(s) && !s.editable?.[k]) ||
+    locks.some((r) => inside(r, colNum(k), rowNum(k) - 1));
   const spill = (k) =>
     s.cells[k] == null && values[rowNum(k) - 1]?.[colNum(k)] != null;
   const width = (x) =>
@@ -906,7 +956,8 @@ export function Sheets({ data, update, idx, index, notice, send, openFile }) {
       return notice("This column has a validation rule");
     const parsed = parseCell(v, s.formats?.[key]);
     change({
-      ...(typeof parsed === "number" &&
+      ...(!protectedSheet(s) &&
+      typeof parsed === "number" &&
       /^\d{4}-/.test(v) &&
       (!s.formats?.[key] || s.formats[key] === "General")
         ? { formats: { ...s.formats, [key]: "yyyy-mm-dd" } }
@@ -1033,12 +1084,47 @@ export function Sheets({ data, update, idx, index, notice, send, openFile }) {
           jump={(hit) => {
             find(false);
             search("");
+            if (hiddenSheet(data[hit.i]))
+              return notice("Unhide this sheet first");
             index(hit.i);
             travel(hit);
           }}
         />
       )}
       <SheetRibbon
+        fitSelection={() => {
+          if (filter) return notice("Clear the filter to fit a range");
+          const grid = box.current;
+          const w =
+            xs[selected.right + 1] -
+            xs[selected.x] +
+            xs[Math.min(freezeX, selected.x)] +
+            65;
+          const h =
+            yPos(selected.bottom + 1) -
+            yPos(selected.y) +
+            yPos(Math.min(freezeY, selected.y)) +
+            44;
+          const fit =
+            Math.floor(
+              100 *
+                Math.min(
+                  (grid.clientWidth * zoom) / w,
+                  (grid.clientHeight * zoom) / h,
+                ),
+            ) / 100;
+          magnify(Math.max(0.5, Math.min(2, fit)));
+          if (fit < 0.5) notice("Selection exceeds the viewport at 50%");
+          requestAnimationFrame(() => {
+            if (!grid.isConnected) return;
+            grid.scrollLeft = Math.max(0, xs[selected.x] - xs[freezeX]);
+            grid.scrollTop = Math.max(0, yPos(selected.y) - yPos(freezeY));
+          });
+        }}
+        protection={protection}
+        visibility={(i, state) =>
+          update(data.map((a, j) => (j === i ? { ...a, state } : a)))
+        }
         audit={audit}
         setAudit={setAudit}
         startFunction={(name) => {
@@ -1208,6 +1294,8 @@ export function Sheets({ data, update, idx, index, notice, send, openFile }) {
           {...{ audit, setAudit, box, engine, idx, data, cell, calculated }}
           jump={(hit) => {
             search("");
+            if (hiddenSheet(data[hit.i]))
+              return notice("Unhide this sheet first");
             index(hit.i);
             travel(hit);
           }}
@@ -1407,7 +1495,11 @@ export function Sheets({ data, update, idx, index, notice, send, openFile }) {
                                 (s.extras?.[k]?.note ? "hasNote " : "") +
                                 (inside(selected, x, y) ? "inRange " : "") +
                                 (cell === k ? "activeCell " : "") +
-                                (locked(k) ? "locked " : "") +
+                                (locked(k)
+                                  ? "locked "
+                                  : s.editable?.[k]
+                                    ? "editableCell "
+                                    : "") +
                                 (spill(k) ? "spilled" : "")
                               }
                               style={{
@@ -1660,19 +1752,22 @@ export function Sheets({ data, update, idx, index, notice, send, openFile }) {
         </div>
       )}
       <div className="tools sheetTabs">
-        {data.map((a, i) => (
-          <button
-            className={idx === i ? "chosen" : ""}
-            key={i}
-            onClick={() => {
-              index(i);
-              focus("A1");
-              search("");
-            }}
-          >
-            {a.name}
-          </button>
-        ))}
+        {data.map(
+          (a, i) =>
+            !hiddenSheet(a) && (
+              <button
+                className={idx === i ? "chosen" : ""}
+                key={i}
+                onClick={() => {
+                  index(i);
+                  focus("A1");
+                  search("");
+                }}
+              >
+                {a.name}
+              </button>
+            ),
+        )}
         <button
           title="New sheet"
           onClick={() => {

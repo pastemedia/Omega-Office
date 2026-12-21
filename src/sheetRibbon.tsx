@@ -72,6 +72,7 @@ import {
   ClipboardPaste,
 } from "lucide-react";
 import { formats, rectangle, intersects } from "./ranges";
+import { protectedSheet, protectedBook } from "./sheetProtection";
 import { each, keyAt, editing, setChecked } from "./workbookTools";
 import { column, rowNum } from "./coordinates";
 import "./sheetRibbon.css";
@@ -882,20 +883,35 @@ export function SheetRibbon(p) {
           {tab === "Review" && (
             <>
               <Block name="Workbook">
-                {action(FileChartColumn, "Statistics", () =>
-                  notice(
-                    data.length +
-                      " sheets · " +
-                      Object.keys(s.cells).length +
-                      " stored cells · " +
-                      notes.length +
-                      " notes on this sheet",
-                  ),
+                {action(
+                  FileChartColumn,
+                  "Statistics",
+                  () =>
+                    p.setAudit(p.audit === "Statistics" ? "" : "Statistics"),
+                  false,
+                  p.audit === "Statistics",
+                )}
+                {action(
+                  Scan,
+                  "Check accessibility",
+                  () =>
+                    p.setAudit(
+                      p.audit === "Accessibility" ? "" : "Accessibility",
+                    ),
+                  false,
+                  p.audit === "Accessibility",
                 )}
                 {action(Globe2, "Language tools", () => pane("Language"))}
               </Block>
               <Block name="Notes">
                 {action(MessageSquare, "New note", note)}
+                {action(
+                  PanelRight,
+                  "Show all notes",
+                  () => p.setAudit(p.audit === "Notes" ? "" : "Notes"),
+                  false,
+                  p.audit === "Notes",
+                )}
                 {action(ChevronLeft, "Previous note", () => jump(-1))}
                 {action(ChevronRight, "Next note", () => jump(1))}
                 {action(Trash2, "Delete note", () => {
@@ -907,6 +923,48 @@ export function SheetRibbon(p) {
                 })}
               </Block>
               <Block name="Protect">
+                {action(
+                  Lock,
+                  protectedSheet(s) ? "Unprotect sheet" : "Protect sheet",
+                  () => p.protection(),
+                  false,
+                  protectedSheet(s),
+                )}
+                {action(
+                  Lock,
+                  protectedBook(data)
+                    ? "Unprotect workbook"
+                    : "Protect workbook",
+                  () => p.protection(true),
+                  false,
+                  protectedBook(data),
+                )}
+                {action(
+                  Sheet,
+                  "Allow edit ranges",
+                  () => {
+                    if (protectedSheet(s))
+                      return notice("Unprotect the sheet first");
+                    const editable = { ...s.editable };
+                    let remove = true;
+                    each(r, (k) => {
+                      if (!editable[k]) remove = false;
+                    });
+                    each(r, (k) => {
+                      if (remove) delete editable[k];
+                      else editable[k] = true;
+                    });
+                    change({ editable });
+                    notice(
+                      r.ref +
+                        (remove ? " will be locked" : " will stay editable") +
+                        " during sheet protection",
+                    );
+                  },
+                  false,
+                  !!s.editable?.[cell],
+                )}
+
                 {action(Lock, "Range locks", () =>
                   pane("Cells", "Fill & protect"),
                 )}
@@ -940,6 +998,7 @@ export function SheetRibbon(p) {
                   magnify(Math.max(0.5, zoom - 0.1)),
                 )}
                 {action(Search, "100%", () => magnify(1))}
+                {action(Scan, "Zoom to selection", p.fitSelection)}
                 {action(ZoomIn, "Zoom in", () =>
                   magnify(Math.min(2, zoom + 0.1)),
                 )}
@@ -947,6 +1006,26 @@ export function SheetRibbon(p) {
               <Block name="Window">
                 {action(PanelTop, "Freeze panes", () =>
                   pane("Cells", "Freeze above and left"),
+                )}
+                {action(Sheet, "Hide sheet", () => p.visibility(idx, "hidden"))}
+                {data.some((a) => a.state === "hidden") && (
+                  <select
+                    aria-label="Unhide sheet"
+                    value=""
+                    onChange={(e) => p.visibility(+e.target.value, "visible")}
+                  >
+                    <option disabled value="">
+                      Unhide sheet
+                    </option>
+                    {data.map(
+                      (a, i) =>
+                        a.state === "hidden" && (
+                          <option value={i} key={i}>
+                            {a.name}
+                          </option>
+                        ),
+                    )}
+                  </select>
                 )}
                 {action(PanelRight, "Switch sheet", () => pane("Sheets"))}
                 {action(Columns3, "Last column", () =>

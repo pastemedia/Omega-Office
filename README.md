@@ -1,4 +1,4 @@
-# Omega Office 0.37.0
+# Omega Office 0.38.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -17,7 +17,12 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
 
-## What's new in 0.37
+## What's new in 0.38
+
+- Select input cells in Sheets and choose **Review → Allow edit ranges**. A green underline marks the inputs. Use **Protect sheet** to lock other cells and **Protect workbook** to keep the worksheet list fixed. These controls prevent accidental edits without passwords or encryption.
+- Open **Review → Show all notes** to read classic cell notes across worksheets. Use **View → Hide sheet** and **Unhide sheet** to manage tabs. See [Sheets coverage](docs/Sheets-coverage.md) for limitations.
+
+## Changes in 0.37
 
 - In Sheets, select a single row or column of numbers and use **Insert → Sparklines**. Choose line, column or win/loss and a blank destination. Change a source value to update the graphic. Export to XLSX to share native sparklines.
 - Use **Insert → Illustrations** for PNG and JPEG pictures, icons, screenshots, shapes and diagrams. Use **Page Layout → Arrange** to select an image, resize it, move it to the current cell, change order or remove it. Artwork is saved as pictures.
