@@ -1,4 +1,4 @@
-# Omega Office 0.61.0
+# Omega Office 0.62.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -156,6 +156,10 @@ Slides exports whole-object entrances, click groups, delays, after-effects and l
 ## Slides preview in 0.40
 
 The collapsible ribbon groups offline tools under eleven tabs. Try Home → Layout, Design → Themes, and View → Slide sorter. Record supports rehearsal timings and sending slides to Omega Video. PPTX text formatting imports the first run and paragraph per box. Mixed formatting within a box is flattened.
+
+## Illustrated paragraphs in Writer
+
+Book layout can continue long paragraphs containing inline pictures, line breaks and footnotes across pages. When a heading and its entire paragraph cannot fit on a fresh page, Writer tries to keep the heading with the first lines. Front and behind-text layers, oversized individual objects and nested tables can still require manual layout.
 
 ## What's new in 0.39
 

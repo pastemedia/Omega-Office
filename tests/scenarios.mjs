@@ -1,3 +1,4 @@
+import { illustratedFlow } from "./illustratedFlow.mjs";
 import { reportPackage } from "./reportPackage.mjs";
 import { pages as checkPages } from "./pages.mjs";
 import { coverage39 } from "./coverage39.mjs";
@@ -36,6 +37,7 @@ export async function scenarios(p, dir, native = false) {
   await sheets27(p, dir, native);
   await writer32(p, dir, native);
   await writer25(p, dir, native);
+  await illustratedFlow(p, dir, native);
   await writer24(p, dir, native);
   await writer22(p, dir, native);
   await writer21(p, dir, native);

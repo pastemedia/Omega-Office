@@ -42,15 +42,6 @@ function editableRuns(block: Element) {
   }
   return runs;
 }
-function divide(node, n) {
-  const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-  let point;
-  while ((point = w.nextNode())) {
-    if (n <= point.length) break;
-    n -= point.length;
-  }
-  return divideAt(node, point, n);
-}
 function divideAt(node, point, n) {
   const range = document.createRange();
   range.selectNodeContents(node);
@@ -73,7 +64,7 @@ function divideAt(node, point, n) {
 }
 // Build offsets across formatting runs. One position represents an inline
 // object, so a page boundary never bisects a picture or a note reference.
-function cellContent(cell: HTMLTableCellElement) {
+function inlineContent(cell: HTMLElement) {
   const runs: { node: Node; start: number }[] = [];
   const markers = new Set<number>();
   let text = "";
@@ -148,7 +139,7 @@ function continueRow(row: HTMLTableRowElement, fits: () => boolean) {
   const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   let consumed = 0;
   for (const [i, c] of cells.entries()) {
-    const { text, split, markers } = cellContent(c);
+    const { text, split, markers } = inlineContent(c);
     let active = placeholders[i];
     function test(prefix) {
       prefix.style.width = widths[i] + "px";
@@ -439,7 +430,7 @@ export function Book({ data, update, close, name, notice }) {
         }
         // Move a complete keep-with-next chain, including its page references.
         // Never create an empty page when the chain itself fills the page.
-        function carry() {
+        function carry(following?: HTMLElement) {
           const chain: HTMLElement[] = [];
           let last = body.lastElementChild;
           while (last?.style.breakAfter === "avoid") {
@@ -447,6 +438,16 @@ export function Book({ data, update, close, name, notice }) {
             last = last.previousElementSibling;
           }
           if (!chain.length || !last) return false;
+          // If the full chain exceeds a fresh page, keep the heading with
+          // the first lines here instead of pushing it to a leaf of its own.
+          if (following) {
+            const saved = Array.from(body.childNodes);
+            body.replaceChildren(...chain, following);
+            const whole = fits();
+            body.replaceChildren(...saved);
+            fits();
+            if (!whole) return false;
+          }
           chain.forEach((el) => el.remove());
           fits();
           page();
@@ -694,38 +695,25 @@ export function Book({ data, update, close, name, notice }) {
             }
             n.remove();
             fits();
-            if (carry()) continue;
+            if (carry(n)) continue;
             if (
               (n.style.breakInside !== "avoid" || !body.childNodes.length) &&
               n.matches("p,div,pre,blockquote") &&
-              !n.querySelector("img,table,svg,video") &&
-              n.textContent.length > 1
+              !n.querySelector(
+                "table,svg,video,img[data-flow=front],img[data-flow=behind]",
+              ) &&
+              (n.textContent.length > 1 || n.querySelector("img,br"))
             ) {
-              // Range.cloneContents can duplicate a note reference if a cut lands
-              // within its run. Keep the entire marker with the preceding text.
-              const protectedCuts = new Set<number>();
-              const walker = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
-              let offset = 0;
-              while (walker.nextNode()) {
-                const text = walker.currentNode as Text;
-                if (
-                  text.parentElement.closest(
-                    "sup,[data-math],[data-ref],[contenteditable=false]",
-                  )
-                )
-                  for (let i = 0; i < text.length; i++)
-                    protectedCuts.add(offset + i);
-                offset += text.length;
-              }
+              const { text, split, markers } = inlineContent(n);
               const boundaries = (granularity: "word" | "grapheme") =>
                 Array.from(
-                  new Intl.Segmenter(undefined, { granularity }).segment(
-                    n.textContent,
-                  ),
+                  new Intl.Segmenter(undefined, { granularity }).segment(text),
                   (v) => v.index,
                 )
                   .slice(1)
-                  .filter((index) => !protectedCuts.has(index));
+                  .filter(
+                    (index) => !markers.has(index) && text[index] !== "\n",
+                  );
               let cuts = boundaries("word");
               // Long identifiers may have no usable word boundary on a page.
               function fittingCut() {
@@ -734,7 +722,7 @@ export function Book({ data, update, close, name, notice }) {
                   best = -1;
                 while (lo <= hi) {
                   const mid = (lo + hi) >> 1;
-                  const a = divide(n, cuts[mid])[0];
+                  const a = split(cuts[mid])[0];
                   body.append(a);
                   const ok = fits();
                   a.remove();
@@ -761,7 +749,7 @@ export function Book({ data, update, close, name, notice }) {
                 best = -1;
                 while (low <= high) {
                   const mid = (low + high) >> 1,
-                    suffix = divide(n, cuts[mid])[1];
+                    suffix = split(cuts[mid])[1];
                   body.append(suffix);
                   const enough = hasTwoLines(suffix);
                   suffix.remove();
@@ -771,7 +759,7 @@ export function Book({ data, update, close, name, notice }) {
                   } else high = mid - 1;
                 }
                 if (best >= 0) {
-                  const prefix = divide(n, cuts[best])[0];
+                  const prefix = split(cuts[best])[0];
                   body.append(prefix);
                   if (!hasTwoLines(prefix)) best = -1;
                   prefix.remove();
@@ -779,7 +767,7 @@ export function Book({ data, update, close, name, notice }) {
               }
               if (best >= 0) {
                 if (turn === 1999) throw Error("Pagination limit reached");
-                const [a, b] = divide(n, cuts[best]);
+                const [a, b] = split(cuts[best]);
                 body.append(a);
                 fits();
                 n = b;
@@ -787,6 +775,7 @@ export function Book({ data, update, close, name, notice }) {
                 continue;
               }
             }
+            if (carry()) continue;
             if (!body.childNodes.length)
               throw Error(
                 "Oversized block on page " +
