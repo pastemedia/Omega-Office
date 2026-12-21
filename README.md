@@ -1,4 +1,4 @@
-# Omega Office 0.56.0
+# Omega Office 0.57.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,7 +27,7 @@ A self-signed preview has no trusted timestamp or independently verified publish
 
 Select a slide object, then open **Animations → Timing → Start**. On Click advances to the next click group. With Previous uses the preceding object's start. After Previous waits for its entrance, hold and follow-up effect to finish. Delay adds seconds to the selected start. Changing start mode clears the relative delay. Manual keeps the calculated start and lets you choose a numbered click group.
 
-Links follow slide object order, so changing layers also changes which object comes before another. The animation pane shows resolved times in playback order. Up to 20 click groups and 3,600 seconds of linked delay are supported. Past those limits, times and groups are capped. Keep an Omega project for live links. PPTX export stores the resulting groups and offsets, which reopen as manual timings. Move transitions override individual entrance effects in the preview.
+Links follow slide object order, so changing layers also changes which object comes before another. The animation pane shows resolved times in playback order. Up to 20 click groups and 3,600 seconds of linked delay are supported. Past those limits, times and groups are capped. Starting in 0.57, PPTX export writes the resolved timing in the standard slide timeline and the editable link in an optional Omega extension. On reopening, Slides restores a link only if its object order and calculated timing agree with the native timeline. Editors can remove this extension or modify the timeline. In those cases affected starts reopen as manual timings. Save an Omega project to retain the original links. Move transitions override individual entrance effects in the preview.
 
 ## Writer illustrated table pagination in 0.55
 

@@ -336,8 +336,8 @@ export function Timing({ item, edit, n, resolved }) {
       <small>
         Starts at {(resolved.delay ?? 0).toFixed(3)} s from{" "}
         {resolved.cue ? "click " + resolved.cue : "slide start"}. Changing the
-        click group switches to manual timing. Save an Omega project to retain
-        linked starts.
+        click group switches to manual timing. PPTX can retain linked starts.
+        Keep an Omega project if other editors remove the links.
       </small>
     </>
   );

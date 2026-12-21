@@ -1,4 +1,4 @@
-import { schedule } from "./animationSchedule";
+import { schedule, starts } from "./animationSchedule";
 import { masks } from "./entrances";
 // PresentationML timing. Times are milliseconds, path coordinates are fractions
 // of slide width and height. The editor represents one entrance and one follow-up.
@@ -26,6 +26,82 @@ function path(x: number, y: number, arc: boolean) {
     end +
     " E"
   );
+}
+// Editors that ignore the extension still receive the full native timeline.
+// Shape IDs include background and master decorations, so never use a bare
+// array index to restore links.
+const linkNamespace = "urn:omegaoffice:slides:animation-starts:1";
+function startExtension(items: any[], ids: number[], offset: number) {
+  const links: string[] = [];
+  items.forEach((item, i) => {
+    const mode = item.startMode;
+    if (!starts.includes(mode) || mode === "Manual") return;
+    const previous = i + offset ? ids[i + offset] : 0;
+    links.push(
+      `<oo:link shape="${ids[i + offset + 1]}" previous="${previous}" mode="${mode}" offset="${ms(item.delay, 0)}"/>`,
+    );
+  });
+  return links.length
+    ? `<p:extLst><p:ext uri="${linkNamespace}"><oo:starts xmlns:oo="${linkNamespace}">${links.join("")}</oo:starts></p:ext></p:extLst>`
+    : "";
+}
+function restoreStarts(
+  doc: XMLDocument,
+  targets: Map<string, any>,
+  entrances: Set<any>,
+) {
+  const timing = child(doc.documentElement, "timing");
+  const ext = Array.from(child(timing, "extLst")?.children ?? []).find(
+    (e) =>
+      e.namespaceURI === pml &&
+      e.localName === "ext" &&
+      e.getAttribute("uri") === linkNamespace,
+  );
+  const root = ext?.firstElementChild;
+  if (
+    root?.namespaceURI !== linkNamespace ||
+    root.localName !== "starts" ||
+    root.childElementCount > targets.size
+  )
+    return;
+  const links = new Map<string, Element>();
+  for (const el of Array.from(root.children)) {
+    const key = el.getAttribute("shape");
+    if (el.namespaceURI !== linkNamespace || el.localName !== "link" || !key)
+      continue;
+    if (links.has(key)) return;
+    links.set(key, el);
+  }
+  let priorId = "0",
+    previous;
+  for (const [id, item] of targets) {
+    const el = links.get(id);
+    const mode = el?.getAttribute("mode");
+    const offset = el?.getAttribute("offset");
+    // Compare against native values before mutating the previous shape.
+    const native = { ...item };
+    if (
+      el &&
+      entrances.has(item) &&
+      starts.includes(mode) &&
+      mode !== "Manual" &&
+      /^\d{1,7}$/.test(offset) &&
+      Number(offset) <= 3600000 &&
+      el.getAttribute("previous") === priorId
+    ) {
+      const delay = Number(offset) / 1000;
+      const candidate = { ...native, startMode: mode, delay };
+      const computed = schedule(
+        previous ? [previous, candidate] : [candidate],
+      ).at(-1);
+      if (computed.cue === item.cue && computed.delay === item.delay) {
+        item.startMode = mode;
+        item.delay = delay;
+      }
+    }
+    previous = native;
+    priorId = id;
+  }
 }
 export function addSlideTiming(xml: string, items: any[], offset: number) {
   // PowerPoint expects a media shape ID to match the poster relationship.
@@ -128,7 +204,12 @@ export function addSlideTiming(xml: string, items: any[], offset: number) {
           "</p:childTnLst></p:cTn></p:par>",
       );
     }
-    if (cue || delay || (it.enter && it.enter !== "None")) {
+    if (
+      cue ||
+      delay ||
+      (it.startMode && it.startMode !== "Manual") ||
+      (it.enter && it.enter !== "None")
+    ) {
       let main = "",
         preset = 1;
       const mask = masks.find((m) => m.name === it.enter);
@@ -231,7 +312,9 @@ export function addSlideTiming(xml: string, items: any[], offset: number) {
     sequence +
     '</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>' +
     '<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq>' +
-    "</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>";
+    "</p:childTnLst></p:cTn></p:par></p:tnLst>" +
+    startExtension(items, ids, offset) +
+    "</p:timing>";
   return xml.replace("</p:sld>", () => timing + "</p:sld>");
 }
 
@@ -243,6 +326,7 @@ export function readSlideTiming(doc: XMLDocument, targets: Map<string, any>) {
     (n) => n.getAttribute("nodeType") === "mainSeq",
   );
   if (!main) return;
+  const entrances = new Set();
   let cue = 0;
   for (const group of Array.from(child(main, "childTnLst")?.children || [])) {
     const top = child(group, "cTn");
@@ -281,6 +365,7 @@ export function readSlideTiming(doc: XMLDocument, targets: Map<string, any>) {
         }, 0) / 1000;
       if (kind === "entr") {
         const preset = Number(effect.getAttribute("presetID"));
+        entrances.add(item);
         item.enter = motion
           ? /\bC\b/i.test(motion)
             ? "Arc"
@@ -347,4 +432,5 @@ export function readSlideTiming(doc: XMLDocument, targets: Map<string, any>) {
       item.afterDuration = duration || 0.65;
     }
   }
+  restoreStarts(doc, targets, entrances);
 }

@@ -325,16 +325,73 @@ export async function coverage39(p, dir, native) {
   console.log(
     "Native PPTX click group, entrance and motion path survived reimport",
   );
-  for (const [i, delay] of [
-    [1, "1.8"],
-    [2, "2.2"],
+  await ribbonTab("Animations");
+  assert.equal(await trigger.inputValue(), "On Click");
+  for (const [i, mode, delay] of [
+    [1, "After Previous", "0.3"],
+    [2, "With Previous", "0.4"],
   ]) {
     await objects.nth(i).click();
     assert.equal(await label("Click group").inputValue(), "1");
+    assert.equal(await trigger.inputValue(), mode);
     assert.equal(await label("Delay (s)").inputValue(), delay);
   }
+  await objects.first().click();
+  await label("Animation duration seconds").fill("1.8");
+  await ribbonTool("Preview");
+  await p.keyboard.press("ArrowRight");
+  await moving.waitFor();
+  assert.deepEqual(
+    await p
+      .locator(".present .item")
+      .evaluateAll((els) =>
+        els.slice(0, 3).map((el) => el.style.animationDelay),
+      ),
+    ["0s", "2.8s", "3.2s"],
+  );
+  await p.keyboard.press("Escape");
+  console.log("PPTX linked starts restored and recalculated after reopening");
+  const part = "ppt/slides/slide1.xml";
+  const original = await deck.file(part).async("string");
+  assert.match(original, /oo:link .*mode="After Previous" offset="300"/);
+  for (const [name, xml, expected] of [
+    ["Changed", original.replace('delay="1800"', 'delay="2700"'), "2.7"],
+    [
+      "Stripped",
+      original.replace(
+        /<p:extLst><p:ext uri="urn:omegaoffice:slides:animation-starts:1">.*?<\/p:extLst>/,
+        "",
+      ),
+      "1.8",
+    ],
+    [
+      "Reordered",
+      original.replace(
+        /previous="\d+" mode="After Previous"/,
+        'previous="999" mode="After Previous"',
+      ),
+      "1.8",
+    ],
+    ["Invalid", original.replace('offset="300"', 'offset="-300"'), "1.8"],
+  ]) {
+    assert.notEqual(xml, original);
+    deck.file(part, xml);
+    const file = path.join(dir, name + ".pptx");
+    fs.writeFileSync(file, await deck.generateAsync({ type: "nodebuffer" }));
+    await home();
+    await load(file);
+    await objects.nth(1).click();
+    await ribbonTab("Animations");
+    assert.equal(await trigger.inputValue(), "Manual");
+    assert.equal(await label("Delay (s)").inputValue(), expected);
+    await objects.nth(2).click();
+    if (name === "Changed") {
+      assert.equal(await trigger.inputValue(), "Manual");
+      assert.equal(await label("Delay (s)").inputValue(), "2.2");
+    }
+  }
   console.log(
-    "Linked animation starts updated and resolved delays reopened in PPTX",
+    "Changed, removed and invalid timing extensions respected native PPTX delays",
   );
   const formatted = p.locator(".slides .item").last();
   assert.deepEqual(
