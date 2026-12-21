@@ -1,3 +1,4 @@
+import { exitTiming } from "./exitTiming.mjs";
 import { paragraphFlow } from "./paragraphFlow.mjs";
 import { illustratedFlow } from "./illustratedFlow.mjs";
 import { reportPackage } from "./reportPackage.mjs";
@@ -34,6 +35,7 @@ export async function scenarios(p, dir, native = false) {
   const shot = (name) => p.screenshot({ path: path.join(dir, name + ".png") });
   const home = () => p.getByTitle("Home", { exact: true }).click();
   await checkPages(p, dir, native);
+  await exitTiming(p, dir, native);
   await reportPackage(p, dir, native);
   await sheets27(p, dir, native);
   await writer32(p, dir, native);

@@ -11,7 +11,7 @@ import { SlideDimensions } from "./slideDimensions";
 import { ColumnWidths } from "./columnWidths";
 import { columnLayout } from "./writerColumns";
 import { soundData } from "./transitionSound";
-import { schedule } from "./animationSchedule";
+import { schedule, followCue } from "./animationSchedule";
 import { entrances } from "./entrances";
 import { revealTiles, optionFor, transitionStyle } from "./transitions";
 import { CellPictures } from "./sheetPictures";
@@ -2048,11 +2048,10 @@ export function SlideView({
   }, [motion, effect, s.speed, option]);
   const played = useRef(new Map());
   useLayoutEffect(() => {
-    if (!motion || matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return;
+    if (!motion) return;
     stage.current.querySelectorAll<HTMLElement>(".item").forEach((node, i) => {
       const item = s.items[i];
-      if ((item.cue || 0) > cue) {
+      if (followCue(item) > cue) {
         played.current.get(i)?.cancel();
         played.current.delete(i);
         return;
@@ -2350,7 +2349,7 @@ export function Slides({
   }, [show, idx, s.advanceSeconds, data.length, view.manual]);
   function nextCue(mouse = false) {
     const next = playback.items
-      .map((it) => it.cue || 0)
+      .flatMap((it) => [it.cue || 0, followCue(it)])
       .filter((k) => k > cue)
       .sort((a, b) => a - b)[0];
     if (next) advance(next);
@@ -2388,7 +2387,9 @@ export function Slides({
           advance(
             Math.max(
               0,
-              ...playback.items.map((i) => i.cue || 0).filter((c) => c < cue),
+              ...playback.items
+                .flatMap((i) => [i.cue || 0, followCue(i)])
+                .filter((c) => c < cue),
             ),
           );
         else jump(Math.max(0, idx - 1));

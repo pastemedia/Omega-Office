@@ -1,5 +1,5 @@
-import { schedule, starts } from "./animationSchedule";
-import { masks } from "./entrances";
+import { schedule, starts, followCue, separate } from "./animationSchedule";
+import { masks, exitMasks } from "./entrances";
 // PresentationML timing. Times are milliseconds, path coordinates are fractions
 // of slide width and height. The editor represents one entrance and one follow-up.
 const pml = "http://schemas.openxmlformats.org/presentationml/2006/main";
@@ -134,7 +134,7 @@ export function addSlideTiming(xml: string, items: any[], offset: number) {
     const delay = ms(it.delay, 0),
       duration = Math.max(1, ms(it.duration, 0.65));
     const follow = Math.max(1, ms(it.afterDuration, 0.65));
-    const effects = groups.get(cue) || [];
+
     function behavior(time: number, attrs: string[] = [], reverse = false) {
       const names = attrs.length
         ? "<p:attrNameLst>" +
@@ -187,7 +187,10 @@ export function addSlideTiming(xml: string, items: any[], offset: number) {
       to +
       '"/></p:animScale>';
     function add(kind: string, preset: number, at: number, body: string) {
-      const node = cue && !effects.length ? "clickEffect" : "withEffect";
+      const group = kind === "entr" ? cue : followCue(it);
+      const effects = groups.get(group) || [];
+      groups.set(group, effects);
+      const node = group && !effects.length ? "clickEffect" : "withEffect";
       effects.push(
         '<p:par><p:cTn id="' +
           ++id +
@@ -247,7 +250,11 @@ export function addSlideTiming(xml: string, items: any[], offset: number) {
         }
       add("entr", preset, delay, visible(true) + main);
     }
-    const at = delay + duration + ms(it.hold, 1);
+    const at = separate(it)
+      ? ms(it.hold, 0)
+      : delay + duration + ms(it.hold, 1);
+    const exit = exitMasks.find((m) => m.name === it.after);
+    if (exit) add("exit", exit.preset, at, fade(false, follow, exit.filter));
     switch (it.after) {
       case "Line path":
       case "Arc path": {
@@ -289,7 +296,6 @@ export function addSlideTiming(xml: string, items: any[], offset: number) {
         add("exit", 23, at, scale(follow, 100000, 5000) + fade(false, follow));
         break;
     }
-    if (effects.length) groups.set(cue, effects);
   });
   if (!groups.size) return xml;
   const parallel = (body: string, delay: string | number) =>
@@ -417,10 +423,22 @@ export function readSlideTiming(doc: XMLDocument, targets: Map<string, any>) {
         item.pathY = Math.round(y);
         item.after = tokens[3] === "L" ? "Line path" : "Arc path";
       } else if (kind === "exit")
-        item.after = scale ? "Shrink" : motion ? "Fly out" : "Fade out";
+        item.after = scale
+          ? "Shrink"
+          : motion
+            ? "Fly out"
+            : (exitMasks.find(
+                (m) => m.filter.toLowerCase() === filter?.toLowerCase(),
+              )?.name ?? "Fade out");
       else if (kind === "emph" && (scale || spin))
         item.after = scale ? "Pulse" : "Tilt";
       else continue;
+      if (cue > (item.cue || 0)) {
+        item.afterCue = cue;
+        item.hold = delay / 1000;
+        item.afterDuration = duration || 0.65;
+        continue;
+      }
       if (item.cue == null) item.cue = cue;
       if (!item.enter && delay < 650) item.duration = delay / 1000;
       item.hold = Math.max(

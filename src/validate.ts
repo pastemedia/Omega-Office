@@ -424,6 +424,10 @@ export function validate(p) {
             (v) => v == null || (Number.isFinite(v) && v >= 0),
           ) &&
             (it.startMode == null || starts.includes(it.startMode)) &&
+            (it.afterCue == null ||
+              (Number.isInteger(it.afterCue) &&
+                it.afterCue >= 0 &&
+                it.afterCue <= 20)) &&
             (it.cue == null ||
               (Number.isInteger(it.cue) && it.cue >= 0 && it.cue <= 20)) &&
             (!it.video || /^data:video\/mp4;base64,/i.test(it.video)) &&

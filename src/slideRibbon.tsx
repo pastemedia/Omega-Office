@@ -920,6 +920,7 @@ export function SlideRibbon(p) {
                                 "after",
                                 "hold",
                                 "afterDuration",
+                                "afterCue",
                                 "pathX",
                                 "pathY",
                               ].map((k) => [k, item[k]]),

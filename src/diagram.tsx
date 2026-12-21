@@ -1,4 +1,10 @@
-import { animationEnd } from "./animationSchedule";
+import { exitMasks } from "./entrances";
+import {
+  animationEnd,
+  followDelay,
+  followCue,
+  separate,
+} from "./animationSchedule";
 import React, { useState } from "react";
 import { textBox } from "./model";
 import { Workflow } from "lucide-react";
@@ -276,6 +282,7 @@ export function Timing({ item, edit, n, resolved }) {
             "Fade out",
             "Fly out",
             "Shrink",
+            ...exitMasks.map((m) => m.name),
             "Line path",
             "Arc path",
           ].map((t) => (
@@ -284,13 +291,34 @@ export function Timing({ item, edit, n, resolved }) {
         </select>
       </label>
       {item.after && item.after !== "Stay" && (
+        <>
+          <label>
+            Follow-up start
+            <select
+              aria-label="Follow-up start"
+              value={separate(resolved) ? resolved.afterCue : 0}
+              onChange={(e) => edit(n, { afterCue: +e.target.value })}
+            >
+              <option value={0}>After entrance</option>
+              {Array.from({ length: 20 }, (_, i) => i + 1)
+                .filter((k) => k > (resolved.cue || 0))
+                .map((k) => (
+                  <option key={k} value={k}>
+                    Click {k}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </>
+      )}
+      {item.after && item.after !== "Stay" && (
         <label>
           Hold (s)
           <input
             type="number"
             min="0"
             step=".1"
-            value={item.hold ?? 1}
+            value={item.hold ?? (separate(resolved) ? 0 : 1)}
             onChange={(e) => edit(n, { hold: Math.max(0, +e.target.value) })}
           />
         </label>
@@ -355,7 +383,18 @@ export function animateItem(element, it) {
           "cqw",
       };
     });
+  const mask = exitMasks.find((m) => m.name === it.after);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (
+    reduced &&
+    !mask &&
+    !["Fade out", "Fly out", "Shrink", "Line path", "Arc path"].includes(
+      it.after,
+    )
+  )
+    return;
   const frames =
+    mask?.frames ??
     {
       Pulse: [{ scale: "1" }, { scale: "1.18" }, { scale: "1" }],
       Tilt: [
@@ -380,9 +419,9 @@ export function animateItem(element, it) {
         ? path(true)
         : null);
   if (!frames) return;
-  const delay = (+it.delay || 0) + (it.duration ?? 0.65) + (it.hold ?? 1);
+  const delay = followDelay(it);
   return element.animate(frames, {
-    duration: 1000 * (it.afterDuration ?? 0.65),
+    duration: reduced ? 0 : 1000 * (it.afterDuration ?? 0.65),
     delay: delay * 1000,
     easing: "ease-in-out",
     fill: "forwards",
@@ -391,7 +430,25 @@ export function animateItem(element, it) {
 
 export function AnimationPane({ items, selected, select }) {
   const order = items
-    .map((item, index) => ({ item, index }))
+    .flatMap((item, index) =>
+      separate(item)
+        ? [
+            { item: { ...item, after: "Stay" }, index },
+            {
+              item: {
+                ...item,
+                cue: followCue(item),
+                delay: followDelay(item),
+                duration: item.afterDuration ?? 0.65,
+                enter: item.after,
+                after: "Stay",
+              },
+              index,
+              follow: true,
+            },
+          ]
+        : [{ item, index }],
+    )
     .sort(
       (a, b) =>
         (a.item.cue || 0) - (b.item.cue || 0) ||
@@ -404,14 +461,14 @@ export function AnimationPane({ items, selected, select }) {
       <h3>Animation pane</h3>
       <small>Seconds from each trigger · {scale.toFixed(2)} s scale</small>
       {!order.length && <p>Add an object to animate.</p>}
-      {order.map(({ item, index }, i) => {
+      {order.map(({ item, index, follow }, i) => {
         const cue = item.cue || 0,
           delay = item.delay || 0,
           duration = item.duration ?? 0.65;
         const effect = item.after && item.after !== "Stay" ? item.after : "";
         const pct = (x) => (100 * x) / scale + "%";
         return (
-          <React.Fragment key={index}>
+          <React.Fragment key={index + (follow ? "-follow" : "-entry")}>
             {(!i || cue !== (order[i - 1].item.cue || 0)) && (
               <strong>{cue ? "Click " + cue : "Automatic"}</strong>
             )}
