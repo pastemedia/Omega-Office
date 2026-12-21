@@ -1,5 +1,7 @@
 name: Windows stability
 on:
+  push:
+    branches: [windows-preview/0.77.0]
   workflow_dispatch:
     inputs:
       preview:
@@ -21,12 +23,12 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm run ${{ inputs.preview && 'win:selfsigned' || 'win' }}
+      - run: npm run ${{ (inputs.preview || github.event_name == 'push') && 'win:selfsigned' || 'win' }}
       - run: node tests/windows.mjs
         env:
-          OMEGA_TEST_PREVIEW: ${{ inputs.preview }}
+          OMEGA_TEST_PREVIEW: ${{ (inputs.preview || github.event_name == 'push') }}
       - uses: actions/upload-artifact@v4
-        if: inputs.preview
+        if: (inputs.preview || github.event_name == 'push')
         with:
           name: OmegaOffice-Windows-x64-${{ github.run_id }}-${{ github.run_attempt }}
           path: release/preview/
