@@ -1,3 +1,4 @@
+import { colorRef } from "./liveTheme";
 import { resolveTheme, styleTables } from "./wordTheme";
 import { wordStyles } from "./wordStyles";
 import { equation } from "./manuscriptTools";
@@ -354,7 +355,7 @@ export async function richWord(zip, xml, m, layout) {
     raw && !/<!DOCTYPE/i.test(raw)
       ? new DOMParser().parseFromString(raw, "application/xml").documentElement
       : null;
-  await resolveTheme(zip, xml, stylesRoot);
+  await resolveTheme(zip, xml, stylesRoot, layout);
   const resolve = await wordStyles(stylesRoot, layout, paragraphCss, runCss);
   for (const p of all(xml, "p")) {
     const resolved = resolve(p),
@@ -387,6 +388,10 @@ export async function richWord(zip, xml, m, layout) {
             Object.values(style).some(Boolean))
         ) {
           node.textContent = mark({
+            ink: colorRef(all(props, "color")[0], "theme"),
+            face: all(props, "rFonts")[0]
+              ?.getAttribute("w:asciiTheme")
+              ?.slice(0, 5),
             paragraphId: resolved.paragraphId,
             characterId,
             directParagraph: Object.keys(resolved.direct),
@@ -487,6 +492,9 @@ export async function richWord(zip, xml, m, layout) {
         if (item.characterId) span.dataset.namedStyle = item.characterId;
         if ((item.characterId || item.paragraphId) && item.directRun?.length)
           span.dataset.styleOverrides = item.directRun.join(" ");
+        if (item.ink) span.dataset.themeInk = item.ink;
+        if (["major", "minor"].includes(item.face))
+          span.dataset.themeFace = item.face;
         span.textContent = item.text;
         if (p && item.bookmark) p.dataset.bookmark = item.bookmark;
         if (item.field) {

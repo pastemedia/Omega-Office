@@ -175,6 +175,7 @@ export function Rulers({ width, height, zoom }) {
     </div>
   );
 }
+import { ThemePanel } from "./liveTheme";
 import { NamedStyles } from "./writerPlus";
 export function Studio({
   data,
@@ -394,6 +395,7 @@ export function Studio({
       )}
       <details>
         <summary>Typography & styles</summary>
+        <ThemePanel {...{ el, data, update, notice, range }} />
         <NamedStyles {...{ el, range, update, data, notice, paragraph }} />
         <div className="row">
           <button onClick={() => cmd("superscript")}>x²</button>

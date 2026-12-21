@@ -1,3 +1,9 @@
+import {
+  transform,
+  themeValues,
+  groups as fillGroups,
+  colorRef,
+} from "./liveTheme";
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const attr = (n: Element, k: string) => n?.getAttributeNS(W, k);
 const child = (n: Element, k: string) =>
@@ -5,28 +11,12 @@ const child = (n: Element, k: string) =>
 const children = (n: Element, k: string) =>
   Array.from(n?.children ?? []).filter((c) => c.localName === k);
 const valid = (v: string) => /^[0-9a-f]{6}$/i.test(v);
-const byte = (v: string) =>
-  /^[0-9a-f]{2}$/i.test(v) ? parseInt(v, 16) / 255 : undefined;
-// Word adjusts the lightness channel while retaining hue and saturation.
-function transform(rgb: string, tint: string, shade: string) {
-  const t = byte(tint),
-    s = byte(shade);
-  if (t === undefined && s === undefined) return rgb;
-  const channels = rgb.match(/../g).map(byte);
-  const light = (Math.min(...channels) + Math.max(...channels)) / 2;
-  const next = s !== undefined ? light * s : 1 - (1 - light) * t;
-  const range = Math.min(light, 1 - light);
-  return channels
-    .map((c) => {
-      const adjusted =
-        next + (range ? ((c - light) * Math.min(next, 1 - next)) / range : 0);
-      return Math.round(255 * adjusted)
-        .toString(16)
-        .padStart(2, "0");
-    })
-    .join("");
-}
-export async function resolveTheme(zip, xml: Document, styles: Element) {
+export async function resolveTheme(
+  zip,
+  xml: Document,
+  styles: Element,
+  layout,
+) {
   const raw = await zip.file("word/theme/theme1.xml")?.async("string");
   if (!raw || /<!DOCTYPE/i.test(raw)) return;
   const theme = new DOMParser().parseFromString(raw, "application/xml");
@@ -39,6 +29,15 @@ export async function resolveTheme(zip, xml: Document, styles: Element) {
     );
     if (valid(hex)) colors.set(n.localName, hex);
   }
+  const fonts = {};
+  for (const k of ["major", "minor"]) {
+    const latin = child(
+      theme.getElementsByTagNameNS("*", k + "Font")[0],
+      "latin",
+    )?.getAttribute("typeface");
+    if (latin) fonts[k] = latin;
+  }
+  layout.wordTheme = themeValues({ ...Object.fromEntries(colors), ...fonts });
   const aliases = {
     dark1: "dk1",
     dark2: "dk2",
@@ -158,9 +157,34 @@ export function styleTables(root: HTMLElement, xml: Document, styles: Element) {
         if (!rules.has(key)) rules.set(key, []);
         rules.get(key).push(rule);
       }
+    const fills = {};
+    for (const k of fillGroups) {
+      for (const def of [
+        ...(k === "wholeTable" ? chain : []),
+        ...(rules.get(k) || []),
+      ]) {
+        const shd = child(child(def, "tcPr"), "shd");
+        if (shd) fills[k] = colorRef(shd, "themeFill") || attr(shd, "fill");
+      }
+    }
+    if (Object.keys(fills).length)
+      table.dataset.gridDesign = JSON.stringify({
+        fills,
+        first,
+        last,
+        left,
+        right,
+        rows: !flag("noHBand", 512),
+        cols: !flag("noVBand", 1024, true),
+        h: horizontal,
+        v: vertical,
+      });
     Array.from(table.rows).forEach((row, y) => {
       const source = rows[y],
         header = child(child(source, "trPr"), "tblHeader");
+      const keep = child(child(source, "trPr"), "cantSplit");
+      if (keep && !["false", "off", "0"].includes(attr(keep, "val")))
+        row.dataset.keepRow = "yes";
       if (header && !["false", "off", "0"].includes(attr(header, "val")))
         row.dataset.repeat = "yes";
       const cells = children(source, "tc");
@@ -176,14 +200,23 @@ export function styleTables(root: HTMLElement, xml: Document, styles: Element) {
           below = y + cell.rowSpan >= rows.length,
           start = sourceCell === cells[0],
           end = sourceCell === cells.at(-1);
+        const own = child(tc, "shd");
+        if (own) {
+          cell.dataset.fixedFill = "yes";
+          const ref = colorRef(own, "themeFill");
+          if (ref) cell.dataset.themeFill = ref;
+        }
         const groups = ["wholeTable"];
-        if (!flag("noVBand", 1024, true))
+        if (
+          !flag("noVBand", 1024, true) &&
+          !((left && start) || (right && end))
+        )
           groups.push(
             Math.floor((col - Number(left)) / vertical) % 2
               ? "band2Vert"
               : "band1Vert",
           );
-        if (!flag("noHBand", 512))
+        if (!flag("noHBand", 512) && !((first && above) || (last && below)))
           groups.push(
             Math.floor((y - Number(first)) / horizontal) % 2
               ? "band2Horz"

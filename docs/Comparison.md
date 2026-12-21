@@ -1,8 +1,8 @@
-# Omega Office 0.24 compared with other office suites
+# Omega Office 0.25 compared with other office suites
 
 This comparison covers everyday tasks. Omega observations come from the project implementation and regression tests. The other columns describe established product capabilities. They are not performance measurements or results of running identical documents through each suite. Microsoft features vary by platform and license. Google Workspace assumes its web editors and associated services.
 
-| Task | Omega Office 0.24 | Microsoft 365 desktop | LibreOffice desktop | Google Workspace |
+| Task | Omega Office 0.25 | Microsoft 365 desktop | LibreOffice desktop | Google Workspace |
 | --- | --- | --- | --- | --- |
 | Work without a connection | Local editors and storage, no account | Installed desktop editors, license requirements apply | Local open-source editors | Offline setup for supported files and browsers |
 | Review an earlier draft | Named local versions, text and layout summaries, cell styles, slide and scene changes, open as copy | Version history for OneDrive or SharePoint files | File versions and document comparison | Cloud history, named versions, restoration and collaborators |
@@ -15,7 +15,7 @@ This comparison covers everyday tasks. Omega observations come from the project 
 
 ## Writer tables and themes
 
-Writer resolves common Word theme colors and Latin font references and supports separate borders on each cell edge. Conditional table fills and borders become explicit formatting on DOCX export. Microsoft Word retains editable theme and table style definitions across structural edits.
+Writer resolves common Word theme colors and Latin font references and supports separate borders on each cell edge. Writer exports linked Latin text, theme colors and supported conditional table fills as Word theme and style references. Border rules become explicit formatting. Oversized plain text rows can continue across book pages. Microsoft Word retains editable theme and table style definitions across structural edits.
 
 ## Writer publishing
 

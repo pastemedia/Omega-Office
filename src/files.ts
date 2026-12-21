@@ -25,6 +25,7 @@ import {
 } from "./model";
 import Papa from "papaparse";
 import JSZip from "jszip";
+import { themeWriter } from "./themeExport";
 import { calculator } from "./engine";
 export const addr = (x: number, y: number) => letter(x) + (y + 1);
 function excelFormula(text: string, writing: boolean) {
@@ -572,6 +573,7 @@ export async function openFile(file: File) {
   );
 }
 export async function word(d: any, reviewer = "") {
+  const themed = themeWriter(d);
   const parts: any[] = [];
   let revision = 0,
     bookmark = 0;
@@ -614,7 +616,7 @@ export async function word(d: any, reviewer = "") {
   };
   async function walk(n: any, style: any = {}) {
     if (n.nodeType === 3) {
-      runs.push(new D.TextRun({ ...style, text: n.textContent }));
+      runs.push(new D.TextRun({ ...style, text: themed.text(n) }));
       return;
     }
     const t = n.tagName,
@@ -760,6 +762,7 @@ export async function word(d: any, reviewer = "") {
     }
     if (t === "TABLE") {
       flush();
+      const tableStyle = themed.table(n);
       const outer = children,
         rows = [];
       for (const r of n.rows) {
@@ -812,12 +815,14 @@ export async function word(d: any, reviewer = "") {
               ),
               rowSpan: c.rowSpan > 1 ? c.rowSpan : undefined,
               columnSpan: c.colSpan,
-              shading: hex(c.style.backgroundColor)
-                ? {
-                    fill: hex(c.style.backgroundColor),
-                    type: D.ShadingType.CLEAR,
-                  }
-                : undefined,
+              shading:
+                (!tableStyle || c.dataset.fixedFill) &&
+                hex(c.style.backgroundColor)
+                  ? {
+                      fill: hex(c.style.backgroundColor),
+                      type: D.ShadingType.CLEAR,
+                    }
+                  : undefined,
               children: children.length ? children : [new D.Paragraph("")],
             }),
           );
@@ -832,13 +837,14 @@ export async function word(d: any, reviewer = "") {
                 }
               : undefined,
             tableHeader: r.dataset.repeat === "yes",
-            cantSplit: true,
+            cantSplit: r.dataset.keepRow === "yes",
           }),
         );
       }
       children = outer;
       children.push(
         new D.Table({
+          style: tableStyle,
           rows,
           width: { size: 100, type: D.WidthType.PERCENTAGE },
         }),
@@ -1060,7 +1066,7 @@ export async function word(d: any, reviewer = "") {
     characterSpacing: Math.round((d.tracking ?? 0) * 15),
   });
   flush();
-  return D.Packer.toBlob(
+  const packed = await D.Packer.toBlob(
     new D.Document({
       styles: Object.fromEntries(
         ["paragraph", "character"].map((kind) => [
@@ -1259,6 +1265,7 @@ export async function word(d: any, reviewer = "") {
       }),
     }),
   );
+  return themed.save(packed);
 }
 export async function output(p: any, ext: string, index = 0) {
   let d = p.data,

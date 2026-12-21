@@ -1,3 +1,4 @@
+import { repaint, themeValues } from "./liveTheme";
 import React, { useState, useEffect } from "react";
 import {
   Search,
@@ -44,7 +45,7 @@ function results(root, query, exact) {
     }
   return ranges;
 }
-export function Writing({ el, cmd, sync, range, notice }) {
+export function Writing({ el, cmd, sync, range, notice, data }) {
   const [mode, set] = useState(""),
     [query, find] = useState(""),
     [replacement, edit] = useState(""),
@@ -152,7 +153,23 @@ export function Writing({ el, cmd, sync, range, notice }) {
         cell.colSpan--;
         row.insertCell(cell.cellIndex + 1).innerHTML = "<br>";
       }
+    } else if (action === "Theme table") {
+      t.dataset.gridDesign = JSON.stringify({
+        first: true,
+        rows: true,
+        fills: { firstRow: "accent1:80:", band1Horz: "accent1:24:" },
+      });
+    } else if (action === "Reset cell fill") {
+      delete cell.dataset.fixedFill;
+      delete cell.dataset.themeFill;
+      cell.style.backgroundColor = "";
     } else if (action === "Banded rows") {
+      delete t.dataset.gridDesign;
+      for (const row of t.rows)
+        for (const c of row.cells) {
+          delete c.dataset.fixedFill;
+          delete c.dataset.themeFill;
+        }
       for (const r of t.rows)
         for (const c of r.cells)
           c.style.backgroundColor = !r.rowIndex
@@ -160,6 +177,14 @@ export function Writing({ el, cmd, sync, range, notice }) {
             : r.rowIndex % 2
               ? "#ffffff"
               : "#edf4fe";
+    } else if (action === "Keep row together") {
+      if (row.dataset.keepRow === "yes") {
+        delete row.dataset.keepRow;
+        notice("Long rows may continue on the next page.");
+      } else {
+        row.dataset.keepRow = "yes";
+        notice("Row kept together.");
+      }
     } else if (action === "Repeat header") {
       const top = t.rows[0],
         active = top.dataset.repeat === "yes";
@@ -171,8 +196,11 @@ export function Writing({ el, cmd, sync, range, notice }) {
         top.dataset.repeat = "yes";
         t.createTHead().append(top);
       }
-    } else if (action === "Cell fill") cell.style.backgroundColor = value;
-    else if (action === "Border")
+    } else if (action === "Cell fill") {
+      cell.dataset.fixedFill = "yes";
+      delete cell.dataset.themeFill;
+      cell.style.backgroundColor = value;
+    } else if (action === "Border")
       for (const r of t.rows)
         for (const c of r.cells) c.style.border = "1px solid " + value;
     else if (action === "Row height") row.style.height = value + "px";
@@ -201,6 +229,7 @@ export function Writing({ el, cmd, sync, range, notice }) {
       const k = cell.cellIndex;
       for (const r of t.rows) r.deleteCell(k);
     }
+    repaint(t, themeValues(data.wordTheme));
     sync();
   }
   return (
@@ -332,7 +361,10 @@ export function Writing({ el, cmd, sync, range, notice }) {
                 "Merge right",
                 "Split cell",
                 "Banded rows",
+                "Theme table",
+                "Reset cell fill",
                 "Repeat header",
+                "Keep row together",
                 "Sum above",
                 "Sum left",
                 "Average above",

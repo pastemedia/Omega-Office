@@ -58,6 +58,62 @@ function divide(node, n) {
   };
   return [part(true), part(false)];
 }
+// Split a text-only row on a fresh leaf. Measure each cell against the
+// remaining area with stable column widths and preserve the original runs.
+function continueRow(row: HTMLTableRowElement, fits: () => boolean) {
+  if (
+    row.dataset.keepRow === "yes" ||
+    row.querySelector("img,table,sup,br,hr,svg,[data-calc],[data-comment]")
+  )
+    return;
+  const cells = Array.from(row.cells);
+  if (cells.some((c) => c.rowSpan !== 1 || c.colSpan !== 1)) return;
+  const widths = cells.map((c) => c.getBoundingClientRect().width);
+  const tail = row.cloneNode(false) as HTMLTableRowElement;
+  const placeholders = cells.map((c, i) => {
+    const blank = c.cloneNode(false) as HTMLTableCellElement;
+    blank.style.width = widths[i] + "px";
+    blank.style.boxSizing = "border-box";
+    c.replaceWith(blank);
+    return blank;
+  });
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  let consumed = 0;
+  for (const [i, c] of cells.entries()) {
+    const text = c.textContent;
+    let active = placeholders[i];
+    function test(prefix) {
+      prefix.style.width = widths[i] + "px";
+      prefix.style.boxSizing = "border-box";
+      active.replaceWith(prefix);
+      active = prefix;
+      return fits();
+    }
+    if (test(c)) {
+      tail.append(c.cloneNode(false));
+      consumed += text.length;
+      continue;
+    }
+    if (!text.length) return;
+    const cuts = Array.from(segmenter.segment(text), (g) => g.index);
+    let lo = 0,
+      hi = cuts.length - 1;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (test(divide(c, cuts[mid])[0])) lo = mid;
+      else hi = mid - 1;
+    }
+    if (!lo) return;
+    let word = lo;
+    while (word > 0 && !/\s/.test(text[cuts[word] - 1])) word--;
+    const pos = cuts[word || lo];
+    const [a, b] = divide(c, pos);
+    if (!test(a)) return;
+    consumed += pos;
+    tail.append(b);
+  }
+  if (consumed && tail.textContent && fits()) return tail;
+}
 function folioText(n: number, format: string) {
   if (n < 1 || n > 32767 || !Number.isInteger(n)) return String(n);
   let text = "";
@@ -430,6 +486,22 @@ export function Book({ data, update, close, name, notice }) {
                   page();
                   part = fragment(false);
                   part.append(...blockRows);
+                }
+                if (blockRows.length === 1 && !fits()) {
+                  let current = blockRows[0];
+                  for (let split = 0; split < 500 && !fits(); split++) {
+                    const next = continueRow(current, fits);
+                    if (!next)
+                      throw Error(
+                        "Cannot split row on page " +
+                          count +
+                          ". Check Keep row together, merged cells and embedded objects.",
+                      );
+                    page();
+                    part = fragment(true);
+                    part.append(next);
+                    current = next;
+                  }
                 }
                 if (!fits())
                   throw Error(

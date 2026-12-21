@@ -111,6 +111,61 @@ export async function writer24(p, dir, native) {
   await home();
   await load("StyledTable.docx");
   await check();
+  const exported = await JSZip.loadAsync(fs.readFileSync(dest));
+  assert.match(
+    await exported.file("word/styles.xml").async("string"),
+    /w:tblStylePr w:type="band1Horz"/,
+  );
+  assert.match(xml, /w:themeColor="accent1"/);
+  assert.ok(exported.file("word/theme/theme1.xml"));
+  await click("Typography & styles");
+  await click("Document theme");
+  await p
+    .locator(".page td")
+    .first()
+    .evaluate((el) => {
+      const text = document
+        .createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        .nextNode();
+      const selection = getSelection();
+      selection.setBaseAndExtent(text, 0, text, text.length);
+      el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+    });
+  await click("Link selected text");
+  assert.equal(
+    await p.locator(".page td [data-theme-face=minor]").first().textContent(),
+    "Heading",
+  );
+  await p.getByLabel("Theme major", { exact: true }).fill("Cambria");
+  await p.getByLabel("Theme accent1", { exact: true }).fill("#aa2277");
+  await click("Apply theme");
+  const outer = p.locator(".page table").first();
+  assert.deepEqual(
+    await p
+      .locator(".page p span")
+      .first()
+      .evaluate((el) => [el.style.fontFamily, el.style.color]),
+    ["Cambria", "rgb(170, 34, 119)"],
+  );
+  assert.equal(
+    await outer.evaluate((t) => t.rows[0].cells[0].style.backgroundColor),
+    "rgb(170, 34, 119)",
+  );
+  await click("Typography & styles");
+  await p.locator(".page td").first().click();
+  await click("Table tools");
+  await click("Add row");
+  assert.deepEqual(
+    await outer.evaluate((t) => [
+      t.rows.length,
+      t.rows[1].cells[0].style.backgroundColor,
+      t.rows[2].cells[0].style.backgroundColor,
+      t.rows[2].cells[1].style.backgroundColor,
+      t.rows[3].cells[0].style.backgroundColor,
+    ]),
+    [4, "rgb(127, 127, 127)", "", "rgb(170, 238, 204)", "rgb(127, 127, 127)"],
+  );
   await home();
+  console.log("Live theme and conditional table styles passed");
   console.log("Word theme, nested tables and independent borders passed");
 }

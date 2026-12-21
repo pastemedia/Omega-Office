@@ -268,7 +268,7 @@ export function Writer({ data, update, name, notice }) {
             </button>
           );
         })}
-        <Writing {...{ el, cmd, sync, range, notice }} />
+        <Writing {...{ el, cmd, sync, range, notice, data }} />
         <Pick onFiles={async ([f]) => cmd("insertImage", await dataURL(f))}>
           <ImagePlus />
           Image
