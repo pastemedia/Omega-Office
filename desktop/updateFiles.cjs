@@ -83,6 +83,8 @@ async function verify(file, tag) {
   );
   const script = [
     "$ErrorActionPreference='Stop'",
+    // pwsh-based runners can pass an incompatible PSModulePath to Windows PowerShell.
+    'Import-Module "$PSHOME/Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1" -ErrorAction Stop',
     "$app=Get-AuthenticodeSignature -LiteralPath $env:OMEGA_RUNNING",
     "$pkg=Get-AuthenticodeSignature -LiteralPath $env:OMEGA_UPDATE",
     "if ($app.Status -ne 'Valid' -or $pkg.Status -ne 'Valid' -or !$pkg.TimeStamperCertificate -or $pkg.SignerCertificate.Thumbprint -ne $app.SignerCertificate.Thumbprint) {exit 2}",
@@ -96,7 +98,12 @@ async function verify(file, tag) {
       windowsHide: true,
       timeout: 30000,
       env: {
-        ...process.env,
+        ...Object.fromEntries(
+          Object.entries(process.env).filter(
+            ([key]) => key.toLowerCase() !== "psmodulepath",
+          ),
+        ),
+        PSModulePath: path.join(path.dirname(ps), "Modules"),
         OMEGA_RUNNING: process.execPath,
         OMEGA_UPDATE: file,
         OMEGA_TARGET: tag.replace(/^v/, ""),

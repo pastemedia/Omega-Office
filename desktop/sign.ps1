@@ -1,5 +1,6 @@
 param([Parameter(Mandatory)][string]$File)
 $ErrorActionPreference = 'Stop'
+Import-Module "$PSHOME/Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1" -ErrorAction Stop
 $id = $env:OMEGA_SIGN_THUMBPRINT
 if ($id -notmatch '^[a-fA-F0-9]{40}$') { throw 'Expected a Windows code signing certificate thumbprint.' }
 $cert = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Where-Object { $_.Thumbprint -eq $id -and $_.HasPrivateKey }
