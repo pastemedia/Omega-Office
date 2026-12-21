@@ -1,4 +1,4 @@
-# Omega Office 0.21.0
+# Omega Office 0.22.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,12 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.22
+
+- Open a DOCX to use inherited paragraph spacing, indents, alignment, pagination flags and common character properties. Writer combines document defaults, paragraph and character style ancestry and direct formatting. It imports the result as local formatting. Theme fonts, complex script variants and the full editable Word style hierarchy are outside this conversion.
+- **Book layout → Edit pages** allows editing individual highlighted text runs inside formatted paragraphs. The surrounding formatting stays in place. Switch to the main editor for fields, links, cross-run selections and paragraph changes.
+- Book layout keeps leading and consecutive manual page breaks, including breaks in formatted runs. Long identifiers that exceed an entire page can split at Unicode grapheme boundaries. Check imported layout before printing. Font metrics and pagination still differ from Word.
 
 ## What's new in 0.21
 

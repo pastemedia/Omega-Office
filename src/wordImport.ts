@@ -1,3 +1,4 @@
+import { wordStyles } from "./wordStyles";
 import { equation } from "./manuscriptTools";
 import { parse } from "./review";
 const all = (node, name): Element[] =>
@@ -262,10 +263,10 @@ export async function richWord(zip, xml, m, layout) {
     r.append(t);
     f.replaceWith(r);
   }
+  const resolve = await wordStyles(zip);
   for (const p of all(xml, "p")) {
-    const pp = Array.from<Element>(p.children).find(
-      (c) => c.localName === "pPr",
-    );
+    const resolved = resolve(p),
+      pp = resolved.paragraph;
     const indent = all(pp, "ind")[0],
       spacing = all(pp, "spacing")[0],
       paragraph = {};
@@ -321,12 +322,25 @@ export async function richWord(zip, xml, m, layout) {
     for (const r of Array.from<Element>(p.children)
       .filter((c) => c.localName === "r" || c.localName === "hyperlink")
       .flatMap((c) => (c.localName === "r" ? [c] : all(c, "r")))) {
-      const props = all(r, "rPr")[0];
+      const props = resolved.run(r);
       const face = all(props, "rFonts")[0]?.getAttribute("w:ascii");
       const size = +value(props, "sz") / 2;
       const color = rgb(value(props, "color"));
       const style = {
-        fontVariant: all(props, "smallCaps").length ? "small-caps" : undefined,
+        fontVariant:
+          value(props, "smallCaps") === "1" ? "small-caps" : undefined,
+        fontWeight:
+          value(props, "b") === "1"
+            ? "bold"
+            : value(props, "b") === "0"
+              ? "normal"
+              : undefined,
+        fontStyle:
+          value(props, "i") === "1"
+            ? "italic"
+            : value(props, "i") === "0"
+              ? "normal"
+              : undefined,
         fontFamily: face && /^[\w .-]+$/.test(face) ? face : undefined,
         fontSize: size >= 4 && size <= 300 ? size + "pt" : undefined,
         color,
@@ -463,24 +477,44 @@ export async function richWord(zip, xml, m, layout) {
         if (item.comment) span.dataset.comment = JSON.stringify(item.comment);
         for (const [key, val] of Object.entries(item.style))
           if (val) span.style[key] = val;
-        return span;
+        return span.hasAttributes() ? span : item.text;
       }),
     );
   }
+  // A Word break can occur inside a formatted run or hyperlink. Split
+  // through all inline ancestors while retaining formatting on either side.
+  for (const hr of root.querySelectorAll("hr[data-break],hr[data-section]")) {
+    const block = hr.closest("p,h1,h2,h3,h4,h5,h6");
+    if (!block) continue;
+    while (hr.parentElement !== block) {
+      const parent = hr.parentElement,
+        right = parent.cloneNode(false);
+      while (hr.nextSibling) right.appendChild(hr.nextSibling);
+      parent.after(hr, right);
+      if (!parent.textContent && !parent.querySelector("br,img"))
+        parent.remove();
+      if (!right.textContent && !(right as Element).querySelector("br,img"))
+        right.parentNode.removeChild(right);
+    }
+  }
   root
-    .querySelectorAll("p:has(>hr[data-break]),p:has(>hr[data-section])")
+    .querySelectorAll(
+      "p:has(>hr),h1:has(>hr),h2:has(>hr),h3:has(>hr),h4:has(>hr),h5:has(>hr),h6:has(>hr)",
+    )
     .forEach((p) => {
       const parts = Array.from(p.childNodes),
         out = [];
       let copy = p.cloneNode(false);
       for (const n of parts) {
         if (n instanceof HTMLHRElement) {
-          if (copy.hasChildNodes()) out.push(copy);
+          if (copy.textContent || (copy as Element).querySelector("br,img,sup"))
+            out.push(copy);
           out.push(n);
           copy = p.cloneNode(false);
         } else copy.appendChild(n);
       }
-      if (copy.hasChildNodes()) out.push(copy);
+      if (copy.textContent || (copy as Element).querySelector("br,img,sup"))
+        out.push(copy);
       p.replaceWith(...out);
     });
   return root.innerHTML;

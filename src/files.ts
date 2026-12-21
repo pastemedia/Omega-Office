@@ -973,12 +973,18 @@ export async function word(d: any, reviewer = "") {
             : style.style,
         smallCaps: n.style.fontVariant === "small-caps" || style.smallCaps,
         bold:
-          n.style.fontWeight === "700" ||
-          n.style.fontWeight === "bold" ||
-          style.bold ||
-          /^(STRONG|B|H[1-6])$/.test(t),
+          n.style.fontWeight === "normal"
+            ? false
+            : n.style.fontWeight === "700" ||
+              n.style.fontWeight === "bold" ||
+              style.bold ||
+              /^(STRONG|B|H[1-6])$/.test(t),
         italics:
-          n.style.fontStyle === "italic" || style.italics || /^(I|EM)$/.test(t),
+          n.style.fontStyle === "normal"
+            ? false
+            : n.style.fontStyle === "italic" ||
+              style.italics ||
+              /^(I|EM)$/.test(t),
         size: n.style.fontSize?.endsWith("pt")
           ? Math.round(parseFloat(n.style.fontSize) * 2)
           : n.style.fontSize?.endsWith("px")

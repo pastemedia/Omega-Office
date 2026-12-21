@@ -18,6 +18,20 @@ function hasTwoLines(node: HTMLElement) {
   );
   return rects.some((r) => r.top >= rects[0].bottom - 1);
 }
+function editableRuns(block: Element) {
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  const runs: Text[] = [];
+  while (walker.nextNode()) {
+    const text = walker.currentNode as Text;
+    if (
+      !text.parentElement.closest(
+        "a,sup,[data-ref],[data-caption],[data-comment],[data-merge],[data-math],[contenteditable=false]",
+      )
+    )
+      runs.push(text);
+  }
+  return runs;
+}
 function divide(node, n) {
   const range = document.createRange();
   range.selectNodeContents(node);
@@ -119,18 +133,20 @@ export function Book({ data, update, close, name, notice }) {
   const [editing, edit] = useState(false),
     [press, profile] = useState("rgb"),
     [saving, saveState] = useState(false);
-  const caret = useRef<{ index: number; offset: number; top: number }>(null);
+  const caret = useRef<{ index: string; offset: number; top: number }>(null);
   function commitText(e) {
     const n = e.target as HTMLElement;
     if (!editing || n.dataset.editBlock == null || e.nativeEvent?.isComposing)
       return;
     const host = surface.current,
-      index = Number(n.dataset.editBlock);
+      index = n.dataset.editBlock;
     const fragments = Array.from(
       host.querySelectorAll<HTMLElement>('[data-edit-block="' + index + '"]'),
     );
     const root = parse(data.html),
-      original = root.children[index];
+      [block, run] = index.split(".").map(Number),
+      parent = root.children[block],
+      original = parent && (run == null ? parent : editableRuns(parent)[run]);
     if (!original) return;
     const sel = getSelection();
     const before = document.createRange();
@@ -144,7 +160,8 @@ export function Book({ data, update, close, name, notice }) {
       before.toString().length;
     caret.current = { index, offset, top: host.parentElement.scrollTop };
     original.textContent = fragments.map((f) => f.textContent).join("");
-    if (!original.textContent) original.append(document.createElement("br"));
+    if (!original.textContent && original instanceof Element)
+      original.append(document.createElement("br"));
     update({ ...data, html: root.innerHTML });
   }
   const [masterName, titleMaster] = useState("");
@@ -166,11 +183,17 @@ export function Book({ data, update, close, name, notice }) {
         let index = 0;
         for (const n of Array.from(root.children) as HTMLElement[]) {
           if (n.hasAttribute("data-contents")) continue;
-          if (
-            n.matches("p,h1,h2,h3,h4,h5,h6,blockquote,pre") &&
-            (!n.children.length || n.innerHTML === "<br>")
-          )
-            n.dataset.editBlock = String(index);
+          if (n.matches("p,h1,h2,h3,h4,h5,h6,blockquote,pre")) {
+            if (!n.children.length || n.innerHTML === "<br>")
+              n.dataset.editBlock = String(index);
+            else
+              editableRuns(n).forEach((t, i) => {
+                const span = document.createElement("span");
+                span.dataset.editBlock = index + "." + i;
+                t.replaceWith(span);
+                span.append(t);
+              });
+          }
           index++;
         }
       }
@@ -334,14 +357,15 @@ export function Book({ data, update, close, name, notice }) {
             )
               body.previousElementSibling.textContent = chapter;
           }
+          if (n.hasAttribute("data-break")) {
+            page();
+            continue;
+          }
           if (
             body.childNodes.length &&
-            (n.tagName === "H1" ||
-              n.hasAttribute("data-break") ||
-              n.style.breakBefore === "page")
+            (n.tagName === "H1" || n.style.breakBefore === "page")
           )
             page();
-          if (n.hasAttribute("data-break")) continue;
           // Split simple tables only at row boundaries. Preserve the table's
           // column settings and repeat leading header rows on continuation pages.
           if (n.tagName === "TABLE" && !n.querySelector("table") && !n.tFoot) {
@@ -433,25 +457,36 @@ export function Book({ data, update, close, name, notice }) {
               !n.querySelector("img,table,sup") &&
               n.textContent.length > 40
             ) {
-              const cuts = Array.from(
-                new Intl.Segmenter(undefined, { granularity: "word" }).segment(
-                  n.textContent,
-                ),
-                (v) => v.index,
-              ).filter((v) => v > 0);
-              let lo = 0,
-                hi = cuts.length - 1,
-                best = -1;
-              while (lo <= hi) {
-                const mid = (lo + hi) >> 1;
-                const a = divide(n, cuts[mid])[0];
-                body.append(a);
-                const ok = fits();
-                a.remove();
-                if (ok) {
-                  best = mid;
-                  lo = mid + 1;
-                } else hi = mid - 1;
+              const boundaries = (granularity: "word" | "grapheme") =>
+                Array.from(
+                  new Intl.Segmenter(undefined, { granularity }).segment(
+                    n.textContent,
+                  ),
+                  (v) => v.index,
+                ).slice(1);
+              let cuts = boundaries("word");
+              // Long identifiers may have no usable word boundary on a page.
+              function fittingCut() {
+                let lo = 0,
+                  hi = cuts.length - 1,
+                  best = -1;
+                while (lo <= hi) {
+                  const mid = (lo + hi) >> 1;
+                  const a = divide(n, cuts[mid])[0];
+                  body.append(a);
+                  const ok = fits();
+                  a.remove();
+                  if (ok) {
+                    best = mid;
+                    lo = mid + 1;
+                  } else hi = mid - 1;
+                }
+                return best;
+              }
+              let best = fittingCut();
+              if (best < 0 && !body.childNodes.length) {
+                cuts = boundaries("grapheme");
+                best = fittingCut();
               }
               // Measure both fragments at the actual print width, including
               // inline font changes. Keep at least two lines on each side.
@@ -748,8 +783,8 @@ export function Book({ data, update, close, name, notice }) {
         <aside className="panel">
           {editing && (
             <small>
-              Click a highlighted plain paragraph to edit in place. Use Editor
-              for rich text, tables and paragraph breaks.
+              Click highlighted text to edit in place. Use Editor to change
+              formatting, edit across runs or insert paragraph breaks.
             </small>
           )}
           {press !== "rgb" && (
