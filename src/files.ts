@@ -170,12 +170,9 @@ async function readSlides(file: File) {
     }
     const targets = new Map();
     const artwork = [];
-    const objects = Array.from(doc.getElementsByTagName("*")).filter((n) =>
-      ["sp", "pic"].includes(n.localName),
-    );
-    for (const { shape, owner } of [
+    for (const { shape, owner, frame } of [
       ...inherited.artwork,
-      ...objects.map((shape) => ({ shape, owner: "" })),
+      ...inherited.objects,
     ]) {
       const refs = owner ? await relationships(owner) : links;
       const style = inherited.shape(shape);
@@ -187,10 +184,10 @@ async function readSlides(file: File) {
         continue;
       const underline = style.attr("u");
       let item: any = {
-        x: +attr(pos, "x") * sx || 0,
-        y: +attr(pos, "y") * sy || 0,
-        w: +attr(size, "cx") * sx || 720,
-        h: +attr(size, "cy") * sy || 80,
+        x: (frame.x + (+attr(pos, "x") || 0) * frame.sx) * sx || 0,
+        y: (frame.y + (+attr(pos, "y") || 0) * frame.sy) * sy || 0,
+        w: +attr(size, "cx") * frame.sx * sx || 720,
+        h: +attr(size, "cy") * frame.sy * sy || 80,
         bold: ["1", "true"].includes(style.attr("b")),
         italic: ["1", "true"].includes(style.attr("i")),
         underline: !!underline && underline !== "none",

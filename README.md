@@ -1,4 +1,4 @@
-# Omega Office 0.78.0
+# Omega Office 0.79.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,12 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Grouped graphics in Slides 0.79
+
+When opening PPTX, Slides follows nested groups on slides, layouts and masters. It applies the group offsets and horizontal and vertical scales to supported object boxes in drawing order. Hidden groups are skipped. Slide objects can be edited individually. For inherited graphics, use **Make artwork editable** first.
+
+PPTX export flattens the groups. Keep the original for editable group structure, rotation, flips, scaled typography and group-level animation.
 
 ## Inherited artwork in Slides 0.78
 

@@ -57,7 +57,15 @@ export async function layoutImport(p,dir,load,save) {
     '<p:sp><p:nvSpPr><p:cNvPr id="11" name="Bar"/></p:nvSpPr><p:spPr>'+box(0,5600000)+'<a:prstGeom prst="rect"/><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></p:spPr></p:sp>'+
     '<p:pic><p:nvPicPr><p:cNvPr id="2" name="Logo" descr="Studio mark"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdLogo"/></p:blipFill><p:spPr>'+box(100000,200000)+'</p:spPr></p:pic>');
   const caption=(id,text)=>shape(id,"body",box(100000,5600000),text).replace(/<p:ph [^>]+\/>/,"");
-  await append("ppt/slideLayouts/slideLayout4.xml","</p:spTree>",caption(8,"Layout caption")+caption(9,"Invisible").replace('name="Sample"','hidden="1" name="Sample"'));
+  // Map a child coordinate system to a translated and scaled parent box.
+  const group=(id,content,x=1000000,y=500000,width=4000000,hidden=0)=>
+    '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="'+id+'" name="Group" hidden="'+hidden+'"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'+
+    '<p:grpSpPr><a:xfrm><a:off x="'+x+'" y="'+y+'"/><a:ext cx="'+width+'" cy="3000000"/>'+
+    '<a:chOff x="100000" y="200000"/><a:chExt cx="8000000" cy="6000000"/></a:xfrm></p:grpSpPr>'+content+'</p:grpSp>';
+  await append("ppt/slides/slide2.xml","</p:spTree>",
+    group(30,group(31,caption(32,"Nested label"),300000,400000,8000000))+
+    group(33,caption(35,"Invisible group"),0,0,4000000,1));
+  await append("ppt/slideLayouts/slideLayout4.xml","</p:spTree>",group(22,caption(8,"Layout caption"))+caption(9,"Invisible").replace('name="Sample"','hidden="1" name="Sample"'));
   const input=path.join(dir,"LayoutInput.pptx");
   fs.writeFileSync(input,await zip.generateAsync({type:"nodebuffer"}));
   await load(input);
@@ -81,7 +89,14 @@ export async function layoutImport(p,dir,load,save) {
   assert.match(allShapes[0],/005576/);
   assert.match(allShapes[1],/Layout caption/);
   assert.match(xml,/<p:pic>/);
-  assert.doesNotMatch(await out.file("ppt/slides/slide2.xml").async("string"),/Layout caption|<p:pic>|Invisible/);
+  assert.match(allShapes[1],/x="1000000" y="3200000"/);
+  assert.match(allShapes[1],/cx="3048000" cy="457200"/);
+  const second=await out.file("ppt/slides/slide2.xml").async("string");
+  const nested=second.match(/<p:sp>[\s\S]*?<\/p:sp>/g).at(-1);
+  assert.match(nested,/Nested label/);
+  assert.match(nested,/x="1100000" y="1950000"/);
+  assert.match(nested,/cx="3048000" cy="228600"/);
+  assert.doesNotMatch(second,/Layout caption|<p:pic>|Invisible/);
   const shapes=allShapes.slice(-3);
   assert.match(xml, /<p:bg>[\s\S]*?F4F6F9/i);
   for (const [i,x,y,size] of [[0,914400,457200,4000],[1,1270000,2540000,2400],[2,635000,3810000,1800]]) {
@@ -103,6 +118,7 @@ export async function layoutImport(p,dir,load,save) {
   await p.locator(".prStudio .rail button").first().click();
   assert.equal(await art.count(),3);
   assert.equal(await p.locator(".slides .item").count(),3);
+  console.log("PPTX nested group positions, extents, layout graphics and hidden groups passed");
   console.log("PPTX artwork import, visibility, image decoding, export and detachment passed");
   console.log("PPTX layout and master geometry, theme, font and local overrides passed");
 }

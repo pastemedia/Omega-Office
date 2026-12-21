@@ -5,6 +5,90 @@ const child = (e: Element, tag: string) =>
   e && Array.from(e.children).find((n) => n.localName === tag);
 const first = (e: Element | Document, tag: string) =>
   e?.getElementsByTagNameNS("*", tag)[0];
+// Group geometry is in the parent's coordinate space. Child positions
+// use a separate origin and extent, which may differ on each axis.
+type Frame = { x: number; y: number; sx: number; sy: number };
+function groupFrame(group: Element, parent: Frame): Frame {
+  const xf = child(child(group, "grpSpPr"), "xfrm");
+  if (!xf) return parent;
+  const axis = (name: string, origin: number, scale: number) => {
+    const value = (tag: string, key = name) =>
+      Number(child(xf, tag)?.getAttribute(key) ?? 0);
+    const span = value("ext", "c" + name);
+    const inner = value("chExt", "c" + name);
+    const ratio = span > 0 && inner > 0 ? span / inner : 1;
+    const offset = value("off") - value("chOff") * ratio;
+    const next = [origin + offset * scale, scale * ratio];
+    return next.every(Number.isFinite) ? next : [origin, scale];
+  };
+  const [x, sx] = axis("x", parent.x, parent.sx);
+  const [y, sy] = axis("y", parent.y, parent.sy);
+  return { x, y, sx, sy };
+}
+
+function drawingObjects(doc: Document, owner: string) {
+  const tree = first(doc, "spTree");
+  if (!tree) return [];
+  const result: { shape: Element; owner: string; frame: Frame }[] = [];
+  const stack = [
+    {
+      children: Array.from(tree.children)[Symbol.iterator](),
+      frame: { x: 0, y: 0, sx: 1, sy: 1 },
+    },
+  ];
+  while (stack.length) {
+    const { children, frame } = stack[stack.length - 1];
+    const next = children.next();
+    if (next.done) {
+      stack.pop();
+      continue;
+    }
+    const shape: Element = next.value;
+    const group = shape.localName === "grpSp";
+    if (!group && !["sp", "pic", "AlternateContent"].includes(shape.localName))
+      continue;
+    if (shape.localName === "AlternateContent") {
+      const choice = child(shape, "Choice");
+      const branch =
+        choice && (first(choice, "sp") || first(choice, "pic"))
+          ? choice
+          : child(shape, "Fallback");
+      if (branch)
+        stack.push({
+          children: Array.from(branch.children)[Symbol.iterator](),
+          frame,
+        });
+      continue;
+    }
+    const props = child(
+      shape,
+      group ? "nvGrpSpPr" : shape.localName === "pic" ? "nvPicPr" : "nvSpPr",
+    );
+    if (
+      ["1", "true", "on"].includes(
+        child(props, "cNvPr")?.getAttribute("hidden"),
+      )
+    )
+      continue;
+    if (group) {
+      stack.push({
+        children: Array.from(shape.children)[Symbol.iterator](),
+        frame: groupFrame(shape, frame),
+      });
+      continue;
+    }
+    if (
+      owner &&
+      (first(shape, "ph") ||
+        first(shape, "videoFile") ||
+        first(shape, "audioFile"))
+    )
+      continue;
+    result.push({ shape, owner, frame });
+  }
+  return result;
+}
+
 function target(path: string, relative: string) {
   if (!relative || /[:\\?#]/.test(relative)) return;
   const parts = relative.startsWith("/") ? [] : path.split("/").slice(0, -1);
@@ -92,38 +176,22 @@ export function layoutReader(xml: (path: string) => Promise<Document>) {
         child(source, "sysClr")?.getAttribute("lastClr");
       if (/^[0-9a-f]{6}$/i.test(value || "")) return "#" + value;
     }
-    // Master objects sit behind layout objects. Placeholder samples and
-    // hidden shapes are not actual slide content. Only include top-level
-    // shapes because group coordinates require a separate transform.
     const showsMaster = (owner: Document) =>
       !["0", "false", "off"].includes(
         owner?.documentElement.getAttribute("showMasterSp"),
       );
-    const artwork: { shape: Element; owner: string }[] = [];
-    if (showsMaster(doc)) {
-      for (const part of [showsMaster(layout?.doc) ? master : null, layout]) {
-        if (!part) continue;
-        const tree = first(part.doc, "spTree");
-        for (const shape of Array.from(tree?.children ?? [])) {
-          if (!["sp", "pic"].includes(shape.localName) || first(shape, "ph"))
-            continue;
-          if (
-            ["1", "true"].includes(
-              first(shape, "cNvPr")?.getAttribute("hidden"),
-            )
-          )
-            continue;
-          if (first(shape, "videoFile") || first(shape, "audioFile")) continue;
-          artwork.push({ shape, owner: part.path });
-        }
-      }
-    }
+    const artwork = showsMaster(doc)
+      ? [showsMaster(layout?.doc) ? master : null, layout].flatMap((part) =>
+          part ? drawingObjects(part.doc, part.path) : [],
+        )
+      : [];
     const background = [{ path, doc }, layout, master].find((p) =>
       first(p?.doc, "bg"),
     );
     const bg = first(background?.doc, "bg");
     return {
       artwork,
+      objects: drawingObjects(doc, ""),
       bg,
       backgroundPath: background?.path,
       backgroundColor: color(first(bg, "solidFill") ?? first(bg, "bgRef")),
