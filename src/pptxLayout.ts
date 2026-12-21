@@ -7,7 +7,54 @@ const first = (e: Element | Document, tag: string) =>
   e?.getElementsByTagNameNS("*", tag)[0];
 // Group geometry is in the parent's coordinate space. Child positions
 // use a separate origin and extent, which may differ on each axis.
-type Frame = { x: number; y: number; sx: number; sy: number };
+type Turn = { rotate: number; flipH: boolean; flipV: boolean };
+type Pivot = Turn & { cx: number; cy: number; outer?: Pivot };
+type Frame = { x: number; y: number; sx: number; sy: number; pivot?: Pivot };
+function turn(xf: Element): Turn {
+  const flag = (key: string) =>
+    ["true", "1", "on"].includes(xf?.getAttribute(key));
+  const degrees = Number(xf?.getAttribute("rot")) / 60000;
+  return {
+    rotate: Number.isFinite(degrees) ? degrees % 360 : 0,
+    flipH: flag("flipH"),
+    flipV: flag("flipV"),
+  };
+}
+
+// Work from the innermost group outwards. A reflection reverses
+// the direction of any rotation already applied to a child.
+export function placeObject(
+  frame: Frame,
+  style,
+  scaleX: number,
+  scaleY: number,
+) {
+  const { pos, size, orientation } = style;
+  let { rotate, flipH, flipV } = orientation;
+  const w = Number(size?.getAttribute("cx")) * frame.sx || 720 / scaleX;
+  const h = Number(size?.getAttribute("cy")) * frame.sy || 80 / scaleY;
+  let x = frame.x + (Number(pos?.getAttribute("x")) || 0) * frame.sx;
+  let y = frame.y + (Number(pos?.getAttribute("y")) || 0) * frame.sy;
+  for (let p = frame.pivot; p; p = p.outer) {
+    const radians = (p.rotate * Math.PI) / 180;
+    const dx = (x + w / 2 - p.cx) * (p.flipH ? -1 : 1);
+    const dy = (y + h / 2 - p.cy) * (p.flipV ? -1 : 1);
+    x = p.cx + dx * Math.cos(radians) - dy * Math.sin(radians) - w / 2;
+    y = p.cy + dx * Math.sin(radians) + dy * Math.cos(radians) - h / 2;
+    rotate = p.rotate + (p.flipH !== p.flipV ? -rotate : rotate);
+    flipH = flipH !== p.flipH;
+    flipV = flipV !== p.flipV;
+  }
+  return {
+    x: x * scaleX,
+    y: y * scaleY,
+    w: w * scaleX,
+    h: h * scaleY,
+    rotate: ((rotate % 360) + 360) % 360,
+    flipH,
+    flipV,
+  };
+}
 function groupFrame(group: Element, parent: Frame): Frame {
   const xf = child(child(group, "grpSpPr"), "xfrm");
   if (!xf) return parent;
@@ -23,7 +70,20 @@ function groupFrame(group: Element, parent: Frame): Frame {
   };
   const [x, sx] = axis("x", parent.x, parent.sx);
   const [y, sy] = axis("y", parent.y, parent.sy);
-  return { x, y, sx, sy };
+  const orientation = turn(xf);
+  const center = (key: string, origin: number, scale: number) =>
+    origin +
+    scale *
+      (Number(child(xf, "off")?.getAttribute(key) ?? 0) +
+        Number(child(xf, "ext")?.getAttribute("c" + key) ?? 0) / 2);
+  let pivot = parent.pivot;
+  if (orientation.rotate || orientation.flipH || orientation.flipV) {
+    const cx = center("x", parent.x, parent.sx),
+      cy = center("y", parent.y, parent.sy);
+    if (Number.isFinite(cx) && Number.isFinite(cy))
+      pivot = { ...orientation, cx, cy, outer: pivot };
+  }
+  return { x, y, sx, sy, pivot };
 }
 
 function drawingObjects(doc: Document, owner: string) {
@@ -237,6 +297,7 @@ export function layoutReader(xml: (path: string) => Promise<Document>) {
           runs.map((n) => color(child(n, "solidFill"))).find(Boolean) ??
           color(first(sp, "fontRef"));
         return {
+          orientation: turn(transforms.find(Boolean)),
           pos: transforms.map((n) => child(n, "off")).find(Boolean),
           size: transforms.map((n) => child(n, "ext")).find(Boolean),
           align: paras

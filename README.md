@@ -1,4 +1,4 @@
-# Omega Office 0.79.0
+# Omega Office 0.80.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,12 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Object orientation in Slides 0.80
+
+Select a picture, text box or rectangle and use **Arrange object** to set an angle, turn it 90° clockwise, flip either axis or reset its orientation. Slides reads PowerPoint rotation and flip settings, including group turns around a shared centre. The editor, PNG and video slide renderer, and PPTX export apply these settings.
+
+Groups still export as individual objects. Complex combinations of nested rotations and nonuniform scaling can differ from PowerPoint. Keep the original for group structure, group-level animation and advanced typography.
 
 ## Grouped graphics in Slides 0.79
 

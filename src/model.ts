@@ -255,6 +255,13 @@ export async function renderSlide(s: any) {
     x.fillRect(0, 0, 960, 540);
   }
   for (let i of [...decoration(s), ...s.items]) {
+    x.save();
+    const cx = i.x + i.w / 2,
+      cy = i.y + i.h / 2;
+    x.translate(cx, cy);
+    x.rotate(((i.rotate || 0) * Math.PI) / 180);
+    x.scale(i.flipH ? -1 : 1, i.flipV ? -1 : 1);
+    x.translate(-cx, -cy);
     x.fillStyle = i.color;
     if (i.src) x.drawImage(await bitmap(i.src), i.x, i.y, i.w, i.h);
     else if (i.shape) x.fillRect(i.x, i.y, i.w, i.h);
@@ -279,6 +286,7 @@ export async function renderSlide(s: any) {
           x.fillRect(left, y + i.size, width, Math.max(1, i.size / 18));
       });
     }
+    x.restore();
   }
   return c.toDataURL("image/png");
 }

@@ -54,8 +54,8 @@ export async function layoutImport(p,dir,load,save) {
   await append("ppt/slideMasters/_rels/slideMaster2.xml.rels","</Relationships>",'<Relationship Id="rIdLogo" Type="'+rel+'/image" Target="../media/logo.png"/>');
   zip.file("ppt/media/logo.png",Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64"));
   await append("ppt/slideMasters/slideMaster2.xml","</p:spTree>",
-    '<p:sp><p:nvSpPr><p:cNvPr id="11" name="Bar"/></p:nvSpPr><p:spPr>'+box(0,5600000)+'<a:prstGeom prst="rect"/><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></p:spPr></p:sp>'+
-    '<p:pic><p:nvPicPr><p:cNvPr id="2" name="Logo" descr="Studio mark"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdLogo"/></p:blipFill><p:spPr>'+box(100000,200000)+'</p:spPr></p:pic>');
+    '<p:sp><p:nvSpPr><p:cNvPr id="11" name="Bar"/></p:nvSpPr><p:spPr>'+box(0,5600000).replace("<a:xfrm>",'<a:xfrm rot="5400000">')+'<a:prstGeom prst="rect"/><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></p:spPr></p:sp>'+
+    '<p:pic><p:nvPicPr><p:cNvPr id="2" name="Logo" descr="Studio mark"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdLogo"/></p:blipFill><p:spPr>'+box(100000,200000).replace("<a:xfrm>",'<a:xfrm rot="2700000" flipV="1">')+'</p:spPr></p:pic>');
   const caption=(id,text)=>shape(id,"body",box(100000,5600000),text).replace(/<p:ph [^>]+\/>/,"");
   // Map a child coordinate system to a translated and scaled parent box.
   const group=(id,content,x=1000000,y=500000,width=4000000,hidden=0)=>
@@ -63,6 +63,8 @@ export async function layoutImport(p,dir,load,save) {
     '<p:grpSpPr><a:xfrm><a:off x="'+x+'" y="'+y+'"/><a:ext cx="'+width+'" cy="3000000"/>'+
     '<a:chOff x="100000" y="200000"/><a:chExt cx="8000000" cy="6000000"/></a:xfrm></p:grpSpPr>'+content+'</p:grpSp>';
   await append("ppt/slides/slide2.xml","</p:spTree>",
+    group(38,caption(39,"Reflected label").replace("<a:xfrm>",'<a:xfrm rot="1800000">'))
+      .replace("<a:xfrm>",'<a:xfrm rot="5400000" flipH="1">')+
     group(30,group(31,caption(32,"Nested label"),300000,400000,8000000))+
     group(33,caption(35,"Invisible group"),0,0,4000000,1));
   await append("ppt/slideLayouts/slideLayout4.xml","</p:spTree>",group(22,caption(8,"Layout caption"))+caption(9,"Invisible").replace('name="Sample"','hidden="1" name="Sample"'));
@@ -81,7 +83,36 @@ export async function layoutImport(p,dir,load,save) {
   assert.equal(await art.count(),0);
   await hide.uncheck();
   assert.equal(await art.count(),3);
+  assert.equal(await art.nth(1).evaluate(e=>e.style.rotate),"45deg");
+  const local=p.locator(".slides .item").nth(2);
+  await local.click();
+  const rotation=p.getByLabel("Object rotation");
+  await rotation.fill("30");
+  await p.getByRole("button",{name:"Rotate 90°",exact:true}).click();
+  await p.getByRole("button",{name:"Flip vertical",exact:true}).click();
+  assert.equal(await local.evaluate(e=>e.style.rotate),"120deg");
+  assert.equal(await local.evaluate(e=>e.style.scale),"1 -1");
+  await p.getByRole("button",{name:"Reset orientation",exact:true}).click();
+  assert.equal(await rotation.inputValue(),"0");
+  await rotation.fill("-30");
+  await p.getByRole("button",{name:"Flip horizontal",exact:true}).click();
   await p.getByLabel("Project name",{exact:true}).fill("ResolvedLayout");
+  const png=await save("ResolvedLayout","png");
+  // A 480 x 72 point master bar turns about its centre at (240,477).
+  const samples=await p.evaluate(async data=>{
+    const img=new Image();
+    img.src="data:image/png;base64,"+data;
+    await img.decode();
+    const canvas=document.createElement("canvas");
+    canvas.width=img.width;
+    canvas.height=img.height;
+    const ctx=canvas.getContext("2d");
+    ctx.drawImage(img,0,0);
+    const pixel=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);
+    return [pixel(480,800),pixel(120,1000)];
+  },png.toString("base64"));
+  assert.deepEqual(samples,[[0,85,118,255],[244,246,249,255]]);
+  console.log("Rotated master artwork PNG pixel checks passed");
   const out=await save("ResolvedLayout","pptx");
   const xml=await out.file("ppt/slides/slide1.xml").async("string");
   const allShapes=xml.match(/<p:sp>[\s\S]*?<\/p:sp>/g);
@@ -93,6 +124,14 @@ export async function layoutImport(p,dir,load,save) {
   assert.match(allShapes[1],/cx="3048000" cy="457200"/);
   const second=await out.file("ppt/slides/slide2.xml").async("string");
   const nested=second.match(/<p:sp>[\s\S]*?<\/p:sp>/g).at(-1);
+  const reflected=second.match(/<p:sp>[\s\S]*?<\/p:sp>/g).at(-2);
+  assert.match(reflected,/Reflected label/);
+  assert.match(reflected,/x="47400" y="2247400"/);
+  assert.match(reflected,/rot="3600000"/);
+  assert.match(reflected,/flipH="1"/);
+  assert.match(xml,/<p:pic>[\s\S]*?flipV="1"[^>]*rot="2700000"/);
+  assert.match(allShapes.at(-1),/rot="-1800000"/);
+  assert.match(allShapes.at(-1),/flipH="1"/);
   assert.match(nested,/Nested label/);
   assert.match(nested,/x="1100000" y="1950000"/);
   assert.match(nested,/cx="3048000" cy="228600"/);
@@ -118,6 +157,7 @@ export async function layoutImport(p,dir,load,save) {
   await p.locator(".prStudio .rail button").first().click();
   assert.equal(await art.count(),3);
   assert.equal(await p.locator(".slides .item").count(),3);
+  console.log("PPTX group rotation, inherited image flips and object orientation controls passed");
   console.log("PPTX nested group positions, extents, layout graphics and hidden groups passed");
   console.log("PPTX artwork import, visibility, image decoding, export and detachment passed");
   console.log("PPTX layout and master geometry, theme, font and local overrides passed");

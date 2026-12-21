@@ -30,6 +30,7 @@ export async function coverage39(p, dir, native) {
     await click(ext.toUpperCase());
     if (dl) await (await dl).saveAs(file);
     for (let i = 0; i < 150 && !fs.existsSync(file); i++) await delay(100);
+    if(ext==="png")return fs.readFileSync(file);
     return JSZip.loadAsync(fs.readFileSync(file));
   };
   // Use independent files distributed with Mammoth, outside Omega's own exporter.

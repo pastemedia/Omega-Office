@@ -1908,6 +1908,16 @@ export function Sheets({
     </>
   );
 }
+// Independent CSS transforms leave the animation transform available.
+function objectOrientation(it) {
+  return {
+    rotate: it.rotate ? it.rotate + "deg" : undefined,
+    scale:
+      it.flipH || it.flipV
+        ? (it.flipH ? "-1" : "1") + " " + (it.flipV ? "-1" : "1")
+        : undefined,
+  };
+}
 export function SlideView({
   s,
   select = null,
@@ -2009,6 +2019,7 @@ export function SlideView({
           style={{
             position: "absolute",
             pointerEvents: "none",
+            ...objectOrientation(it),
             left: it.x / 9.6 + "%",
             top: it.y / 5.4 + "%",
             width: it.w / 9.6 + "%",
@@ -2064,6 +2075,7 @@ export function SlideView({
             });
           }}
           style={{
+            ...objectOrientation(it),
             display: motion && (it.cue || 0) > cue ? "none" : undefined,
             animationDelay: motion ? (it.delay ?? 0) + "s" : undefined,
             ...transitionStyle(effect, option),
@@ -2681,6 +2693,44 @@ export function Slides({
                       {label}
                     </button>
                   ))}
+                </div>
+                <label>
+                  Rotation (°)
+                  <input
+                    type="number"
+                    step="any"
+                    aria-label="Object rotation"
+                    value={item.rotate ?? 0}
+                    onChange={(e) => edit(n, { rotate: +e.target.value % 360 })}
+                  />
+                </label>
+                <div className="row" style={{ flexWrap: "wrap" }}>
+                  <button
+                    onClick={() =>
+                      edit(n, { rotate: ((item.rotate || 0) + 90) % 360 })
+                    }
+                  >
+                    Rotate 90°
+                  </button>
+                  <button
+                    aria-pressed={!!item.flipH}
+                    onClick={() => edit(n, { flipH: !item.flipH })}
+                  >
+                    Flip horizontal
+                  </button>
+                  <button
+                    aria-pressed={!!item.flipV}
+                    onClick={() => edit(n, { flipV: !item.flipV })}
+                  >
+                    Flip vertical
+                  </button>
+                  <button
+                    onClick={() =>
+                      edit(n, { rotate: 0, flipH: false, flipV: false })
+                    }
+                  >
+                    Reset orientation
+                  </button>
                 </div>
                 <h3>Animation</h3>
                 <Timing resolved={playback.items[n]} {...{ item, n, edit }} />

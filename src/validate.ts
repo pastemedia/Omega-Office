@@ -421,6 +421,10 @@ export function validate(p) {
             (it.cue == null ||
               (Number.isInteger(it.cue) && it.cue >= 0 && it.cue <= 20)) &&
             (!it.video || /^data:video\/mp4;base64,/i.test(it.video)) &&
+            (it.rotate == null || Number.isFinite(it.rotate)) &&
+            [it.flipH, it.flipV].every(
+              (v) => v == null || typeof v === "boolean",
+            ) &&
             [it.x, it.y, it.w, it.h].every(Number.isFinite) &&
             (it.src
               ? picture(it.src)

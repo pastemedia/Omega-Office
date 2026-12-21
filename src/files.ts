@@ -1,4 +1,4 @@
-import { layoutReader } from "./pptxLayout";
+import { layoutReader, placeObject } from "./pptxLayout";
 import { readColumns, gapTwips, tracks } from "./writerColumns";
 import { addSound, readSound } from "./transitionSound";
 import { readTransition, transitionXml } from "./transitions";
@@ -184,10 +184,7 @@ async function readSlides(file: File) {
         continue;
       const underline = style.attr("u");
       let item: any = {
-        x: (frame.x + (+attr(pos, "x") || 0) * frame.sx) * sx || 0,
-        y: (frame.y + (+attr(pos, "y") || 0) * frame.sy) * sy || 0,
-        w: +attr(size, "cx") * frame.sx * sx || 720,
-        h: +attr(size, "cy") * frame.sy * sy || 80,
+        ...placeObject(frame, style, sx, sy),
         bold: ["1", "true"].includes(style.attr("b")),
         italic: ["1", "true"].includes(style.attr("i")),
         underline: !!underline && underline !== "none",
@@ -1843,6 +1840,9 @@ export async function output(
         : { color: s.bg.replace("#", "") };
       for (let item of [...decoration(s), ...s.items]) {
         const opts = {
+            rotate: item.rotate || 0,
+            flipH: !!item.flipH,
+            flipV: !!item.flipV,
             x: item.x / 72,
             y: item.y / 72,
             w: item.w / 72,
