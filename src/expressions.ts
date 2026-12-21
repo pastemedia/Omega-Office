@@ -1,3 +1,4 @@
+import { parseVbaDate } from "./vbaCalendar";
 import { logical, vbaInteger } from "./vbaStatements";
 // Compile the shared grammar to closures. Only each editor's resolver can
 // access data. Deferred arguments allow row iterators and lazy IF branches.
@@ -10,7 +11,7 @@ export function compileExpression(
   if (source.length > 2048) throw Error("Expression exceeds 2048 characters");
   let tokens: string[] =
     source.match(
-      /"(?:[^"]|"")*"|'(?:[^']|'')*'(?:\[[^\]]+\])?|(?:[a-z_]\w*)?\[[^\]]+\]|[a-z_]\w*(?:\.[a-z_]\w*)*(?=\s*\()|[a-z_]\w*|\d+(?:\.\d+)?|<>|<=|>=|&&|\|\||\S/gi,
+      /"(?:[^"]|"")*"|#[0-9TtAaPpMm:. /-]+#|'(?:[^']|'')*'(?:\[[^\]]+\])?|(?:[a-z_]\w*)?\[[^\]]+\]|[a-z_]\w*(?:\.[a-z_]\w*)*(?=\s*\()|[a-z_]\w*|\d+(?:\.\d+)?|<>|<=|>=|&&|\|\||\S/gi,
     ) || [];
   // VBA member calls use the same argument grammar as ordinary functions.
   // Keep dotted DAX function names intact in the report parser.
@@ -102,6 +103,10 @@ export function compileExpression(
     }
     if (t.startsWith('"') && t.length >= 2)
       return () => t.slice(1, -1).replaceAll('""', '"');
+    if (scalar && t.startsWith("#") && t.length > 2) {
+      const literal = parseVbaDate(t.slice(1, -1));
+      return () => literal;
+    }
     if (/^\d/.test(t)) return () => Number(t);
     if (tokens[i] !== "(")
       return Object.assign((f: Resolve) => f(t, null), {

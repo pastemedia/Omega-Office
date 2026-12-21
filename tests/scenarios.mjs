@@ -446,6 +446,22 @@ Range("N2").Resize(UBound(amounts), UBound(amounts, 2)).Value = amounts`);
   await click("Preview macro");
   await click("Apply macro");
   console.log("VBA worksheet arrays preview and apply passed");
+  await editor.fill(`Sub Main()
+Dim due As Date
+due = DateAdd("m",1,#1/31/2024#)
+Range("N2").Value = MonthName(Month(due)) & " " & Day(due)
+Range("N3").Value = DateDiff("d",DateSerial(2024,1,31),due)
+End Sub`);
+  await click("Preview macro");
+  await p.getByText("2 cells targeted", { exact: true }).waitFor();
+  assert.equal(await label("N2").inputValue(), "");
+  await click("Apply macro");
+  assert.equal(await label("N2").inputValue(), "February 29");
+  assert.equal(await label("N3").inputValue(), "29");
+  await editor.fill('Range("N2:N3").ClearContents');
+  await click("Preview macro");
+  await click("Apply macro");
+  console.log("VBA month-end date preview and apply passed");
   await editor.fill('Range("D1").Value = "Changed"\nUnsupportedAction');
   await click("Preview macro");
   await p.getByText(/Unsupported statement/).waitFor();

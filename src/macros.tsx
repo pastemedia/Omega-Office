@@ -1,3 +1,9 @@
+import {
+  parseVbaDate,
+  dateConstants,
+  dateFunctions,
+  vbaCalendar,
+} from "./vbaCalendar";
 import { arrayBounds, WorksheetArray } from "./vbaArray";
 import { argumentsAt, macroLines, vbaInteger } from "./vbaStatements";
 import React, { useState } from "react";
@@ -35,6 +41,7 @@ export function executeMacro(source, s, values) {
     styles = { ...s.styles },
     formats = { ...s.formats },
     writes = new Set<string>();
+  const clock = new Date();
   let budget = 25000;
   let lines = macroLines(source);
   let base = 0;
@@ -44,14 +51,15 @@ export function executeMacro(source, s, values) {
   }
   function assign(name: string, value: any) {
     const slot = vars.get(name);
-    if (slot) slot.value = value;
+    if (slot) slot.value = slot.date ? parseVbaDate(value) : value;
     else vars.set(name, { value });
   }
   const procedures = new Map<
     string,
     {
       kind: string;
-      params: { name: string; byRef: boolean; range: boolean }[];
+      params: { name: string; byRef: boolean; range: boolean; date: boolean }[];
+      dateResult: boolean;
       body: string[];
     }
   >();
@@ -59,7 +67,7 @@ export function executeMacro(source, s, values) {
   if (/^(?:(?:private|public)\s+)?(?:sub|function)\s/i.test(lines[0])) {
     for (let i = 0; i < lines.length; i++) {
       const head = lines[i].match(
-        /^(?:(?:private|public)\s+)?(sub|function)\s+(\w+)\s*\(([^()]*)\)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Boolean))?$/i,
+        /^(?:(?:private|public)\s+)?(sub|function)\s+(\w+)\s*\(([^()]*)\)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Date|Boolean))?$/i,
       );
       if (!head) throw Error("Expected Sub or Function declaration");
       const kind = head[1].toLowerCase(),
@@ -69,11 +77,12 @@ export function executeMacro(source, s, values) {
             const m = p
               .trim()
               .match(
-                /^(?:(ByVal|ByRef)\s+)?(\w+)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Boolean|Range))?$/i,
+                /^(?:(ByVal|ByRef)\s+)?(\w+)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Date|Boolean|Range))?$/i,
               );
             if (!m) throw Error("Expected a named parameter");
             return {
               name: m[2].toLowerCase(),
+              date: /\sAs\s+Date$/i.test(p.trim()),
               range: /\sAs\s+Range$/i.test(p.trim()),
               byRef: m[1]?.toLowerCase() !== "byval",
             };
@@ -89,7 +98,12 @@ export function executeMacro(source, s, values) {
         i++;
       if (lines[i]?.toLowerCase().replace(/\s+/g, " ") !== "end " + kind)
         throw Error("Missing End " + kind);
-      procedures.set(name, { kind, params, body: lines.slice(start, i) });
+      procedures.set(name, {
+        kind,
+        params,
+        dateResult: /\sAs\s+Date$/i.test(head[0]),
+        body: lines.slice(start, i),
+      });
       if (kind === "sub" && !params.length && (!entry || name === "main"))
         entry = name;
     }
@@ -118,13 +132,20 @@ export function executeMacro(source, s, values) {
                   ? input
                   : input.copy(spend)
                 : scalar(input);
+          if (
+            p.date &&
+            p.byRef &&
+            oldVars.has(names[i]) &&
+            !oldVars.get(names[i]).date
+          )
+            throw Error("Pass a Date variable by reference");
           return [
             p.name,
             p.byRef &&
             oldVars.has(names[i]) &&
             (p.range || !(input instanceof SheetRange))
               ? oldVars.get(names[i])
-              : { value },
+              : { value: p.date ? parseVbaDate(value) : value, date: p.date },
           ];
         }),
       );
@@ -132,7 +153,9 @@ export function executeMacro(source, s, values) {
       if (signal && signal !== kind) throw Error("Exit outside matching block");
       if (kind === "function" && !vars.has(id))
         throw Error("Function did not return a value");
-      return vars.get(id)?.value;
+      return proc.dateResult
+        ? parseVbaDate(vars.get(id)?.value)
+        : vars.get(id)?.value;
     } finally {
       lines = oldLines;
       vars = oldVars;
@@ -216,13 +239,17 @@ export function executeMacro(source, s, values) {
           Math.max(from.bottom, to.bottom) - Math.min(from.y, to.y) + 1,
         );
       }
-      if (["isempty", "isnumeric"].includes(id) && params?.length === 1) {
+      if (
+        ["isempty", "isnumeric", "isdate"].includes(id) &&
+        params?.length === 1
+      ) {
         let raw = params[0];
         if (raw instanceof SheetRange) {
           const r = requireRange(raw);
           if (r.size !== 1) throw Error("Expected a single cell");
           raw = read(r.a, r.x, r.y);
         }
+        if (id === "isdate") return vbaCalendar(id, [raw], clock);
         if (id === "isempty") return raw == null;
         return (
           typeof raw === "number" ||
@@ -234,6 +261,7 @@ export function executeMacro(source, s, values) {
       const args = params?.map(scalar);
       if (!args) {
         if (vars.has(id)) return vars.get(id).value;
+        if (dateConstants.has(id)) return dateConstants.get(id);
         if (id === "rows") return new Axis(1048576);
         if (id === "columns") return new Axis(COLUMNS);
         if (id === "xlup") return -4162;
@@ -242,6 +270,7 @@ export function executeMacro(source, s, values) {
         if (id === "xltoright") return -4161;
         if (["true", "false"].includes(id)) return id === "true";
       }
+      if (dateFunctions.has(id)) return vbaCalendar(id, args ?? [], clock);
       if (
         id === "cells" &&
         args?.length === 2 &&
@@ -602,9 +631,13 @@ export function executeMacro(source, s, values) {
         continue;
       }
       let m = line.match(
-        /^Dim\s+(\w+)(?: As (Long|Integer|Double|String|Variant|Boolean|Range))?$/i,
+        /^Dim\s+(\w+)(?: As (Long|Integer|Double|String|Variant|Date|Boolean|Range))?$/i,
       );
       if (m) {
+        if (m[2]?.toLowerCase() === "date") {
+          vars.set(m[1].toLowerCase(), { value: 0, date: true });
+          continue;
+        }
         assign(
           m[1].toLowerCase(),
           m[2]?.toLowerCase() === "string"
@@ -793,7 +826,9 @@ export function Macros({ s, values, change, notice }) {
         Exit For, For…Next, single-line and block If statements, logical
         operators, Mod, arithmetic, formulas and basic formatting. Text
         operations include InStrRev, Replace and Space. Searches use binary
-        comparison. No automatic execution or external access.
+        comparison. Date macros support DateSerial, TimeSerial, DateAdd,
+        DateDiff, DatePart, CDate, IsDate and weekday names. No automatic
+        execution or external access.
       </p>
       <label>
         Import VBA source

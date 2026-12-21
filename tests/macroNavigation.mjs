@@ -14,6 +14,107 @@ try {
   };
   const values = [["Amount", null, 11, 12], [15], [0], [], ["bad"]];
   const run = (code) => executeMacro(code, s, values).patch.cells;
+  const calendar = run(`Sub Main()
+Dim startDay As Date, delivery As Date
+startDay = #1/31/2024 11:45 PM#
+delivery = NextMonth(startDay)
+Range("F1").Value = Day(delivery)
+Range("F2").Value = MonthName(Month(delivery))
+Range("F3").Value = WeekdayName(Weekday(delivery,vbMonday),False,vbMonday)
+Range("F4").Value = DateDiff("n",delivery,DateAdd("n",30,delivery))
+Range("F5").Value = DatePart("q", delivery)
+Range("F6").Value = DatePart("y", delivery)
+Range("F7").Value = DateDiff("d", delivery, startDay)
+Range("F8").Value = DatePart("ww", #1/1/2021#, vbMonday, vbFirstFourDays)
+Range("F9").Value = "#1/31/2024#"
+Range("F10").Value = IsDate("2025-02-29")
+Range("F11").Value = IsDate("2024-02-29")
+Range("F12").Value = Hour(DateAdd("n",30,delivery))
+Range("F13").Value = Minute(DateAdd("n",30,delivery))
+Range("F14").Value = Second(TimeSerial(0,0,61))
+Range("F15").Value = Year(DateSerial(2025,1,0))
+Range("F16").Value = DateDiff("s", Date + Time, Now())
+End Sub
+Function NextMonth(ByVal d As Date) As Date
+ NextMonth = DateAdd("m", 1, d)
+End Function`);
+  assert.deepEqual(
+    Array.from({ length: 16 }, (_, i) => calendar["F" + (i + 1)]),
+    [
+      29,
+      "February",
+      "Thursday",
+      30,
+      1,
+      60,
+      -29,
+      53,
+      "#1/31/2024#",
+      false,
+      true,
+      0,
+      15,
+      1,
+      2024,
+      0,
+    ],
+  );
+  for (const [expr, want] of [
+    ["DateSerial(2024,3,0)", 45351],
+    ['DateValue("2024-02-29 07:15")', 45351],
+    ['TimeValue("12:30 PM")', 12.5 / 24],
+    ['CDate("2024-02-29 06:00")', 45351.25],
+    ['DateDiff("ww",#1/6/2024#,#1/7/2024#,vbMonday)', 0],
+    ['DateDiff("ww",#1/6/2024#,#1/7/2024#)', 1],
+    ['DateDiff("w",#1/1/2024#,#1/14/2024#)', 1],
+    ['DateDiff("yyyy",#12/31/2024#,#1/1/2025#)', 1],
+    ['DateDiff("q",#3/31/2024#,#4/1/2024#)', 1],
+    ['DateDiff("h",#11:59 PM#, #12:01 AM#)', -23],
+    ['Day(DateAdd("yyyy",1,#2/29/2024#))', 28],
+    ['Day(DateAdd("m", -1, #3/31/2025#))', 28],
+    ["MonthName(9,True)", "Sep"],
+    ["Year(DateSerial(29,1,1))", 2029],
+    ["Year(DateSerial(30,1,1))", 1930],
+    ['IsDate("2/29/1900")', false],
+  ])
+    assert.equal(run('Range("E1").Value = ' + expr).E1, want, expr);
+  for (const expr of [
+    'CDate("2025-02-29")',
+    'DateAdd("bad",1,45000)',
+    'DateDiff("s",#1/1/1901#,#1/1/2024#)',
+    "DateSerial(10000,1,1)",
+    "Weekday(45000,8)",
+    "MonthName(13)",
+  ]) {
+    assert.throws(() =>
+      run('Range("A1").Value = 10\nRange("A2").Value = ' + expr),
+    );
+    assert.equal(s.cells.A1, "Amount");
+  }
+  console.log(
+    "VBA calendar, date literals, rollover, intervals and rollback passed",
+  );
+  assert.equal(
+    run('Dim d As Date\nd = "2024-02-29"\nRange("E1").Value = d + 1').E1,
+    45352,
+  );
+  assert.throws(
+    () => run('Dim d As Date\nd = "2025-02-29"'),
+    /Invalid VBA date/,
+  );
+  assert.equal(run('Range("E1").Value = IsDate(Range("A4"))').E1, false);
+  assert.equal(
+    run(`Sub Main()
+Dim d As Date
+d = #12/31/2024#
+Call Tomorrow(d)
+Range("E1").Value = Year(d)
+End Sub
+Sub Tomorrow(ByRef d As Date)
+d = d + 1
+End Sub`).E1,
+    2025,
+  );
   const grown = run(`Option Base 1
 Option Explicit
 Sub Main()

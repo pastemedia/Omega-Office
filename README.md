@@ -1,4 +1,4 @@
-# Omega Office 0.67.0
+# Omega Office 0.68.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,24 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## VBA dates in 0.68
+
+In Sheets, open **Formulas → VBA worksheet macros**. Preview a trusted module before applying changes. This example writes the last day of February 2024 and its English weekday name.
+
+```vb
+Sub Main()
+  Dim due As Date
+  due = DateAdd("m", 1, #1/31/2024#)
+  Range("A1").Value = due
+  Range("A1").NumberFormat = "yyyy-mm-dd"
+  Range("B1").Value = WeekdayName(Weekday(due))
+End Sub
+```
+
+DateSerial accepts relative months and days. TimeSerial accepts overflow in minutes and seconds. DateAdd clamps missing month-end days, and DateDiff counts interval boundaries. Use DatePart, Year, Month, Day, Hour, Minute, Second, Weekday, WeekdayName or MonthName to inspect dates. Date, Time and Now use one local clock reading per preview. Date variables, parameters and function results use numeric serials. IsDate, CDate, DateValue and TimeValue accept ISO dates, US month/day/year with four-digit years, and clock times. VBA literals use # delimiters. DateSerial maps two-digit years to 1930–2029.
+
+This interpreter supports nonnegative OLE dates, English names and Gregorian calendar arithmetic. Worksheet dates before March 1900 use a different serial convention. Prefer four-digit years and dates from March 1900 onward. DateAdd with "w" counts calendar days, including weekends. The interpreter does not use the Windows locale or run external code.
 
 ## DAX calendar measures in 0.67
 
