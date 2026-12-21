@@ -79,6 +79,75 @@ try {
     await p.getByLabel("Transition", { exact: true }).inputValue(),
     "Wheel",
   );
+  await p.getByTitle("Home", { exact: true }).click();
+  const entrances = ["Fade", "Rise", "Glide", "Arc", "Reveal", "Scale", "Spin"];
+  const follow = [
+    "Line path",
+    "Arc path",
+    "Fade out",
+    "Shrink",
+    "Fly out",
+    "Pulse",
+    "Tilt",
+  ];
+  const items = entrances.map((enter, i) => ({
+    enter,
+    after: follow[i],
+    cue: Math.floor(i / 3),
+    delay: 0.25,
+    duration: 0.8,
+    hold: 0.45,
+    afterDuration: 0.6,
+    pathX: -120,
+    pathY: 90,
+    x: 60,
+    y: 20 + i * 70,
+    w: 240,
+    h: 55,
+    size: 24,
+    color: "#183050",
+    text: "Effect " + i,
+  }));
+  await p
+    .locator("main>input")
+    .setInputFiles({
+      name: "Sequence.omega",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from(
+        JSON.stringify({
+          name: "Sequence",
+          type: 2,
+          data: [{ bg: "#ffffff", items }],
+        }),
+      ),
+    });
+  await p.locator(".slides .item").last().waitFor();
+  await tab("File");
+  const animation = p.waitForEvent("download");
+  await tool("PPTX");
+  const deck = path.join(dir, "Animations.pptx");
+  await (await animation).saveAs(deck);
+  await p.getByTitle("Home", { exact: true }).click();
+  await p.locator("main>input").setInputFiles(deck);
+  await p.waitForFunction(
+    () => document.querySelectorAll(".tabs>div").length === 4,
+  );
+  const field = (t) => p.getByLabel(t, { exact: true }).inputValue();
+  for (const [i, item] of items.entries()) {
+    await p.locator(".slides .item").nth(i).click();
+    assert.equal(await field("Entrance"), item.enter);
+    assert.equal(await field("After entrance"), item.after);
+    assert.equal(await field("Click group"), String(item.cue));
+    assert.equal(await field("Hold (s)"), "0.45");
+    assert.equal(await field("Effect length (s)"), "0.6");
+    if (i < 2) {
+      assert.equal(await field("Move X (px)"), "-120");
+      assert.equal(await field("Move Y (px)"), "90");
+    }
+  }
+  console.log(
+    "Seven entrances and seven after-effects round-tripped through PPTX",
+  );
   console.log("Slides ribbon layout, sorter and PPTX formatting passed");
 } finally {
   await browser.close();

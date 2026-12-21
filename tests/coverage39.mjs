@@ -175,6 +175,7 @@ export async function coverage39(p, dir, native) {
   await ribbonTool("Animation pane");
   await p.locator(".prTimeline button").first().click();
   await label("Click group").selectOption("1");
+  await ribbonTool("Fade");
   await label("After entrance").selectOption("Arc path");
   await label("Move X (px)").fill("96");
   await p
@@ -218,8 +219,12 @@ export async function coverage39(p, dir, native) {
     const xml = await deck
       .file("ppt/slides/slide" + i + ".xml")
       .async("string");
-    if (i === 1) assert.doesNotMatch(xml, /Internal briefing/);
-    else {
+    if (i === 1) {
+      assert.doesNotMatch(xml, /Internal briefing/);
+      assert.match(xml, /<p:timing>/);
+      assert.match(xml, /<p:animMotion [^>]*path="M 0 0 C [^"]+ 0.1 0 E"/);
+      assert.match(xml, /nodeType="clickEffect"/);
+    } else {
       assert.match(xml, /Internal briefing/);
       assert.ok(xml.includes("<a:t>" + (6 + i) + "</a:t>"));
     }
@@ -231,6 +236,14 @@ export async function coverage39(p, dir, native) {
   await label("Advance after seconds").waitFor();
   assert.equal(await label("Advance after seconds").inputValue(), "8");
   assert.equal(await label("Transition").inputValue(), "Split");
+  await p.locator(".slides .item").first().click();
+  assert.equal(await label("Click group").inputValue(), "1");
+  assert.equal(await label("Entrance").inputValue(), "Fade");
+  assert.equal(await label("After entrance").inputValue(), "Arc path");
+  assert.equal(await label("Move X (px)").inputValue(), "96");
+  console.log(
+    "Native PPTX click group, entrance and motion path survived reimport",
+  );
   const formatted = p.locator(".slides .item").last();
   assert.deepEqual(
     await formatted.evaluate((el) => {

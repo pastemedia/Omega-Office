@@ -327,8 +327,8 @@ export function Timing({ item, edit, n }) {
           </label>
         ))}
       <small>
-        Same groups play together. Click groups and after-effects are saved in
-        Omega projects.
+        Same groups play together. Save an Omega project for full timing
+        details. PPTX supports basic click groups and motion paths.
       </small>
     </>
   );

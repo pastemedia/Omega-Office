@@ -1,4 +1,4 @@
-# Omega Office 0.42.0
+# Omega Office 0.43.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,10 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## Slides timing in 0.43
+
+Slides exports whole-object entrances, click groups, delays, after-effects and line or arc paths as native PresentationML timing. Video poster IDs are reserved before assigning other shape IDs. Supported effects reopen in the animation pane. Unused click numbers are compressed. The editor handles one entrance and one follow-up per object. PowerPoint-specific easing, arbitrary paths, paragraph builds and interactive triggers can differ or be omitted. Keep the Omega project as the editing source, or use Edit a copy for targeted text changes to an existing presentation.
 
 ## File preservation and print tools in 0.42
 

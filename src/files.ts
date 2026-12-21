@@ -1,3 +1,4 @@
+import { readSlideTiming, addSlideTiming } from "./pptxTiming";
 import { sheetImages } from "./sheetPictures";
 import { parseDrawing, saveDrawings, Drawing } from "./drawingModel";
 import { saveSources, sourceTag } from "./bibliography";
@@ -141,6 +142,7 @@ async function readSlides(file: File) {
       s.bg =
         (await pic(bg)) ||
         "#" + (attr(tags(bg, "srgbClr")[0], "val") || "ffffff");
+    const targets = new Map();
     for (const shape of Array.from(doc.getElementsByTagName("*")).filter((n) =>
       ["sp", "pic"].includes(n.localName),
     )) {
@@ -185,8 +187,11 @@ async function readSlides(file: File) {
         if (!tags(shape, "solidFill").length) continue;
         item.shape = true;
       }
+      const shapeId = attr(tags(shape, "cNvPr")[0], "id");
+      if (shapeId) targets.set(shapeId, item);
       s.items.push(item);
     }
+    readSlideTiming(doc, targets);
     const transition = tags(doc, "transition")[0];
     const effect = transition?.firstElementChild?.localName;
     if (transition) {
@@ -1745,7 +1750,11 @@ export async function output(p: any, ext: string, index = 0) {
     );
     for (let i = 0; i < d.length; i++) {
       const path = "ppt/slides/slide" + (i + 1) + ".xml";
-      const xml = await archive.file(path).async("string");
+      const xml = addSlideTiming(
+        await archive.file(path).async("string"),
+        d[i].items,
+        decoration(d[i]).length,
+      );
       const effect = {
         Box: '<p:box dir="out"/>',
         Plus: "<p:plus/>",
