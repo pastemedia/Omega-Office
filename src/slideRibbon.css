@@ -465,11 +465,20 @@
   }
 }
 
-.prBand section[aria-label="Transition to this slide"] {
+.prBand
+  section:is(
+    [aria-label="Transition to this slide"],
+    [aria-label="Entrance animation"]
+  ) {
   flex: 1 1 auto;
   min-width: 168px;
 }
-.prBand section[aria-label="Transition to this slide"] > div {
+.prBand
+  section:is(
+    [aria-label="Transition to this slide"],
+    [aria-label="Entrance animation"]
+  )
+  > div {
   display: grid;
   grid-template-rows: repeat(2, 34px);
   grid-auto-flow: column;
@@ -479,7 +488,13 @@
   scrollbar-width: thin;
   scroll-snap-type: x proximity;
 }
-.prBand section[aria-label="Transition to this slide"] > div > button {
+.prBand
+  section:is(
+    [aria-label="Transition to this slide"],
+    [aria-label="Entrance animation"]
+  )
+  > div
+  > button {
   height: 34px;
   width: 100%;
   flex-direction: row;
@@ -487,7 +502,12 @@
   padding: 4px 7px;
   scroll-snap-align: start;
 }
-.prBand section[aria-label="Transition to this slide"] i {
+.prBand
+  section:is(
+    [aria-label="Transition to this slide"],
+    [aria-label="Entrance animation"]
+  )
+  i {
   width: 29px;
   height: 20px;
   flex: none;
@@ -695,4 +715,17 @@
   100% {
     filter: brightness(1);
   }
+}
+
+.prBand section[aria-label="Entrance animation"] > div {
+  grid-auto-columns: 107px;
+}
+.prBand section[aria-label="Entrance animation"] svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.prBand .prStack:has([aria-label="Animation start"]) label {
+  display: flex;
+  align-items: center;
 }

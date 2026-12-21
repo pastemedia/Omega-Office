@@ -1,3 +1,4 @@
+import { schedule } from "./animationSchedule";
 import { entrances } from "./entrances";
 import { revealTiles, optionFor, transitionStyle } from "./transitions";
 import { CellPictures } from "./sheetPictures";
@@ -1916,7 +1917,13 @@ export function SlideView({
       {s.items.map((it, i) => (
         <div
           key={i}
-          data-enter={motion && s.transition !== "Move" ? it.enter : undefined}
+          data-enter={
+            motion && s.transition !== "Move"
+              ? (!it.enter || it.enter === "None") && it.delay > 0
+                ? "Timed appearance"
+                : it.enter
+              : undefined
+          }
           className={selected === i ? "item marked" : "item"}
           onPointerDown={(e) => {
             if (!move) return;
@@ -2015,6 +2022,7 @@ export function Slides({
   const apply = (patch) =>
     update(data.map((a) => ({ ...a, master: { ...master, ...patch } })));
   let s = data[idx];
+  const playback = useMemo(() => ({ ...s, items: schedule(s.items) }), [s]);
   const [n, sel] = useState(-1),
     [show, play] = useState(false),
     [panel, toggle] = useState(true);
@@ -2066,7 +2074,7 @@ export function Slides({
     return () => clearTimeout(timer);
   }, [show, idx, s.advanceSeconds, data.length, view.manual]);
   function nextCue(mouse = false) {
-    const next = s.items
+    const next = playback.items
       .map((it) => it.cue || 0)
       .filter((k) => k > cue)
       .sort((a, b) => a - b)[0];
@@ -2101,7 +2109,7 @@ export function Slides({
           advance(
             Math.max(
               0,
-              ...s.items.map((i) => i.cue || 0).filter((c) => c < cue),
+              ...playback.items.map((i) => i.cue || 0).filter((c) => c < cue),
             ),
           );
         else jump(Math.max(0, idx - 1));
@@ -2113,6 +2121,7 @@ export function Slides({
   return (
     <>
       <SlideRibbon
+        timing={playback.items}
         {...{
           data,
           s,
@@ -2260,7 +2269,7 @@ export function Slides({
         {panel && (
           <aside className="panel">
             {view.timeline && (
-              <AnimationPane items={s.items} selected={n} select={sel} />
+              <AnimationPane items={playback.items} selected={n} select={sel} />
             )}
             <h3>Design</h3>
             <label>
@@ -2487,7 +2496,7 @@ export function Slides({
                   ))}
                 </div>
                 <h3>Animation</h3>
-                <Timing {...{ item, n, edit }} />
+                <Timing resolved={playback.items[n]} {...{ item, n, edit }} />
                 <label>
                   Entrance
                   <select
@@ -2569,7 +2578,7 @@ export function Slides({
         <div className="present" onClick={() => nextCue(true)}>
           <SlideView
             key={idx}
-            s={s}
+            s={playback}
             cue={cue}
             motion
             previous={data[idx - 1]}

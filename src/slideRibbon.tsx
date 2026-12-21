@@ -1,3 +1,4 @@
+import { starts } from "./animationSchedule";
 import { entrances } from "./entrances";
 import { Recorder } from "./recorder";
 import React, { useState } from "react";
@@ -173,6 +174,7 @@ export function SlideRibbon(p) {
     [scope, setScope] = useState(false),
     [start, setStart] = useState(0),
     [paint, brush] = useState(null);
+  const resolved = p.timing[n];
   const text = item && !item.shape && !item.src;
   const patch = (o) => item && edit(n, o);
   const setting = (o) => setView({ ...view, ...o });
@@ -801,66 +803,137 @@ export function SlideRibbon(p) {
                   )}
                 </Group>
               ) : (
-                <Group name="Advanced animation">
-                  {title(
-                    "Animation pane",
-                    List,
-                    () => {
-                      const show = !view.timeline || !panel;
-                      setting({ timeline: show, sorter: false });
-                      if (show) extra(".prTimeline");
-                    },
-                    view.timeline && panel,
-                  )}
-                  {title(
-                    paint ? "Apply animation" : "Animation painter",
-                    Paintbrush,
-                    () => {
-                      if (paint) {
-                        patch(paint);
-                        brush(null);
-                      } else
-                        brush(
-                          Object.fromEntries(
-                            [
-                              "enter",
-                              "duration",
-                              "delay",
-                              "cue",
-                              "after",
-                              "hold",
-                              "afterDuration",
-                              "pathX",
-                              "pathY",
-                            ].map((k) => [k, item[k]]),
-                          ),
-                        );
-                    },
-                    !!paint,
-                    !item,
-                  )}
-                  {title(
-                    "Timing",
-                    Clock,
-                    () => extra('[aria-label="Click group"]'),
-                    false,
-                    !item,
-                  )}
-                  {title(
-                    "Earlier",
-                    ArrowUp,
-                    () => patch({ cue: Math.max(0, (item.cue || 0) - 1) }),
-                    false,
-                    !item?.cue,
-                  )}
-                  {title(
-                    "Later",
-                    ArrowDown,
-                    () => patch({ cue: Math.min(20, (item.cue || 0) + 1) }),
-                    false,
-                    !item || item.cue === 20,
-                  )}
-                </Group>
+                <>
+                  <Group name="Advanced animation">
+                    {title(
+                      "Animation pane",
+                      List,
+                      () => {
+                        const show = !view.timeline || !panel;
+                        setting({ timeline: show, sorter: false });
+                        if (show) extra(".prTimeline");
+                      },
+                      view.timeline && panel,
+                    )}
+                    {title(
+                      paint ? "Apply animation" : "Animation painter",
+                      Paintbrush,
+                      () => {
+                        if (paint) {
+                          patch(paint);
+                          brush(null);
+                        } else
+                          brush(
+                            Object.fromEntries(
+                              [
+                                "enter",
+                                "duration",
+                                "delay",
+                                "cue",
+                                "startMode",
+                                "after",
+                                "hold",
+                                "afterDuration",
+                                "pathX",
+                                "pathY",
+                              ].map((k) => [k, item[k]]),
+                            ),
+                          );
+                      },
+                      !!paint,
+                      !item,
+                    )}
+                  </Group>
+                  <Group name="Timing">
+                    <div className="prStack">
+                      <label>
+                        Start
+                        <select
+                          aria-label="Animation start"
+                          disabled={!item}
+                          value={item?.startMode || "Manual"}
+                          onChange={(e) => {
+                            const startMode = e.target.value;
+                            patch({
+                              startMode,
+                              cue: resolved.cue ?? 0,
+                              delay:
+                                startMode === "Manual"
+                                  ? (resolved.delay ?? 0)
+                                  : 0,
+                            });
+                          }}
+                        >
+                          {starts.map((mode) => (
+                            <option
+                              key={mode}
+                              disabled={
+                                (mode === "On Click" &&
+                                  p.timing[n - 1]?.cue >= 20) ||
+                                (n === 0 && mode.endsWith("Previous"))
+                              }
+                            >
+                              {mode}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {["duration", "delay"].map((k) => (
+                        <label key={k}>
+                          {k === "duration" ? "Duration" : "Delay"}
+                          <input
+                            type="number"
+                            min={0}
+                            max={3600}
+                            step=".1"
+                            aria-label={"Animation " + k + " seconds"}
+                            disabled={!item}
+                            value={item?.[k] ?? (k === "duration" ? 0.65 : 0)}
+                            onChange={(e) =>
+                              patch({
+                                [k]: Math.min(
+                                  3600,
+                                  Math.max(0, +e.target.value),
+                                ),
+                              })
+                            }
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    {title(
+                      "Timing",
+                      Clock,
+                      () => extra('[aria-label="Click group"]'),
+                      false,
+                      !item,
+                    )}
+                    {title(
+                      "Earlier",
+                      ArrowUp,
+                      () =>
+                        patch({
+                          startMode: "Manual",
+                          delay: resolved.delay ?? 0,
+                          cue: resolved.cue - 1,
+                        }),
+                      false,
+                      !resolved?.cue,
+                    )}
+                    {title(
+                      "Later",
+                      ArrowDown,
+                      () =>
+                        patch({
+                          startMode: "Manual",
+                          delay: resolved.delay ?? 0,
+                          cue: (resolved.cue || 0) + 1,
+                        }),
+                      false,
+                      !item || resolved?.cue === 20,
+                    )}
+                  </Group>
+                </>
               )}
             </>
           )}

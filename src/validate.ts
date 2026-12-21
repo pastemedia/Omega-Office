@@ -1,3 +1,4 @@
+import { starts } from "./animationSchedule";
 import { validSpark } from "./sparklines";
 import { props } from "./styleLinks";
 import { rectangle } from "./ranges";
@@ -352,8 +353,12 @@ export function validate(p) {
         );
       for (let it of slide.items)
         valid(
-          (it.cue == null ||
-            (Number.isInteger(it.cue) && it.cue >= 0 && it.cue <= 20)) &&
+          [it.duration, it.delay, it.hold, it.afterDuration].every(
+            (v) => v == null || (Number.isFinite(v) && v >= 0),
+          ) &&
+            (it.startMode == null || starts.includes(it.startMode)) &&
+            (it.cue == null ||
+              (Number.isInteger(it.cue) && it.cue >= 0 && it.cue <= 20)) &&
             (!it.video || /^data:video\/mp4;base64,/i.test(it.video)) &&
             [it.x, it.y, it.w, it.h].every(Number.isFinite) &&
             (it.src

@@ -1044,6 +1044,14 @@ article:hover .actions,
   animation-fill-mode: both;
   animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
+.present [data-enter="Timed appearance"] {
+  animation-name: timedAppearance;
+  animation-duration: 0.001s !important;
+}
+@keyframes timedAppearance {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 .present [data-enter="Fade"] {
   animation-name: appear;
 }

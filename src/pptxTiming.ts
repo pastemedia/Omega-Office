@@ -1,3 +1,4 @@
+import { schedule } from "./animationSchedule";
 import { masks } from "./entrances";
 // PresentationML timing. Times are milliseconds, path coordinates are fractions
 // of slide width and height. The editor represents one entrance and one follow-up.
@@ -50,7 +51,7 @@ export function addSlideTiming(xml: string, items: any[], offset: number) {
   });
   let id = 2;
   const groups = new Map<number, string[]>();
-  items.forEach((it, i) => {
+  schedule(items).forEach((it, i) => {
     const cue = Math.trunc(bounded(it.cue, 20));
     const target =
       '<p:tgtEl><p:spTgt spid="' + ids[i + offset + 1] + '"/></p:tgtEl>';

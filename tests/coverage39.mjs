@@ -198,6 +198,22 @@ export async function coverage39(p, dir, native) {
   }
   await label("After entrance").selectOption("Arc path");
   await label("Move X (px)").fill("96");
+  const objects = p.locator(".slides .item");
+  const trigger = label("Animation start");
+  await trigger.selectOption("On Click");
+  await label("Animation duration seconds").fill("0.6");
+  await label("Hold (s)").fill("0.2");
+  await label("Effect length (s)").fill("0.5");
+  await objects.nth(1).click();
+  await ribbonTool("Fade");
+  await trigger.selectOption("After Previous");
+  await label("Animation delay seconds").fill("0.3");
+  assert.equal(await label("Click group").inputValue(), "1");
+  await objects.nth(2).click();
+  await trigger.selectOption("With Previous");
+  await label("Animation delay seconds").fill("0.4");
+  await objects.first().click();
+  await label("Animation duration seconds").fill("0.8");
   await p
     .locator(".prTimeline")
     .getByText("Click 1", { exact: true })
@@ -208,6 +224,10 @@ export async function coverage39(p, dir, native) {
   assert.equal(await moving.isVisible(), false);
   await p.keyboard.press("ArrowRight");
   await moving.waitFor();
+  const delays = await p
+    .locator(".present .item")
+    .evaluateAll((els) => els.slice(0, 3).map((el) => el.style.animationDelay));
+  assert.deepEqual(delays, ["0s", "1.8s", "2.2s"]);
   if (
     !(await p.evaluate(
       () => matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -304,6 +324,17 @@ export async function coverage39(p, dir, native) {
   assert.equal(await label("Move X (px)").inputValue(), "96");
   console.log(
     "Native PPTX click group, entrance and motion path survived reimport",
+  );
+  for (const [i, delay] of [
+    [1, "1.8"],
+    [2, "2.2"],
+  ]) {
+    await objects.nth(i).click();
+    assert.equal(await label("Click group").inputValue(), "1");
+    assert.equal(await label("Delay (s)").inputValue(), delay);
+  }
+  console.log(
+    "Linked animation starts updated and resolved delays reopened in PPTX",
   );
   const formatted = p.locator(".slides .item").last();
   assert.deepEqual(

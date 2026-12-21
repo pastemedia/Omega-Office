@@ -1,3 +1,4 @@
+import { animationEnd } from "./animationSchedule";
 import React, { useState } from "react";
 import { textBox } from "./model";
 import { Workflow } from "lucide-react";
@@ -238,15 +239,21 @@ export function Diagram({ insert }) {
     </>
   );
 }
-export function Timing({ item, edit, n }) {
+export function Timing({ item, edit, n, resolved }) {
   return (
     <>
       <label>
         Click group
         <select
           aria-label="Click group"
-          value={item.cue || 0}
-          onChange={(e) => edit(n, { cue: +e.target.value })}
+          value={resolved.cue || 0}
+          onChange={(e) =>
+            edit(n, {
+              cue: +e.target.value,
+              startMode: "Manual",
+              delay: resolved.delay ?? 0,
+            })
+          }
         >
           {Array.from({ length: 21 }, (_, i) => (
             <option key={i} value={i}>
@@ -327,8 +334,10 @@ export function Timing({ item, edit, n }) {
           </label>
         ))}
       <small>
-        Same groups play together. Save an Omega project for full timing
-        details. PPTX supports basic click groups and motion paths.
+        Starts at {(resolved.delay ?? 0).toFixed(3)} s from{" "}
+        {resolved.cue ? "click " + resolved.cue : "slide start"}. Changing the
+        click group switches to manual timing. Save an Omega project to retain
+        linked starts.
       </small>
     </>
   );
@@ -388,14 +397,7 @@ export function AnimationPane({ items, selected, select }) {
         (a.item.cue || 0) - (b.item.cue || 0) ||
         (a.item.delay || 0) - (b.item.delay || 0),
     );
-  const end = ({
-    delay = 0,
-    duration = 0.65,
-    after,
-    hold = 1,
-    afterDuration = 0.65,
-  }) =>
-    delay + duration + (after && after !== "Stay" ? hold + afterDuration : 0);
+  const end = animationEnd;
   const scale = order.reduce((max, { item }) => Math.max(max, end(item)), 1);
   return (
     <section className="prTimeline" aria-label="Animation pane" tabIndex={-1}>

@@ -1,4 +1,4 @@
-# Omega Office 0.55.0
+# Omega Office 0.56.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -22,6 +22,12 @@ For the portable version, extract the complete ZIP and run **Omega Office.exe**.
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Linked animation starts in 0.56
+
+Select a slide object, then open **Animations → Timing → Start**. On Click advances to the next click group. With Previous uses the preceding object's start. After Previous waits for its entrance, hold and follow-up effect to finish. Delay adds seconds to the selected start. Changing start mode clears the relative delay. Manual keeps the calculated start and lets you choose a numbered click group.
+
+Links follow slide object order, so changing layers also changes which object comes before another. The animation pane shows resolved times in playback order. Up to 20 click groups and 3,600 seconds of linked delay are supported. Past those limits, times and groups are capped. Keep an Omega project for live links. PPTX export stores the resulting groups and offsets, which reopen as manual timings. Move transitions override individual entrance effects in the preview.
 
 ## Writer illustrated table pagination in 0.55
 
