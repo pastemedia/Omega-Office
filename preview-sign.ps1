@@ -1,6 +1,10 @@
 # One-use preview signing. Never add this identity to a trust store.
 param([string]$App, [string]$TestDirectory)
 $ErrorActionPreference = 'Stop'
+# A caller using PowerShell 7 can pass module paths incompatible with Windows
+# PowerShell. Use the system certificate provider in both signing processes.
+$env:PSModulePath = "$PSHOME\Modules"
+Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1" -ErrorAction Stop
 if ($env:OMEGA_SIGN_THUMBPRINT) { throw 'Production signing and preview signing cannot be combined.' }
 $subject = 'CN=Omega Office Self-Signed Preview'
 function Sign-Preview([string]$Path, $Cert) {
