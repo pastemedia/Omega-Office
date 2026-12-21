@@ -423,10 +423,15 @@ End Sub`);
   await click("Apply macro");
   assert.equal(await label("N2").inputValue(), "");
   console.log("VBA dynamic range preview, apply and clear passed");
-  await editor.fill(`Dim amounts As Variant, r As Long
+  await editor.fill(`Dim amounts As Variant, r As Long, output() As Variant
 amounts = Range("B2:B6").Value2
+ReDim output(1 To 1, 1 To 1)
 For r = LBound(amounts, 1) To UBound(amounts, 1)
-  amounts(r, 1) = amounts(r, 1) - Cells(r + 1, 3).Value
+  ReDim Preserve output(1 To 1, 1 To r)
+  output(1, r) = amounts(r, 1) - Cells(r + 1, 3).Value
+Next r
+For r = 1 To UBound(output,2)
+  amounts(r,1) = output(1,r)
 Next r
 Range("N2").Resize(UBound(amounts), UBound(amounts, 2)).Value = amounts`);
   await click("Preview macro");

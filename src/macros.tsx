@@ -1,4 +1,4 @@
-import { WorksheetArray } from "./vbaArray";
+import { arrayBounds, WorksheetArray } from "./vbaArray";
 import { argumentsAt, macroLines, vbaInteger } from "./vbaStatements";
 import React, { useState } from "react";
 import { modules } from "./vbaSource";
@@ -37,7 +37,11 @@ export function executeMacro(source, s, values) {
     writes = new Set<string>();
   let budget = 25000;
   let lines = macroLines(source);
-  if (/^option explicit$/i.test(lines[0])) lines.shift();
+  let base = 0;
+  while (/^option\s+(explicit|base\s+[01])$/i.test(lines[0])) {
+    const option = lines.shift();
+    if (/base/i.test(option)) base = Number(option.at(-1));
+  }
   function assign(name: string, value: any) {
     const slot = vars.get(name);
     if (slot) slot.value = value;
@@ -189,11 +193,17 @@ export function executeMacro(source, s, values) {
       ) {
         if (!(params[0] instanceof WorksheetArray))
           throw Error("Expected an array");
-        const upper = params[0].bound(
+        return params[0].bound(
           params.length === 1 ? 1 : scalar(params[1]),
+          id === "lbound",
         );
-        return id === "lbound" ? 1 : upper;
       }
+      if (params && id === "array")
+        return WorksheetArray.vector(
+          params.map((v) => (v === null ? null : scalar(v))),
+          base,
+          spend,
+        );
       if (params && procedures.has(id))
         return invoke(id, params, "function", names);
       if (id === "range" && params?.length === 2) {
@@ -553,6 +563,44 @@ export function executeMacro(source, s, values) {
         i = j;
         continue;
       }
+      const declaration = line.match(
+        /^(Dim|ReDim)\s+(Preserve\s+)?(\w+)\s*(\(.*\))\s*(?:As\s+Variant)?$/i,
+      );
+      if (declaration) {
+        const [, keyword, preserve, name, bounds] = declaration;
+        const fixed = keyword.toLowerCase() === "dim",
+          key = name.toLowerCase();
+        const prior = vars.get(key)?.value;
+        if (fixed && preserve) throw Error("Use Preserve with ReDim");
+        if (prior instanceof WorksheetArray && prior.fixed)
+          throw Error("Cannot resize a fixed array");
+        if (fixed && /^\(\s*\)$/.test(bounds))
+          assign(key, WorksheetArray.pending());
+        else {
+          const { args, rest } = argumentsAt(bounds);
+          if (rest) throw Error("Invalid array declaration");
+          const shape = arrayBounds(args, base, value);
+          assign(
+            key,
+            WorksheetArray.allocate(
+              shape,
+              spend,
+              preserve && prior instanceof WorksheetArray ? prior : undefined,
+              fixed,
+            ),
+          );
+        }
+        continue;
+      }
+      const erase = line.match(/^Erase\s+(\w+)$/i);
+      if (erase) {
+        const key = erase[1].toLowerCase(),
+          array = vars.get(key)?.value;
+        if (!(array instanceof WorksheetArray))
+          throw Error("Expected an array");
+        assign(key, array.erase(spend));
+        continue;
+      }
       let m = line.match(
         /^Dim\s+(\w+)(?: As (Long|Integer|Double|String|Variant|Boolean|Range))?$/i,
       );
@@ -588,7 +636,19 @@ export function executeMacro(source, s, values) {
         )
           throw Error("Missing matching Next");
         if (iterator) {
-          const ref = requireRange(evaluate(iterator[2]));
+          const collection = evaluate(iterator[2]);
+          if (collection instanceof WorksheetArray) {
+            for (const item of collection.items()) {
+              spend();
+              assign(iterator[1].toLowerCase(), item);
+              const signal = run(i + 1, j, depth + 1);
+              if (signal === "for") break;
+              if (signal) return signal;
+            }
+            i = j;
+            continue;
+          }
+          const ref = requireRange(collection);
           if (ref.size > 20000)
             throw Error("Select up to 20,000 cells for For Each");
           outer: for (let y = ref.y; y <= ref.bottom; y++)
@@ -629,6 +689,9 @@ export function executeMacro(source, s, values) {
       }
       m = line.match(/^(?:Let\s+)?(\w+)\s*=\s*(.+)$/i);
       if (m) {
+        const destination = vars.get(m[1].toLowerCase())?.value;
+        if (destination instanceof WorksheetArray && destination.fixed)
+          throw Error("Cannot replace a fixed array");
         const rhs = evaluate(m[2]);
         assign(
           m[1].toLowerCase(),
@@ -660,7 +723,7 @@ export function executeMacro(source, s, values) {
         spend();
         const v =
           rhs instanceof WorksheetArray
-            ? (rhs.get([y - r.y + 1, x - r.x + 1]) ?? "")
+            ? (rhs.cell(y - r.y, x - r.x) ?? "")
             : single;
         if (
           !["string", "number", "boolean"].includes(typeof v) ||
@@ -725,12 +788,12 @@ export function Macros({ s, values, change, notice }) {
         Preview text you trust on the active sheet. Supports Range, Cells, Set,
         With, For Each, Offset, Resize, End, Rows.Count, Columns.Count, IsEmpty,
         IsNumeric, two-dimensional Value and Value2 arrays, IsArray, LBound,
-        UBound, WorksheetFunction aggregates, variables, Select Case,
-        While…Wend, Do…Loop (While or Until), Exit Do, Exit For, For…Next,
-        single-line and block If statements, logical operators, Mod, arithmetic,
-        formulas and basic formatting. Text operations include InStrRev, Replace
-        and Space. Searches use binary comparison. No automatic execution or
-        external access.
+        UBound, Array, ReDim Preserve, Erase, WorksheetFunction aggregates,
+        variables, Select Case, While…Wend, Do…Loop (While or Until), Exit Do,
+        Exit For, For…Next, single-line and block If statements, logical
+        operators, Mod, arithmetic, formulas and basic formatting. Text
+        operations include InStrRev, Replace and Space. Searches use binary
+        comparison. No automatic execution or external access.
       </p>
       <label>
         Import VBA source

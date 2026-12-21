@@ -24,10 +24,8 @@ export function macroLines(source: string) {
     }
     pending = "";
     if (/^dim\s/i.test(line) && line.includes(",")) {
-      const names = line
-        .slice(4)
-        .split(",")
-        .map((v) => v.trim());
+      const { args: names, rest } = argumentsAt("(" + line.slice(4) + ")");
+      if (rest) throw Error("Invalid declaration");
       if (names.some((v) => !v)) throw Error("Expected a variable name");
       lines.push(...names.map((v) => "Dim " + v));
       continue;

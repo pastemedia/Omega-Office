@@ -14,6 +14,70 @@ try {
   };
   const values = [["Amount", null, 11, 12], [15], [0], [], ["bad"]];
   const run = (code) => executeMacro(code, s, values).patch.cells;
+  const grown = run(`Option Base 1
+Option Explicit
+Sub Main()
+  Dim grid() As Variant, col As Long, fixed(-1 To 0, 1 To 2) As Variant
+  ReDim grid(-1 To 0, 1)
+  grid(-1,1) = "A"
+  grid(0,1) = "B"
+  ReDim Preserve grid(-1 To 0, UBound(grid,2) + 1)
+  grid(-1,2) = "C"
+  grid(0,2) = "D"
+  Range("E1:F2").Value = grid
+  sequence = ""
+  For Each item In grid
+    sequence = sequence & item
+  Next item
+  Range("G1").Value = sequence
+  ReDim Preserve grid(-1 To 0,1)
+  Range("G2").Value = grid(0,1)
+  fixed(-1,1) = 5
+  Erase fixed
+  Range("G3").Value = IsEmpty(fixed(-1,1))
+  Erase grid
+  ReDim grid(2)
+  grid(1) = LBound(grid)
+  grid(2) = UBound(grid)
+  Range("H1:I1").Value2 = grid
+  labels = Array("first","second")
+  Range("H2").Value = labels(1)
+End Sub`);
+  assert.deepEqual(
+    [
+      grown.E1,
+      grown.F1,
+      grown.E2,
+      grown.F2,
+      grown.G1,
+      grown.G2,
+      grown.G3,
+      grown.H1,
+      grown.I1,
+      grown.H2,
+    ],
+    ["A", "C", "B", "D", "ABCD", "B", true, 1, 2, "first"],
+  );
+  assert.equal(
+    run('ReDim a(2)\na(0) = 55\nReDim Preserve a(3)\nRange("E1").Value = a(0)')
+      .E1,
+    55,
+  );
+  for (const [stmt, error] of [
+    ["ReDim a(2,3)\nReDim Preserve a(3,3)", /last upper/],
+    ["ReDim a(2)\nReDim Preserve a(1 To 2)", /last upper/],
+    ["Dim a(2)\nReDim a(3)", /fixed/],
+    ["ReDim a(1 To 0)", /bounds/],
+    ["ReDim a(1,1,1)", /dimensions/],
+    ["ReDim a(1000000000)", /20,000/],
+    ["Dim a()\nx=UBound(a)", /unallocated/],
+    ["ReDim a(1 To 15000)\nReDim Preserve a(1 To 16000)", /limit/],
+  ])
+    assert.throws(() => run('Range("C1").Value = 7\n' + stmt), error);
+  assert.equal(s.cells.C1, 11);
+  console.log(
+    "VBA dynamic arrays, Option Base, preserve, erase and rollback passed",
+  );
   assert.equal(
     run(
       'a = Range("A1:D3").Value2\nRange("F1").Value = WorksheetFunction.Sum(a)',
