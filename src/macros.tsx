@@ -1,8 +1,10 @@
+import { macroLines, vbaInteger } from "./vbaStatements";
 import React, { useState } from "react";
 import { modules } from "./vbaSource";
 import { expression } from "./expressions";
 import {
   SheetRange,
+  navigation,
   Axis,
   aggregate,
   reference,
@@ -11,7 +13,7 @@ import {
   member,
 } from "./vbaRanges";
 import { editing, each, setChecked } from "./workbookTools";
-import { column, rowNum } from "./coordinates";
+import { column, rowNum, COLUMNS } from "./coordinates";
 const example = `Sub Totals()
   Dim i As Long
   For i = 2 To 6
@@ -33,10 +35,7 @@ export function executeMacro(source, s, values) {
     formats = { ...s.formats },
     writes = new Set<string>();
   let budget = 25000;
-  let lines = source
-    .split(/\r?\n/)
-    .map((t) => t.replace(/'(?=(?:[^"]*"[^"]*")*[^"]*$).*$/, "").trim())
-    .filter((t) => t && !t.startsWith("'"));
+  let lines = macroLines(source);
   if (/^option explicit$/i.test(lines[0])) lines.shift();
   function assign(name: string, value: any) {
     const slot = vars.get(name);
@@ -131,6 +130,7 @@ export function executeMacro(source, s, values) {
   const spend = () => {
     if (--budget < 0) throw Error("Macro limit reached");
   };
+  const nav = navigation(cells, values, changed, spend);
   function read(key, x, y) {
     if (changed.has(key)) {
       if (String(cells[key]).startsWith("=") && formats[key] !== "@")
@@ -140,6 +140,7 @@ export function executeMacro(source, s, values) {
     return values[y]?.[x];
   }
   function scalar(v) {
+    if (v === null) return 0;
     if (v instanceof Axis) throw Error("Use Rows.Count or Columns.Count");
     if (!(v instanceof SheetRange)) return v;
     const r = v.rect;
@@ -157,17 +158,61 @@ export function executeMacro(source, s, values) {
         if (!vars.has(id)) throw Error("Use a leading dot inside With");
         return vars.get(id).value;
       }
+      if (id === ".end" && params?.length === 2)
+        return nav.end(params[0], scalar(params[1]));
+      if ((id === ".value" || id === ".value2") && params.length === 1) {
+        const r = requireRange(params[0]);
+        if (r.size === 1) return read(r.a, r.x, r.y) ?? null;
+      }
       if (id.startsWith("."))
         return member(id, params[0], params.slice(1).map(scalar), scalar);
       if (params && /^(?:application\.)?worksheetfunction\./.test(id))
         return aggregate(id.split(".").at(-1), params, read, spend);
       if (params && procedures.has(id))
         return invoke(id, params, "function", names);
+      if (id === "range" && params?.length === 2) {
+        const from = requireRange(params[0]),
+          to = requireRange(params[1]);
+        return region(
+          Math.min(from.x, to.x),
+          Math.min(from.y, to.y),
+          Math.max(from.right, to.right) - Math.min(from.x, to.x) + 1,
+          Math.max(from.bottom, to.bottom) - Math.min(from.y, to.y) + 1,
+        );
+      }
+      if (["isempty", "isnumeric"].includes(id) && params?.length === 1) {
+        let raw = params[0];
+        if (raw instanceof SheetRange) {
+          const r = requireRange(raw);
+          if (r.size !== 1) throw Error("Expected a single cell");
+          raw = read(r.a, r.x, r.y);
+        }
+        if (id === "isempty") return raw == null;
+        return (
+          typeof raw === "number" ||
+          (typeof raw === "string" &&
+            raw.trim() !== "" &&
+            Number.isFinite(Number(raw)))
+        );
+      }
       const args = params?.map(scalar);
       if (!args) {
         if (vars.has(id)) return vars.get(id).value;
+        if (id === "rows") return new Axis(1048576);
+        if (id === "columns") return new Axis(COLUMNS);
+        if (id === "xlup") return -4162;
+        if (id === "xldown") return -4121;
+        if (id === "xltoleft") return -4159;
+        if (id === "xltoright") return -4161;
         if (["true", "false"].includes(id)) return id === "true";
       }
+      if (
+        id === "cells" &&
+        args?.length === 2 &&
+        typeof args[1] === "string" &&
+        /^[a-z]{1,3}$/i.test(args[1])
+      )
+        args[1] = column(args[1].toUpperCase()) + 1;
       if (id === "range" && args?.length === 1)
         return reference(String(args[0]));
       if (
@@ -250,6 +295,12 @@ export function executeMacro(source, s, values) {
         return out + tail.slice(from);
       }
       if (args?.length === 1) {
+        if (id === "clng" || id === "cint") {
+          const n = vbaInteger(args[0]);
+          if (id === "cint" && (n < -32768 || n > 32767))
+            throw Error("Integer overflow");
+          return n;
+        }
         if (id === "space") {
           const n = Number(args[0]);
           if (!Number.isSafeInteger(n) || n < 0 || n > 32767)
@@ -419,6 +470,24 @@ export function executeMacro(source, s, values) {
       }
       const exit = line.match(/^Exit\s+(Do|For|Sub|Function)$/i);
       if (exit) return exit[1].toLowerCase();
+      const whileTest = line.match(/^While\s+(.+)$/i);
+      if (whileTest) {
+        let j = i + 1,
+          level = 1;
+        for (; j < end; j++) {
+          spend();
+          if (/^While\s+/i.test(lines[j])) level++;
+          if (/^Wend$/i.test(lines[j]) && !--level) break;
+        }
+        if (j === end) throw Error("Missing Wend");
+        while (condition(whileTest[1])) {
+          spend();
+          const signal = run(i + 1, j, depth + 1);
+          if (signal) return signal;
+        }
+        i = j;
+        continue;
+      }
       const loop = line.match(/^Do(?:\s+(While|Until)\s+(.+))?$/i);
       if (loop) {
         let j = i + 1,
@@ -587,6 +656,7 @@ export function executeMacro(source, s, values) {
           } else if (String(v).startsWith("=")) formats[k] = "@";
           setChecked(s, cells, k, v);
           changed.add(k);
+          nav.invalidate(k);
         }
         writes.add(k);
       });
@@ -610,11 +680,13 @@ export function Macros({ s, values, change, notice }) {
       <summary>VBA worksheet macros</summary>
       <p>
         Preview text you trust on the active sheet. Supports Range, Cells, Set,
-        With, For Each, Offset, Resize, WorksheetFunction aggregates, variables,
-        Select Case, Do…Loop (While or Until), Exit Do, Exit For, For…Next,
-        If…Then…ElseIf…Else…End If, arithmetic, formulas and basic formatting.
-        Text operations include InStrRev, Replace and Space. Searches use binary
-        comparison. No automatic execution or external access.
+        With, For Each, Offset, Resize, End, Rows.Count, Columns.Count, IsEmpty,
+        IsNumeric, WorksheetFunction aggregates, variables, Select Case,
+        While…Wend, Do…Loop (While or Until), Exit Do, Exit For, For…Next,
+        single-line and block If statements, logical operators, Mod, arithmetic,
+        formulas and basic formatting. Text operations include InStrRev, Replace
+        and Space. Searches use binary comparison. No automatic execution or
+        external access.
       </p>
       <label>
         Import VBA source

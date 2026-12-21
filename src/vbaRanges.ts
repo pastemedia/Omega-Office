@@ -1,6 +1,6 @@
 import { rectangle } from "./ranges";
 import { each, keyAt } from "./workbookTools";
-import { letter, COLUMNS } from "./coordinates";
+import { letter, COLUMNS, column, rowNum } from "./coordinates";
 
 type Rect = NonNullable<ReturnType<typeof rectangle>>;
 export class SheetRange {
@@ -149,4 +149,79 @@ export function aggregate(id, args, read, spend) {
       break;
   }
   throw Error("Expected numeric values for " + id);
+}
+
+// Range.End follows the edge of a populated run, or jumps across a gap to
+// the next populated cell. Index only the requested axis, including spill
+// results, and invalidate affected lines when the preview changes a cell.
+export function navigation(
+  cells,
+  values,
+  changed: Set<string>,
+  spend: () => void,
+) {
+  const columns = new Map<number, number[]>(),
+    rows = new Map<number, number[]>();
+  let scans = 0;
+  function positions(vertical: boolean, line: number) {
+    const cache = vertical ? columns : rows;
+    if (cache.has(line)) return cache.get(line);
+    const found = new Set<number>();
+    function charge() {
+      if (++scans > 3000000) throw Error("Range navigation limit reached");
+    }
+    for (const key in cells) {
+      charge();
+      if (cells[key] == null || cells[key] === "") continue;
+      const x = column(key),
+        y = rowNum(key) - 1;
+      if ((vertical ? x : y) === line) found.add(vertical ? y : x);
+    }
+    function calculated(x: number, y: number) {
+      charge();
+      if (values[y]?.[x] != null && !changed.has(keyAt(x, y)))
+        found.add(vertical ? y : x);
+    }
+    if (vertical) {
+      for (const y of Object.keys(values)) calculated(line, +y);
+    } else {
+      for (const x of Object.keys(values[line] || {})) calculated(+x, line);
+    }
+    const result = [...found].sort((a, b) => a - b);
+    cache.set(line, result);
+    return result;
+  }
+  return {
+    invalidate(key: string) {
+      columns.delete(column(key));
+      rows.delete(rowNum(key) - 1);
+    },
+    end(obj, direction: number) {
+      const ref = requireRange(obj);
+      if (![-4162, -4121, -4159, -4161].includes(direction))
+        throw Error("Expected xlUp, xlDown, xlLeft or xlToRight");
+      const vertical = direction === -4162 || direction === -4121;
+      const step = direction === -4162 || direction === -4159 ? -1 : 1;
+      const origin = vertical ? ref.y : ref.x;
+      const points = positions(vertical, vertical ? ref.x : ref.y);
+      let lo = 0,
+        hi = points.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (points[mid] < origin) lo = mid + 1;
+        else hi = mid;
+      }
+      const occupied = points[lo] === origin;
+      let i = lo + (step < 0 ? -1 : Number(occupied));
+      if (occupied && points[i] === origin + step) {
+        while (points[i + step] === points[i] + step) {
+          spend();
+          i += step;
+        }
+      }
+      const edge = step < 0 ? 0 : vertical ? 1048575 : COLUMNS - 1;
+      const at = points[i] ?? edge;
+      return vertical ? region(ref.x, at) : region(at, ref.y);
+    },
+  };
 }

@@ -1,3 +1,4 @@
+import { logical, vbaInteger } from "./vbaStatements";
 // Compile the shared grammar to closures. Only each editor's resolver can
 // access data. Deferred arguments allow row iterators and lazy IF branches.
 type Resolve = (name: string, args: Eval[] | null) => any;
@@ -83,8 +84,15 @@ export function compileExpression(
       bindings.push(parse(0, depth + 1));
       return (f) => f("@let", bindings);
     }
+    if (scalar && t.toLowerCase() === "not") {
+      const operand = parse(0.9, depth + 1);
+      return (f) => {
+        const v = unwrap(operand(f));
+        return typeof v === "boolean" ? !v : ~vbaInteger(v);
+      };
+    }
     if (t === "-" || t === "+") {
-      const a = term(depth + 1);
+      const a = scalar ? parse(4, depth + 1) : term(depth + 1);
       return (f) => (t === "-" ? -1 : 1) * unwrap(a(f));
     }
     if (t === "(") {
@@ -126,12 +134,20 @@ export function compileExpression(
   if (!scalar) {
     priority.set("&&", 0.5);
     priority.set("||", 0.25);
+  } else {
+    priority.set("^", 5);
+    priority.set("\\", 3.75);
+    priority.set("mod", 3.5);
+    for (const [i, op] of ["imp", "eqv", "xor", "or", "and"].entries())
+      priority.set(op, (i + 1) / 8);
   }
+  const operator = () => (scalar ? tokens[i]?.toLowerCase() : tokens[i]);
   function parse(min: number, depth: number): Eval {
     let v = term(depth);
-    while ((priority.get(tokens[i]) || 0) > min) {
-      const op = tokens[i++],
-        left = v,
+    while ((priority.get(operator()) || 0) > min) {
+      const op = operator();
+      i++;
+      const left = v,
         right = parse(priority.get(op), depth);
       v = (f) => {
         const a = unwrap(left(f));
@@ -146,6 +162,21 @@ export function compileExpression(
             : logical(a) || logical(right(f));
         }
         const b = unwrap(right(f));
+        if (scalar) {
+          if (["and", "or", "xor", "eqv", "imp"].includes(op))
+            return logical(op, a, b);
+          if (op === "mod" || op === "\\") {
+            const x = vbaInteger(a),
+              y = vbaInteger(b);
+            if (!y) throw Error("Division by zero");
+            return op === "mod" ? x % y : Math.trunc(x / y);
+          }
+          if (op === "^") {
+            const n = Number(a) ** Number(b);
+            if (!Number.isFinite(n)) throw Error("Invalid power");
+            return n;
+          }
+        }
         switch (op) {
           case "=":
             return a === b;

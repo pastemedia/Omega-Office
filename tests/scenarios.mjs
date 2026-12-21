@@ -387,6 +387,42 @@ export async function scenarios(p, dir, native = false) {
   await click("VBA worksheet macros");
   const editor = label("VBA source"),
     example = await editor.inputValue();
+  await editor.fill(`Sub Main()
+  Dim lastRow As Long, cursor As Long
+  lastRow = Cells(Rows.Count, "N").End(xlUp).Row
+  Range("N2").Value = 5
+  Range("N3").Value = 12
+  Range("N5").Value = 8
+  lastRow = Cells(Rows.Count, "N").End(xlUp).Row
+  For Each c In Range(Cells(2, "N"), Cells(lastRow, "N"))
+    If Not IsEmpty(c.Value) And _
+       IsNumeric(c.Value) Then
+       If c.Value Mod 2 = 0 Then c.Value = c.Value ^ 2 Else c.Value = c.Value + 1
+    End If
+  Next c
+  cursor = 2
+  While cursor < lastRow
+    cursor = cursor + 1
+  Wend
+  Cells(6,"N").Value = cursor
+End Sub`);
+  await click("Preview macro");
+  await p.getByText("4 cells targeted", { exact: true }).waitFor();
+  assert.equal(await label("N2").inputValue(), "");
+  await click("Apply macro");
+  for (const [key, expected] of Object.entries({
+    N2: "6",
+    N3: "144",
+    N4: "",
+    N5: "64",
+    N6: "5",
+  }))
+    assert.equal(await label(key).inputValue(), expected);
+  await editor.fill('Range("N2:N6").ClearContents');
+  await click("Preview macro");
+  await click("Apply macro");
+  assert.equal(await label("N2").inputValue(), "");
+  console.log("VBA dynamic range preview, apply and clear passed");
   await editor.fill('Range("D1").Value = "Changed"\nUnsupportedAction');
   await click("Preview macro");
   await p.getByText(/Unsupported statement/).waitFor();

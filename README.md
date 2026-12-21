@@ -1,4 +1,4 @@
-# Omega Office 0.49.0
+# Omega Office 0.50.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,29 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## Standalone worksheet macros in 0.50
+
+Find the last occupied row with `Cells(Rows.Count, "A").End(xlUp).Row`. The active sheet supports xlUp, xlDown, xlToLeft and xlToRight. End follows a contiguous run or skips a gap to the next occupied cell. Navigation includes calculated spill values and edits made during the current preview. Use two cell references to construct a range dynamically.
+
+```vb
+Sub Main()
+  Dim lastRow As Long, c As Range
+  lastRow = Cells(Rows.Count, "A").End(xlUp).Row
+  If lastRow < 2 Then Exit Sub
+  For Each c In Range(Cells(2, "B"), Cells(lastRow, "B"))
+    If Not IsEmpty(c.Value) And IsNumeric(c.Value) Then
+      If c.Value >= 100 Then c.Offset(0, 1).Value = "Review" Else c.Offset(0, 1).Value = "Standard"
+    Else
+      c.Offset(0, 1).Value = "Check amount"
+    End If
+  Next c
+End Sub
+```
+
+Single-line If supports one statement per branch. Use a block for nested conditions. Additional operators include And, Or, Xor, Eqv, Imp, Not, Mod, integer division and powers. Both sides of logical expressions are evaluated. While and Wend, explicit line continuation, CInt and CLng are also supported. Preview is limited to the active sheet, 25,000 operations and three million navigation scan entries. These are selected VBA features. Type coercion, hidden rows, merged cells and other Excel object model behavior can differ.
+
+Run `node tests/macroNavigation.mjs` for navigation, loop limits, numeric operators and rollback checks.
 
 ## Editable reports in XLSX in 0.49
 
