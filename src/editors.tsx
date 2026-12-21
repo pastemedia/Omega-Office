@@ -2002,9 +2002,10 @@ export function SlideView({
       onPointerDown={() => select?.(-1)}
     >
       {s.bg.startsWith("data:") && <img className="back" src={s.bg} />}
-      {decoration(s).map((it) => (
+      {decoration(s).map((it, i) => (
         <span
-          key={it.x}
+          key={"decor" + i}
+          data-decoration=""
           style={{
             position: "absolute",
             pointerEvents: "none",
@@ -2013,11 +2014,25 @@ export function SlideView({
             width: it.w / 9.6 + "%",
             fontSize: it.size / 9.6 + "cqw",
             fontFamily: it.font,
-            fontWeight: 700,
+            fontWeight: it.bold === false ? 400 : 700,
+            fontStyle: it.italic ? "italic" : "normal",
+            textDecoration: it.underline ? "underline" : "none",
+            textAlign: it.align,
+            whiteSpace: "pre-wrap",
+            height: it.h / 5.4 + "%",
+            background: it.shape ? it.color : undefined,
             color: it.color,
           }}
         >
-          {it.text}
+          {it.src ? (
+            <img
+              src={it.src}
+              alt={it.alt || ""}
+              style={{ width: "100%", height: "100%" }}
+            />
+          ) : (
+            it.text
+          )}
         </span>
       ))}
       {s.items.map((it, i) => (
@@ -2497,6 +2512,45 @@ export function Slides({
             </Pick>
             <details>
               <summary>Slide master</summary>
+              {s.artwork?.length > 0 && (
+                <>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!s.hideArtwork}
+                      onChange={(e) =>
+                        change({ hideArtwork: e.target.checked })
+                      }
+                    />
+                    Hide inherited artwork
+                  </label>
+                  <button
+                    disabled={!!s.hideArtwork}
+                    onClick={() => {
+                      const first = s.items[0];
+                      const objects = [...s.items];
+                      if (
+                        ["With Previous", "After Previous"].includes(
+                          first?.startMode,
+                        )
+                      )
+                        objects[0] = { ...first, startMode: "Manual", cue: 0 };
+                      change({
+                        items: [...structuredClone(s.artwork), ...objects],
+                        artwork: undefined,
+                        hideArtwork: undefined,
+                      });
+                      sel(-1);
+                    }}
+                  >
+                    Make artwork editable
+                  </button>
+                  <small>
+                    Applies to this slide only. Use Undo to restore the
+                    inherited layer.
+                  </small>
+                </>
+              )}
               <label>
                 Deck footer
                 <input

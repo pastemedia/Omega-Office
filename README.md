@@ -1,4 +1,4 @@
-# Omega Office 0.77.0
+# Omega Office 0.78.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,9 +27,15 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Inherited artwork in Slides 0.78
+
+Slides now imports top-level master and layout text, solid rectangles and embedded PNG, JPEG and GIF pictures behind slide content. New slides inherit this artwork from the current slide. In **Slide master**, use **Hide inherited artwork** to switch it off or **Make artwork editable** to turn it into ordinary objects on that slide. Save the Omega project to retain the separate layer.
+
+PPTX export places visible artwork on each slide as ordinary objects. It does not recreate shared masters. Keep the original for groups, complex shapes, picture crops, effects and original master definitions.
+
 ## PowerPoint layout import in Slides 0.77
 
-When opening PPTX, Slides follows the slide layout, master and theme to resolve missing placeholder positions, dimensions, basic first-run text styles, theme colors, Latin fonts and backgrounds. Direct slide values take priority. Export writes the resolved appearance to individual slide objects. Keep the original for editable master definitions, mixed text runs, color transformations, master artwork and complex background effects.
+When opening PPTX, Slides follows the slide layout, master and theme to resolve missing placeholder positions, dimensions, basic first-run text styles, theme colors, Latin fonts and backgrounds. Direct slide values take priority. Export writes the resolved appearance to individual slide objects. Keep the original for editable master definitions, mixed text runs, color transformations and complex background effects.
 
 ## Power Pivot report setup in Sheets 0.76
 

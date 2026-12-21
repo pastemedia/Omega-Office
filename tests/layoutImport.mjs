@@ -43,15 +43,46 @@ export async function layoutImport(p,dir,load,save) {
   zip.file("ppt/theme/theme3.xml",'<a:theme '+ns+'><a:themeElements><a:clrScheme>'+
     '<a:lt1><a:srgbClr val="F4F6F9"/></a:lt1><a:accent1><a:srgbClr val="005576"/></a:accent1></a:clrScheme>'+
     '<a:fontScheme><a:majorFont><a:latin typeface="Georgia"/></a:majorFont></a:fontScheme></a:themeElements></a:theme>');
+  const append=async(file,end,value)=>{
+    const xml=await zip.file(file).async("string");
+    zip.file(file,xml.replace(end,value+end));
+  };
+  await append("ppt/presentation.xml","</p:sldIdLst>",'<p:sldId id="257" r:id="rId2"/>');
+  await append("ppt/_rels/presentation.xml.rels","</Relationships>",'<Relationship Id="rId2" Type="'+rel+'/slide" Target="slides/slide2.xml"/>');
+  zip.file("ppt/slides/slide2.xml",(await zip.file("ppt/slides/slide1.xml").async("string")).replace("<p:sld ",'<p:sld showMasterSp="0" '));
+  link("ppt/slides/slide2.xml","slideLayout","../slideLayouts/slideLayout4.xml");
+  await append("ppt/slideMasters/_rels/slideMaster2.xml.rels","</Relationships>",'<Relationship Id="rIdLogo" Type="'+rel+'/image" Target="../media/logo.png"/>');
+  zip.file("ppt/media/logo.png",Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64"));
+  await append("ppt/slideMasters/slideMaster2.xml","</p:spTree>",
+    '<p:sp><p:nvSpPr><p:cNvPr id="11" name="Bar"/></p:nvSpPr><p:spPr>'+box(0,5600000)+'<a:prstGeom prst="rect"/><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></p:spPr></p:sp>'+
+    '<p:pic><p:nvPicPr><p:cNvPr id="2" name="Logo" descr="Studio mark"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdLogo"/></p:blipFill><p:spPr>'+box(100000,200000)+'</p:spPr></p:pic>');
+  const caption=(id,text)=>shape(id,"body",box(100000,5600000),text).replace(/<p:ph [^>]+\/>/,"");
+  await append("ppt/slideLayouts/slideLayout4.xml","</p:spTree>",caption(8,"Layout caption")+caption(9,"Invisible").replace('name="Sample"','hidden="1" name="Sample"'));
   const input=path.join(dir,"LayoutInput.pptx");
   fs.writeFileSync(input,await zip.generateAsync({type:"nodebuffer"}));
   await load(input);
   await p.locator(".slides .item").nth(2).waitFor();
+  const art=p.locator(".slides [data-decoration]");
+  assert.equal(await art.count(),3);
+  assert.equal(await p.locator(".slides .item").count(),3);
+  await art.locator("img").evaluate(img=>img.decode());
+  assert.equal(await art.last().textContent(),"Layout caption");
+  await p.getByText("Slide master",{exact:true}).click();
+  const hide=p.getByLabel("Hide inherited artwork");
+  await hide.check();
+  assert.equal(await art.count(),0);
+  await hide.uncheck();
+  assert.equal(await art.count(),3);
   await p.getByLabel("Project name",{exact:true}).fill("ResolvedLayout");
   const out=await save("ResolvedLayout","pptx");
   const xml=await out.file("ppt/slides/slide1.xml").async("string");
-  const shapes=xml.match(/<p:sp>[\s\S]*?<\/p:sp>/g);
-  assert.equal(shapes.length,3);
+  const allShapes=xml.match(/<p:sp>[\s\S]*?<\/p:sp>/g);
+  assert.equal(allShapes.length,5);
+  assert.match(allShapes[0],/005576/);
+  assert.match(allShapes[1],/Layout caption/);
+  assert.match(xml,/<p:pic>/);
+  assert.doesNotMatch(await out.file("ppt/slides/slide2.xml").async("string"),/Layout caption|<p:pic>|Invisible/);
+  const shapes=allShapes.slice(-3);
   assert.match(xml, /<p:bg>[\s\S]*?F4F6F9/i);
   for (const [i,x,y,size] of [[0,914400,457200,4000],[1,1270000,2540000,2400],[2,635000,3810000,1800]]) {
     assert.ok(shapes[i].includes('x="'+x+'" y="'+y+'"'));
@@ -63,5 +94,15 @@ export async function layoutImport(p,dir,load,save) {
   assert.match(shapes[1],/ b="1"/);
   assert.doesNotMatch(shapes[2],/ b="1"/);
   assert.match(shapes[2],/9C2742/i);
+  await p.getByRole("button",{name:"New slide",exact:true}).first().click();
+  assert.equal(await art.count(),3);
+  assert.equal(await p.locator(".slides .item").count(),0);
+  await p.getByText("Make artwork editable",{exact:true}).click();
+  assert.equal(await art.count(),0);
+  assert.equal(await p.locator(".slides .item").count(),3);
+  await p.locator(".prStudio .rail button").first().click();
+  assert.equal(await art.count(),3);
+  assert.equal(await p.locator(".slides .item").count(),3);
+  console.log("PPTX artwork import, visibility, image decoding, export and detachment passed");
   console.log("PPTX layout and master geometry, theme, font and local overrides passed");
 }

@@ -214,11 +214,17 @@ export function SlideRibbon(p) {
       });
     return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#101827" : "#ffffff";
   }
+  function inheritedArtwork() {
+    return s.artwork?.length
+      ? { artwork: structuredClone(s.artwork), hideArtwork: s.hideArtwork }
+      : {};
+  }
   function newSlide(layout) {
     const next = structuredClone(layouts[layout]);
     const bg = s.bg.startsWith("#") ? s.bg : "#ffffff";
     insert({
       ...slide(),
+      ...inheritedArtwork(),
       bg,
       items: next.map((a) => ({
         ...a,
@@ -229,7 +235,11 @@ export function SlideRibbon(p) {
   const slides = (
     <Group name="Slides">
       {title("New slide", FilePlus2, () =>
-        insert({ ...slide(), bg: p.master.background || "#ffffff" }),
+        insert({
+          ...slide(),
+          ...inheritedArtwork(),
+          bg: p.master.background || (s.artwork?.length ? s.bg : "#ffffff"),
+        }),
       )}
       <div className="prStack">
         <select

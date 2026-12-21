@@ -384,8 +384,10 @@ declare global {
 }
 export function decoration(s) {
   const m = s.master;
-  if (!m || (m.hideFirst && m.first)) return [];
+  const artwork = s.hideArtwork ? [] : (s.artwork ?? []);
+  if (!m || (m.hideFirst && m.first)) return artwork;
   return [
+    ...artwork,
     m.footer && {
       x: 36,
       y: 498,

@@ -408,7 +408,11 @@ export function validate(p) {
             typeof slide.master.footer === "string" &&
             Number.isFinite(slide.master.number),
         );
-      for (let it of slide.items)
+      valid(
+        slide.hideArtwork == null || typeof slide.hideArtwork === "boolean",
+      );
+      valid(slide.artwork == null || Array.isArray(slide.artwork));
+      for (let it of [...(slide.artwork ?? []), ...slide.items])
         valid(
           [it.duration, it.delay, it.hold, it.afterDuration].every(
             (v) => v == null || (Number.isFinite(v) && v >= 0),
