@@ -1,4 +1,5 @@
-import { calendar, calendarNames } from "./daxCalendar";
+import { periodNames, periodBounds, dateIndex } from "./daxPeriods";
+import { calendar, calendarNames, dayNumber } from "./daxCalendar";
 import { setOperation } from "./daxSets";
 import { orderedTable } from "./daxOrder";
 import { compileExpression } from "./expressions";
@@ -179,6 +180,7 @@ export function report(data, values, cfg) {
     budget -= cost;
     if (budget < 0) throw Error("Report limit reached");
   }
+  const windowRows = dateIndex(spend);
   function project(scope, col) {
     const groups = new Map();
     spend(scope.length);
@@ -482,6 +484,48 @@ export function report(data, values, cfg) {
                 return pass;
               }),
             };
+          }
+          if (params && periodNames.has(fn)) {
+            const total = fn.startsWith("TOTAL");
+            const col = params[total ? 1 : 0]?.(resolve)?.col;
+            if (row || !Number.isInteger(col))
+              throw Error(fn + " expects a source date column");
+            if (scope !== rows)
+              throw Error("Apply the date window first in CALCULATE");
+            const dates = new Set<number>();
+            spend(scope.length);
+            for (const item of scope)
+              if (item[col] != null && item[col] !== "")
+                dates.add(dayNumber(item[col]));
+            const args = params.slice(total ? 2 : 1).map((arg, i) => {
+              const interval =
+                (fn === "DATESINPERIOD" && i === 2) ||
+                (["DATEADD", "PARALLELPERIOD"].includes(fn) && i === 1);
+              return interval && arg.variable ? arg.variable : arg(resolve);
+            });
+            const filter =
+              total && Array.isArray(args[0]?.rows) ? args.shift() : undefined;
+            const bounds = periodBounds(
+              total ? fn.replace("TOTAL", "DATES") : fn,
+              dates,
+              args,
+            );
+            let expanded = windowRows(peers(col, false), col, bounds);
+            if (!total) return { ...project(expanded, col), expanded };
+            if (filter) {
+              spend(filter.rows.length + expanded.length);
+              if (filter.projection === undefined) {
+                const keep = new Set(filter.rows);
+                expanded = expanded.filter((item) => keep.has(item));
+              } else {
+                const field = filter.projection,
+                  keep = new Set(filter.rows.map((r) => norm(r[field])));
+                expanded = expanded.filter((item) =>
+                  keep.has(norm(item[field])),
+                );
+              }
+            }
+            return params[0](forScope(expanded));
           }
           if (params && (fn === "CALCULATE" || fn === "CALCULATETABLE")) {
             if (row || params.length < 2)

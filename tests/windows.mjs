@@ -5,6 +5,7 @@ import "./updates.mjs";
 import "./financial.mjs";
 import "./lookups.mjs";
 import "./daxVariables.mjs";
+import "./daxPeriods.mjs";
 import "./daxRank.mjs";
 import "./macroNavigation.mjs";
 import { verify } from "../desktop/updateFiles.cjs";

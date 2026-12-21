@@ -301,7 +301,9 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           count, cash flows and an optional payment timing (0 for end or 1 for
           beginning). For calendar measures, try YEAR(MAX([Date])),
           DATEDIFF(MIN([Date]), MAX([Date]), DAY) or NETWORKDAYS(MIN([Date]),
-          MAX([Date])). Use date serials or ISO text.
+          MAX([Date])). Use date serials or ISO text. Group by Date to compare
+          TOTALYTD(SUM([Amount]), [Date]) with CALCULATE(SUM([Amount]),
+          PREVIOUSMONTH([Date])).
         </small>
         <textarea
           style={{

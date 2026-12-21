@@ -210,3 +210,16 @@ export function calendar(
   }
   throw Error("Check arguments for " + name);
 }
+
+export function dayNumber(value: unknown) {
+  const d = stamp(value),
+    n = serial(d);
+  if (
+    d.getUTCHours() ||
+    d.getUTCMinutes() ||
+    d.getUTCSeconds() ||
+    d.getUTCMilliseconds()
+  )
+    throw Error("Use a date column without time components");
+  return n;
+}

@@ -1,4 +1,4 @@
-# Omega Office 0.74.0
+# Omega Office 0.75.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,24 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## DAX date windows in Sheets 0.75
+
+In **Data → Data model**, group sales by the source date column. For a July fiscal year, enter these measures.
+
+```text
+Revenue = SUM(Sales[Amount])
+Year so far = TOTALYTD([Revenue], Sales[Day])
+Fiscal so far = TOTALYTD([Revenue], Sales[Day], "6/30")
+Prior month = CALCULATE([Revenue], PREVIOUSMONTH(Sales[Day]))
+Rolling week = CALCULATE([Revenue], DATESINPERIOD(Sales[Day], MAX(Sales[Day]), -7, DAY))
+```
+
+Use whole-day serial numbers for the rolling example. For ISO text dates, use an explicit DATE expression as the anchor. The window replaces the date grouping or selection and retains other axes and filters. Duplicate transactions contribute to sums. COUNTROWS on a date window counts distinct source date values. Grand totals evaluate the measure again in the total context.
+
+Supported functions include DATESMTD, DATESQTD, DATESYTD, TOTALMTD, TOTALQTD, TOTALYTD, DATESBETWEEN, DATESINPERIOD, DATEADD, SAMEPERIODLASTYEAR, PARALLELPERIOD and the PREVIOUS and NEXT functions for day, month, quarter and year. Fiscal ends use M/D. Use a single consistent source date representation without timestamps. DATEADD and SAMEPERIODLASTYEAR require contiguous dates, including in the grand total. Put a date window first in CALCULATE. Nested date windows, separate marked calendar tables and calendar-based DAX extensions are outside this subset.
+
+Choose **XLSX with Omega reports** to retain editable Omega measures. Reopen the workbook, edit the sales sheet and choose **Data → Edit data model → Refresh report** on the report sheet. The XLSX contains snapshot values and Omega report definitions. It does not create a native Excel Power Pivot model.
 
 ## VBA text processing in Sheets 0.74
 

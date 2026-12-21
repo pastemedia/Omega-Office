@@ -22,10 +22,12 @@ export async function reportPackage(p, dir, native = false) {
   };
   const measures = `Total = SUM(Sales[Amount])
 Clients = CONCATENATEX(VALUES(Sales[Client]),Sales[Client]," & ",Sales[Client],ASC)
-Low = COUNTROWS(FILTER(Sales, Sales[Amount] < 50))`;
+Low = COUNTROWS(FILTER(Sales, Sales[Amount] < 50))
+Year to date = TOTALYTD([Total],Sales[Day])
+December = CALCULATE([Total],DATESBETWEEN([Day],DATE(2023,12,1),DATE(2023,12,31)))`;
   const modelReport = {
     source: "Sales",
-    ref: "A1:C4",
+    ref: "A1:D4",
     related: "Teams",
     relatedRef: "A1:B3",
     many: 0,
@@ -45,6 +47,10 @@ Low = COUNTROWS(FILTER(Sales, Sales[Amount] < 50))`;
       A1: "Client",
       B1: "Amount",
       C1: "Status",
+      D1: "Day",
+      D2: "2023-12-31",
+      D3: "2024-01-01",
+      D4: "2024-01-01",
       A2: "José",
       B2: 25,
       C2: "A",
@@ -114,6 +120,11 @@ Low = COUNTROWS(FILTER(Sales, Sales[Amount] < 50))`;
   );
   assert.equal(await label("C2").inputValue(), "José & Zoë");
   assert.equal(await label("D2").inputValue(), "2");
+  assert.equal(await label("E2").inputValue(), "40");
+  assert.equal(await label("F2").inputValue(), "31");
+  console.log(
+    "DAX year boundary and December totals refreshed after XLSX reopen",
+  );
   await p.locator(".sheetTabs").getByText("All sales").click();
   await click("Edit data model");
   assert.equal(await label("Report columns").inputValue(), "2");
