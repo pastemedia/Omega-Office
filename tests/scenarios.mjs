@@ -1,3 +1,4 @@
+import { sheets27 } from "./sheets27.mjs";
 import { writer25 } from "./writer25.mjs";
 import { writer24 } from "./writer24.mjs";
 import { writer22 } from "./writer22.mjs";
@@ -17,6 +18,7 @@ export async function scenarios(p, dir, native = false) {
     p.locator("main>input").setInputFiles(path.join(dir, name));
   const shot = (name) => p.screenshot({ path: path.join(dir, name + ".png") });
   const home = () => p.getByTitle("Home", { exact: true }).click();
+  await sheets27(p, dir, native);
   await writer25(p, dir);
   await writer24(p, dir, native);
   await writer22(p, dir, native);
@@ -563,6 +565,34 @@ Category = SWITCH(SELECTEDVALUE(Sales[Customer], "Multiple"), "A", 1, 0)`);
     ["J4", "0"],
   ])
     assert.equal(await label(k).inputValue(), v, k);
+  await click("Edit data model");
+  await label("Report columns").selectOption("-1");
+  await label("DAX measures").fill(`Population = VAR.P(Sales[Budget])
+Sample = VARX.S(Sales, Sales[Budget])
+Deviation = STDEV.P(Sales[Budget])
+Scaled = STDEVX.S(Sales, Sales[Budget] * 2)
+Upper = PERCENTILE.INC(Sales[Budget], 0.75)
+Center = PERCENTILEX.EXC(Sales, Sales[Budget], 0.5)`);
+  await p.getByText("Population", { exact: true }).first().waitFor();
+  p.once("dialog", (d) => d.accept());
+  await click("Refresh report");
+  await p.waitForFunction(
+    () => document.querySelector('[aria-label="B4"]')?.value === "13600",
+  );
+  for (const [k, v] of Object.entries({
+    B2: 20000,
+    B3: 2500,
+    B4: 13600,
+    C4: 17000,
+    D4: Math.sqrt(13600),
+    E4: 2 * Math.sqrt(17000),
+    F4: 300,
+    G4: 200,
+  })) {
+    const actual = await label(k).inputValue();
+    assert.ok(Math.abs(Number(actual) - v) < 0.00001, k + " got " + actual);
+  }
+  console.log("Grouped DAX dispersion and percentile measures passed");
   console.log(
     "ByRef and ByVal, MINVERSE, MDETERM, PERCENTOF, MEDIANX and DOCX Roman folios passed",
   );

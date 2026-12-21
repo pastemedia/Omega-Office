@@ -1,8 +1,8 @@
-# Omega Office 0.26 compared with other office suites
+# Omega Office 0.27 compared with other office suites
 
 This comparison covers everyday tasks. Omega observations come from the project implementation and regression tests. The other columns describe established product capabilities. They are not performance measurements or results of running identical documents through each suite. Microsoft features vary by platform and license. Google Workspace assumes its web editors and associated services.
 
-| Task | Omega Office 0.26 | Microsoft 365 desktop | LibreOffice desktop | Google Workspace |
+| Task | Omega Office 0.27 | Microsoft 365 desktop | LibreOffice desktop | Google Workspace |
 | --- | --- | --- | --- | --- |
 | Work without a connection | Local editors and storage, no account | Installed desktop editors, license requirements apply | Local open-source editors | Offline setup for supported files and browsers |
 | Review an earlier draft | Named local versions, text and layout summaries, cell styles, slide and scene changes, open as copy | Version history for OneDrive or SharePoint files | File versions and document comparison | Cloud history, named versions, restoration and collaborators |
@@ -20,6 +20,10 @@ Writer resolves common Word theme colors and Latin font references and supports 
 ## Writer publishing
 
 Book layout supports direct plain paragraph and formatted run edits, editable imported paragraph and character style hierarchies, inherited Word pagination settings, two linked columns, a separate story in movable linked frames, section folios, reusable masters and local CMYK, PDF/X-3 and PDF/A-2b conversion. The original-file reviewer can resolve simple Word insertions, deletions and formatting changes in body text, headers, footers and notes while retaining pending metadata. Original-layout copies support matching paragraphs across multiple text runs. In ordinary conversions Word layout, imported flow objects and tracked revision metadata can differ. Validate the final PDF against the target printer or archive requirements.
+
+## Statistical analysis
+
+Sheets provides linear and exponential regression, frequency counts, and grouped variance, standard deviation and percentile measures. Regression requires independent numeric predictors. The local DAX evaluator covers a subset of Power Pivot expressions.
 
 ## Standalone Power Pivot import
 

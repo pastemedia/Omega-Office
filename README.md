@@ -1,4 +1,4 @@
-# Omega Office 0.26.0
+# Omega Office 0.27.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,12 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.27
+
+- In Sheets, use **LINEST**, **LOGEST**, **TREND**, **GROWTH** and **FREQUENCY**. Leave the output area empty for array results. For example, `=LINEST(B1:B4,A1:A4,TRUE,TRUE)` returns five rows of regression statistics. XLSX export and import now use the same list of supported array formulas, so cached results can be recalculated after reopening.
+- Regression accepts a numeric row or column of observations and up to 32 independent predictors. Each input range is limited to 100,000 cells. Use a literal TRUE or FALSE for the statistics option. Dependent predictor columns can produce a numeric error. LOGEST and GROWTH require positive observations.
+- In **Data → Data model**, use VAR.P, VAR.S, STDEV.P, STDEV.S, PERCENTILE.INC or PERCENTILE.EXC with a numeric source column. Their X counterparts take a table and expression, such as `Spread = STDEVX.S(Sales, Sales[Budget] - Sales[Spent])`. Each measure is evaluated for the current report group and again for the total. Variance and standard deviation require at least two numeric observations per evaluated group.
 
 ## What's new in 0.26
 

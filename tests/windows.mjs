@@ -138,7 +138,9 @@ await run(async (p, app) => {
           ? "Linked.docx"
           : options.defaultPath === "Theme.docx"
             ? "StyledTable.docx"
-            : options.defaultPath),
+            : options.defaultPath === "Forecast.xlsx"
+              ? "Regression.xlsx"
+              : options.defaultPath),
     });
   }, profile);
   await scenarios(p, profile, true);

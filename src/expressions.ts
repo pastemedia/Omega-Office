@@ -6,7 +6,7 @@ export function compileExpression(source: string): Eval {
   if (source.length > 2048) throw Error("Expression exceeds 2048 characters");
   const tokens =
     source.match(
-      /"(?:[^"]|"")*"|'(?:[^']|'')*'(?:\[[^\]]+\])?|(?:[a-z_]\w*)?\[[^\]]+\]|[a-z_]\w*|\d+(?:\.\d+)?|<>|<=|>=|\S/gi,
+      /"(?:[^"]|"")*"|'(?:[^']|'')*'(?:\[[^\]]+\])?|(?:[a-z_]\w*)?\[[^\]]+\]|[a-z_]\w*(?:\.[a-z_]\w*)*(?=\s*\()|[a-z_]\w*|\d+(?:\.\d+)?|<>|<=|>=|\S/gi,
     ) || [];
   let i = 0;
   function term(depth: number): Eval {

@@ -1,3 +1,4 @@
+import "./regression";
 import "./statistics";
 import "./modern";
 import {
@@ -417,6 +418,8 @@ export function populate(h, sheets, previous = []) {
     }),
   );
 }
+export const arrayFormula =
+  /^=(FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
 export function calculator() {
   let h,
     previous = [],
@@ -430,9 +433,7 @@ export function calculator() {
         const { start: a, end: b } = range,
           key = letter(a.col) + (a.row + 1);
         if (
-          /^=(MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i.test(
-            previous[a.sheet]?.cells[key] || "",
-          ) &&
+          arrayFormula.test(previous[a.sheet]?.cells[key] || "") &&
           (b.row - a.row + 1) * (b.col - a.col + 1) <= 100000
         )
           refs[a.sheet][key] = key + ":" + letter(b.col) + (b.row + 1);

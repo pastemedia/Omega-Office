@@ -26,7 +26,7 @@ import {
 import Papa from "papaparse";
 import JSZip from "jszip";
 import { themeWriter } from "./themeExport";
-import { calculator } from "./engine";
+import { arrayFormula, calculator } from "./engine";
 export const addr = (x: number, y: number) => letter(x) + (y + 1);
 function excelFormula(text: string, writing: boolean) {
   return text.replace(
@@ -504,7 +504,7 @@ export async function openFile(file: File) {
             if (
               f?.shareType === "array" &&
               f.ref &&
-              /^=(UNIQUE|FILTER|SORT|SEQUENCE)\(/i.test(s.cells[c.address])
+              arrayFormula.test(s.cells[c.address])
             ) {
               const r = rectangle(f.ref.replaceAll("$", ""));
               if (r?.size <= 100000 && r.a === c.address)

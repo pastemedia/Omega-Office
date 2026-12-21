@@ -149,6 +149,68 @@ export function report(data, values, cfg) {
           if (--budget < 0)
             throw Error("Simplify the report or reduce the range.");
           const fn = token.toUpperCase();
+          if (
+            params &&
+            /^(?:PERCENTILEX?\.(?:INC|EXC)|(?:STDEV|VAR)X?\.[PS])$/.test(fn)
+          ) {
+            const [base, suffix] = fn.split(".");
+            const iterator = base.endsWith("X"),
+              pct = base.startsWith("PERCENTILE");
+            if (row || params.length !== 1 + Number(iterator) + Number(pct))
+              throw Error("Check arguments to " + fn);
+            const source = params[0](resolve);
+            const entries = iterator ? source?.rows : scope;
+            if (
+              !Array.isArray(entries) ||
+              (!iterator && !Number.isInteger(source?.col))
+            )
+              throw Error(
+                "Expected " + (iterator ? "a table" : "a column") + " in " + fn,
+              );
+            let count = 0,
+              mean = 0,
+              m2 = 0;
+            const sample: number[] = [];
+            for (const entry of entries) {
+              if (--budget < 0) throw Error("Report limit reached");
+              const raw = iterator
+                ? params[1](evaluate(entry, scope, limit, depth + 1))
+                : entry[source.col];
+              if (raw == null && !(iterator && pct)) continue;
+              const v = raw ?? 0;
+              if (!Number.isFinite(v))
+                throw Error(fn + " expects numeric data");
+              if (pct) sample.push(v);
+              count++;
+              const delta = v - mean;
+              mean += delta / count;
+              m2 += delta * (v - mean);
+            }
+            if (!count) return null;
+            if (pct) {
+              const k = params.at(-1)(resolve);
+              const rank =
+                suffix === "INC" ? k * (count - 1) : k * (count + 1) - 1;
+              if (
+                !Number.isFinite(k) ||
+                k < 0 ||
+                k > 1 ||
+                rank < 0 ||
+                rank > count - 1
+              )
+                throw Error("Percentile outside the available range for " + fn);
+              sample.sort((a, b) => a - b);
+              const lo = Math.floor(rank);
+              return (
+                sample[lo] +
+                (rank - lo) * (sample[Math.ceil(rank)] - sample[lo])
+              );
+            }
+            if (count < 2)
+              throw Error(fn + " requires two or more numeric values");
+            const variance = m2 / (count - Number(suffix === "S"));
+            return base.startsWith("STDEV") ? Math.sqrt(variance) : variance;
+          }
           if (params && fn === "RELATED") {
             if (!linked || !row || params.length !== 1)
               throw Error(
@@ -679,7 +741,9 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           AVERAGEX, COUNTX, MINX, MAXX, RELATED and IF. Use FILTER inside
           CALCULATE to narrow the current group. ALL(Source) restores every
           source row. Use RELATED with either lookup, SELECTEDVALUE, SWITCH,
-          PRODUCT or MEDIAN.
+          PRODUCT or MEDIAN. Statistical measures include VAR.P, VAR.S, STDEV.P,
+          STDEV.S, PERCENTILE.INC and PERCENTILE.EXC. Use their X variants for
+          row expressions, such as VARX.P(Sales, Sales[Amount] * 2).
         </small>
         <textarea
           style={{
