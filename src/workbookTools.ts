@@ -232,6 +232,13 @@ export function changeStructure(data, idx, action, cell, name = "") {
             .map((n) => move(n - 1) + 1)
             .filter(Boolean);
         }
+        if (a.filterRules?.length) {
+          out.rowSettings = { ...(out.rowSettings ?? a.rowSettings) };
+          for (const n of Object.keys(out.rowSettings))
+            if (out.rowSettings[n].filtered)
+              out.rowSettings[n] = { ...out.rowSettings[n], filtered: false };
+          out.filterRules = undefined;
+        }
         out.autoFilter = undefined;
         out.printSettings = { ...out.printSettings, printArea: undefined };
       }

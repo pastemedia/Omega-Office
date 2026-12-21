@@ -1,3 +1,4 @@
+import { readFilter, writeFilter } from "./worksheetFilter";
 import { totalColumns } from "./tableTotals";
 import { readReports, saveReports } from "./reportPackage";
 import { importSparks, exportSparks } from "./sparklines";
@@ -136,6 +137,7 @@ export async function workbook(
     !dynamic &&
     !sheets.some(
       (s) =>
+        s.filterRules?.length ||
         s.protect ||
         s.structure ||
         s.pictures?.length ||
@@ -221,6 +223,21 @@ export async function workbook(
     );
   }
   for (const [i, s] of sheets.entries()) {
+    if (s.filterRules?.length) {
+      const path = "xl/worksheets/sheet" + (i + 1) + ".xml";
+      const body = (await read(path)).replace(/<autoFilter\b[^>]*\/>/, (tag) =>
+        writeFilter(tag, s.filterRules),
+      );
+      z.file(
+        path,
+        /<sheetPr\b/.test(body)
+          ? body.replace(/<sheetPr\b/, '<sheetPr filterMode="1"')
+          : body.replace(
+              /<worksheet\b[^>]*>/,
+              (tag) => tag + '<sheetPr filterMode="1"/>',
+            ),
+      );
+    }
     if (s.protect) {
       const path = "xl/worksheets/sheet" + (i + 1) + ".xml";
       z.file(
@@ -448,6 +465,7 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
         .map((a) => [a.name, a.value]),
     );
   const structure = attrs(tags(book, "workbookProtection")[0]),
+    filters = new Map(),
     protections = new Map();
   const sheets = tags(book, "sheet");
   const rels = tags(await parse("xl/_rels/workbook.xml.rels"), "Relationship");
@@ -461,6 +479,16 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
     const worksheet = zip.file("xl/worksheets/" + name);
     if (worksheet) {
       const body = await worksheet.async("string");
+      if (body.includes("filterColumn")) {
+        const root = new DOMParser().parseFromString(
+          body,
+          "application/xml",
+        ).documentElement;
+        const node = Array.from(root.children).find(
+          (n) => n.localName === "autoFilter",
+        );
+        if (node) filters.set(sheet.getAttribute("name"), readFilter(node));
+      }
       if (body.includes("sheetProtection")) {
         const doc = new DOMParser().parseFromString(body, "application/xml");
         protections.set(
@@ -558,6 +586,7 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
     sparks,
     structure,
     protections,
+    filters,
     descriptions,
     reportData: await readReports(zip, rels, sheets),
     embeddedModel: Object.keys(zip.files).some((p) =>

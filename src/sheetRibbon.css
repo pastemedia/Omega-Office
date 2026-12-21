@@ -389,3 +389,57 @@
     height: 24px;
   }
 }
+.worksheetFilter {
+  color: inherit;
+  background: var(--side);
+  border: 1px solid #8795a64d;
+  border-radius: 16px;
+  box-shadow: 0 14px 60px #10213830;
+  padding: 22px;
+  width: min(430px, 90vw);
+  margin: auto;
+}
+.worksheetFilter::backdrop {
+  background: #14233445;
+}
+.worksheetFilter[open],
+.worksheetFilter > label,
+.filterChoices {
+  display: grid;
+  gap: 10px;
+}
+.worksheetFilter h3 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+.worksheetFilter .filterLine,
+.filterChoices label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.worksheetFilter .filterLine > * {
+  min-width: 0;
+  flex: 1;
+}
+.worksheetFilter input:not([type="checkbox"]),
+.worksheetFilter select,
+.worksheetFilter button {
+  padding: 8px;
+  border-radius: 7px;
+  border: 1px solid #8194a954;
+}
+.worksheetFilter button[aria-pressed="true"],
+.worksheetFilter .applyFilter {
+  background: #147448;
+  color: white;
+}
+.worksheetFilter strong {
+  color: #d64530;
+}
+.filterChoices {
+  max-height: 200px;
+  overflow: auto;
+  padding: 6px;
+  overflow-wrap: anywhere;
+}

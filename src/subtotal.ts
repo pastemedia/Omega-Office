@@ -76,6 +76,7 @@ class Subtotal extends FunctionPlugin {
     };
     const skip = (s, row) =>
       s?.filteredRows?.has(row) ||
+      s?.rowSettings?.[row + 1]?.filtered ||
       (mode > 100 && s?.rowSettings?.[row + 1]?.hidden);
     for (const arg of ast.args.slice(1)) {
       const v = this.evaluateAst(arg, state);

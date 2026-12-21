@@ -1,3 +1,5 @@
+import { FilterDialog } from "./FilterDialog";
+import { applyFilter } from "./worksheetFilter";
 import { PictureInsert, ArrangePictures } from "./sheetPictures";
 import { SparkTools } from "./sparklines";
 import { AuditButtons } from "./sheetAudit";
@@ -341,9 +343,21 @@ export function SheetRibbon(p) {
     );
   const note = () => inspect("Note"),
     rules = () => inspect("Rules");
+  const [filterOpen, openFilter] = useState(false);
+  function savedFilter(rules) {
+    if (protectedSheet(s)) return notice("Unprotect the sheet first");
+    change(applyFilter(s, s.autoFilter, rules, (y, x) => values[y]?.[x]));
+  }
   const font = st.fontFamily || "Calibri";
   return (
     <div className="srShell">
+      {filterOpen && (
+        <FilterDialog
+          {...{ s, values, change }}
+          selected={r}
+          close={() => openFilter(false)}
+        />
+      )}
       <div className="srTabs">
         {!focusMode && (
           <>
@@ -961,6 +975,30 @@ export function SheetRibbon(p) {
                   onChange={(e) => search(e.target.value)}
                 />
                 {action(FilterX, "Clear filter", () => search(""))}
+              </Block>
+              <Block name="Worksheet filter">
+                {action(
+                  ListFilter,
+                  "Column filter",
+                  () => {
+                    if (protectedSheet(s))
+                      return notice("Unprotect the sheet first");
+                    search("");
+                    openFilter(true);
+                  },
+                  false,
+                  !!s.filterRules?.length,
+                )}
+                {!!s.filterRules?.length && (
+                  <>
+                    {action(CheckCheck, "Reapply", () =>
+                      savedFilter(s.filterRules),
+                    )}
+                    {action(FilterX, "Clear saved filters", () =>
+                      savedFilter([]),
+                    )}
+                  </>
+                )}
               </Block>
               <Block name="Data tools">
                 {action(Columns3, "Split columns", () =>

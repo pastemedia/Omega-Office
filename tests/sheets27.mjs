@@ -1,3 +1,4 @@
+import {worksheetFilter} from "./worksheetFilter.mjs";
 import { tableEdits } from "./tableEdits.mjs";
 import JSZip from "jszip";
 import Excel from "exceljs";
@@ -570,6 +571,7 @@ export async function sheets27(p, dir, native) {
   );
   await home();
   await tableEdits(p,dir,native);
+  await worksheetFilter(p,dir,native);
   console.log("12 Excel database functions passed XLSX round trip");
   console.log("Excel regression and FREQUENCY round trip passed");
 }

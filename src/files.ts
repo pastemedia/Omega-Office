@@ -1,3 +1,4 @@
+import { applyFilter } from "./worksheetFilter";
 import { slideSize, validSlideSize, wide } from "./slideSize";
 import { groupXml } from "./slideGroups";
 import { layoutReader, placeObject } from "./pptxLayout";
@@ -714,6 +715,33 @@ export async function openFile(file: File) {
             };
           }),
         );
+        if (normalized.filters.has(ws.name)) {
+          const saved = normalized.filters.get(ws.name);
+          try {
+            if (!saved) throw Error();
+            Object.assign(
+              s,
+              applyFilter(
+                s,
+                saved.ref,
+                saved.rules,
+                (y, x) => {
+                  const c = ws.findRow(y + 1)?.findCell(x + 1);
+                  return c?.formula
+                    ? c.result
+                    : typeof c?.value === "number"
+                      ? c.value
+                      : c?.text;
+                },
+                true,
+              ),
+            );
+          } catch {
+            s.warning =
+              (s.warning ? s.warning + " " : "") +
+              "Unsupported worksheet filter. Hidden rows are retained but criteria will be omitted on export.";
+          }
+        }
         return s;
       }),
     );
@@ -1664,7 +1692,7 @@ export async function output(
       for (const [y, props] of Object.entries<any>(s.rowSettings || {})) {
         const row = ws.getRow(+y);
         row.height = props.height;
-        row.hidden = props.hidden;
+        row.hidden = props.hidden || props.filtered;
       }
       if (s.freeze) ws.views = [s.freeze];
       for (const [col, r] of Object.entries<any>(s.rules ?? {})) {

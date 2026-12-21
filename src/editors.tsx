@@ -876,6 +876,8 @@ export function Sheets({
         .sort((a, b) => a - b),
     [raw, baseValues],
   );
+  const rowHidden = (y) =>
+    s.rowSettings?.[y + 1]?.hidden || s.rowSettings?.[y + 1]?.filtered;
   const hasSubtotals = useMemo(
     () =>
       !!filter &&
@@ -912,7 +914,7 @@ export function Sheets({
         filteredRows.add(y);
         return false;
       }
-      return !s.rowSettings?.[y + 1]?.hidden;
+      return !rowHidden(y);
     });
     if (!hasSubtotals || !filteredRows.size)
       return { matches, calculated: baseResults };
@@ -932,7 +934,7 @@ export function Sheets({
   }, [data, idx, filter, populated, baseResults]);
   const values = calculated[idx] || [];
   const shown = useMemo(
-    () => matches ?? populated.filter((y) => !s.rowSettings?.[y + 1]?.hidden),
+    () => matches ?? populated.filter((y) => !rowHidden(y)),
     [matches, populated, s.rowSettings],
   );
   const locks = useMemo(() => (s.locked || []).map(rectangle), [s.locked]);
@@ -944,7 +946,7 @@ export function Sheets({
   const width = (x) =>
     Math.max(54, Math.min(520, Math.round((s.widths?.[x] || 16) * 7 + 5)));
   const rowHeight = (y) =>
-    s.rowSettings?.[y + 1]?.hidden
+    rowHidden(y)
       ? 0
       : Math.max(
           28,
@@ -1025,8 +1027,13 @@ export function Sheets({
         .map(Number)
         .sort((a, b) => a - b);
     for (let x = 0; x < COLUMNS; x++) xs.push(xs[x] + width(x));
+    // A saved filter may hide thousands of rows. Locate the cumulative
+    // height adjustment without walking all hidden rows on each scroll.
+    const offsets = [0];
+    for (const n of ys)
+      offsets.push(offsets[offsets.length - 1] + rowHeight(n - 1) - 28);
     const yPos = (y) =>
-      y * 28 + ys.reduce((a, n) => a + (n <= y ? rowHeight(n - 1) - 28 : 0), 0);
+      y * 28 + offsets[lookup(y, ys.length, (i) => ys[i - 1])];
     function lookup(pos, max, fn) {
       let a = 0,
         b = max;
