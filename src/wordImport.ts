@@ -80,6 +80,9 @@ export async function richWord(zip, xml, m, layout) {
       numberFormat:
         all(next, "pgNumType")[0]?.getAttribute("w:fmt") ?? "decimal",
       cols: String(columns.columns),
+      ...(columns.columnTracks
+        ? { coltracks: JSON.stringify(columns.columnTracks) }
+        : {}),
       colgap: String(columns.columnGapTwips),
       colsep: String(columns.columnSeparator),
       land: String(

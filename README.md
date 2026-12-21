@@ -1,4 +1,4 @@
-# Omega Office 0.70.0
+# Omega Office 0.71.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,13 +27,19 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Custom column widths in Writer 0.71
+
+For two or three columns, open **Page & typography → Custom column widths**. Adjust widths and gaps in points. Changing an input takes space from the next column, or the previous one when editing the last width. A small diagram shows the proportions. To edit a later section, use **Layout → Sections** and expand the numbered section's column widths. Changing the column count resets the widths.
+
+Writer reads and writes individual DOCX column widths and gaps in twentieths of a point. In print and PDF, insert one explicit column break per boundary on each page for custom placement. Two columns need one break and three columns need two. When the page width changes, Writer preserves the gaps and scales the columns proportionally. The continuous editor and pages without a complete set of explicit breaks use automatic equal-width flow. Book layout uses its own frames. Automatic text flow across unequal columns and complex nested breaks remain limitations.
+
 ## Writer column layout in 0.70
 
 Use **Layout → Columns** to cycle between one, two and three columns. In Page & typography, set the gap in points and optionally add a line between columns. Use **Layout → Column break** to move the following text to the next column. **Page break** starts a new physical page. In a single column, a column break also advances to the next printed page.
 
 The first section uses the document controls. Later sections can have their own gap and separator in Sections. DOCX import and export preserve explicit page and column breaks, including breaks inside formatted runs. When printing a document with multiple sections, Writer uses the column count and spacing of each section. The scrolling editor uses the first section's column layout. Book layout uses its own linked frames.
 
-Writer uses equal-width columns and supports up to three. Unequal column widths, complex nested breaks, and automatic balancing can differ from Word. Review the PDF before printing.
+Review the PDF before printing, especially when the source uses automatic column balancing.
 
 ## Writer binding margins in 0.69
 

@@ -1,4 +1,4 @@
-import { readColumns, gapTwips } from "./writerColumns";
+import { readColumns, gapTwips, tracks } from "./writerColumns";
 import { addSound, readSound } from "./transitionSound";
 import { readTransition, transitionXml } from "./transitions";
 import { readSlideTiming, addSlideTiming } from "./pptxTiming";
@@ -713,6 +713,7 @@ export async function word(d: any, reviewer = "") {
         restart: n.dataset.restart,
         numberFormat: n.dataset.numberFormat,
         running: n.dataset.running,
+        columnTracks: tracks(n.dataset.coltracks, +n.dataset.cols),
         columnGapTwips: gapTwips(n.dataset.colgap),
         columnSeparator: n.dataset.colsep === "true",
         columns: [1, 2, 3].includes(+n.dataset.cols) ? +n.dataset.cols : 1,
@@ -1379,6 +1380,7 @@ export async function word(d: any, reviewer = "") {
         {
           at: 0,
           columns: d.columns,
+          columnTracks: tracks(d.columnTracks, d.columns),
           columnGapTwips: d.columnGapTwips,
           columnSeparator: d.columnSeparator,
           landscape: d.landscape,
@@ -1416,7 +1418,8 @@ export async function word(d: any, reviewer = "") {
               count: part.columns ?? 1,
               space: gapTwips(part.columnGapTwips),
               separate: !!part.columnSeparator,
-              equalWidth: true,
+              equalWidth: !part.columnTracks,
+              children: part.columnTracks?.map((track) => new D.Column(track)),
             },
             page: {
               borders: d.pageBorder

@@ -11,6 +11,7 @@ import {
   TextRun,
   PageBreak,
   ColumnBreak,
+  Column,
 } from "docx";
 import Excel from "exceljs";
 import JSZip from "jszip";
@@ -258,6 +259,81 @@ export async function coverage39(p, dir, native) {
   await home();
   console.log(
     "Two and three columns, separators, spacing and four physical PDF pages survived DOCX round trip",
+  );
+  const asymmetric = path.join(dir, "Unequal.docx");
+  const tracks = [
+    [
+      [3000, 720],
+      [5786, 0],
+    ],
+    [
+      [2200, 240],
+      [4200, 480],
+      [2720, 0],
+    ],
+  ];
+  const unequal = sections.map((section, i) => ({
+    ...section,
+    properties: {
+      page: {
+        ...section.properties.page,
+        margin: { left: 1200, right: 1200, top: 1200, bottom: 1200 },
+      },
+      column: {
+        ...section.properties.column,
+        equalWidth: false,
+        children: tracks[i].map(
+          ([width, space]) => new Column({ width, space }),
+        ),
+      },
+    },
+  }));
+  fs.writeFileSync(
+    asymmetric,
+    await Packer.toBuffer(new Document({ sections: unequal })),
+  );
+  await checkColumns(asymmetric);
+  const firstWidth = label("Column 1 width (pt)");
+  assert.equal(await firstWidth.inputValue(), "150");
+  await firstWidth.fill("160");
+  assert.equal(await label("Column 2 width (pt)").inputValue(), "279.3");
+  await label("Gap after 1 (pt)").fill("26");
+  assert.equal(await label("Column 2 width (pt)").inputValue(), "289.3");
+  await label("Project name").fill("UnequalExport");
+  p.once("dialog", (d) => d.accept());
+  const doc = await save("UnequalExport", "docx");
+  const savedXml = await doc.file("word/document.xml").async("string");
+  assert.deepEqual(
+    Array.from(
+      savedXml.matchAll(/<w:col w:w="(\d+)" w:space="(\d+)"/g),
+      (m) => [+m[1], +m[2]],
+    ),
+    [[3200, 520], [5786, 0], ...tracks[1]],
+  );
+  await home();
+  await checkColumns(path.join(dir, "UnequalExport.docx"));
+  assert.equal(await firstWidth.inputValue(), "160");
+  assert.equal(await label("Gap after 1 (pt)").inputValue(), "26");
+  const printed = await p.evaluate(() => {
+    window.dispatchEvent(new Event("beforeprint"));
+    try {
+      return Array.from(
+        document.querySelectorAll(".printManuscript>section"),
+        (el) => el.style.gridTemplateColumns,
+      );
+    } finally {
+      window.dispatchEvent(new Event("afterprint"));
+    }
+  });
+  assert.deepEqual(printed, [
+    "3200fr 26pt 5786fr",
+    "3200fr 26pt 5786fr",
+    "2200fr 12pt 4200fr 24pt 2720fr",
+    "2200fr 12pt 4200fr 24pt 2720fr",
+  ]);
+  await home();
+  console.log(
+    "Unequal DOCX column widths, adjacent resizing, independent gaps and printed grids passed",
   );
   const sample = path.join(dir, "Proofing.txt");
   fs.writeFileSync(sample, "Bonjour français España qzxjkk");

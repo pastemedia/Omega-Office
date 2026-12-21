@@ -575,7 +575,10 @@ export function WriterRibbon(props) {
                   Columns2,
                   "Columns",
                   () => {
-                    patch({ columns: ((data.columns || 1) % 3) + 1 });
+                    patch({
+                      columnTracks: undefined,
+                      columns: ((data.columns || 1) % 3) + 1,
+                    });
                     inspect("", "Page & typography");
                   },
                 ],

@@ -1,3 +1,5 @@
+import { columnRoom } from "./pagination";
+import { ColumnWidths } from "./columnWidths";
 import React, { useState } from "react";
 export function equation(kind, a, b) {
   const span = document.createElement("span");
@@ -28,6 +30,7 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
   const [cols, setCols] = useState(2),
     [land, turn] = useState(false),
     [space, inset] = useState(18),
+    [widths, setWidths] = useState(undefined),
     [gap, setGap] = useState(data.columnGapTwips ?? 390),
     [separator, setSeparator] = useState(!!data.columnSeparator),
     [binding, setBinding] = useState(data.gutterTwips ?? 0),
@@ -49,6 +52,8 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
       const hr = document.createElement("hr");
       hr.dataset.section = kind;
       hr.dataset.cols = String(cols);
+      if (widths) hr.dataset.coltracks = JSON.stringify(widths);
+      else delete hr.dataset.coltracks;
       hr.dataset.colgap = String(gap);
       hr.dataset.colsep = String(separator);
       hr.dataset.land = String(land);
@@ -92,7 +97,10 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
         <select
           aria-label="Section columns"
           value={cols}
-          onChange={(e) => setCols(+e.target.value)}
+          onChange={(e) => {
+            setWidths(undefined);
+            setCols(+e.target.value);
+          }}
         >
           {[1, 2, 3].map((n) => (
             <option key={n}>{n}</option>
@@ -101,21 +109,43 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
       </label>
       {cols > 1 && (
         <>
-          <label>
-            Section column gap (pt)
-            <input
-              type="number"
-              min={0}
-              max={720}
-              step={0.05}
-              value={gap / 20}
-              onChange={(e) =>
-                setGap(
-                  Math.round(Math.min(720, Math.max(0, +e.target.value)) * 20),
-                )
-              }
-            />
-          </label>
+          <ColumnWidths
+            value={widths}
+            count={cols}
+            gap={gap}
+            available={Math.round(
+              (data.paper === "Letter"
+                ? land
+                  ? 15840
+                  : 12240
+                : land
+                  ? 16838
+                  : 11906) -
+                Math.round((2 * space * 1440) / 25.4) -
+                binding,
+            )}
+            change={setWidths}
+            prefix="Section "
+          />
+          {!widths && (
+            <label>
+              Section column gap (pt)
+              <input
+                type="number"
+                min={0}
+                max={720}
+                step={0.05}
+                value={gap / 20}
+                onChange={(e) =>
+                  setGap(
+                    Math.round(
+                      Math.min(720, Math.max(0, +e.target.value)) * 20,
+                    ),
+                  )
+                }
+              />
+            </label>
+          )}
           <label>
             Section column separator
             <input
@@ -210,46 +240,67 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
         continuously. Word may start a new page when orientation changes.
       </small>
       {breaks.map((hr, i) => (
-        <div className="flowRow" key={i}>
-          <button onClick={() => hr.scrollIntoView({ block: "center" })}>
-            {i + 2} · {hr.dataset.section} · {hr.dataset.cols} col ·{" "}
-            {hr.dataset.land === "true" ? "Landscape" : "Portrait"} ·{" "}
-            {hr.dataset.margin} mm · Gutter{" "}
-            {Number(
-              (((Number(hr.dataset.twipsgutter) || 0) * 25.4) / 1440).toFixed(
-                2,
-              ),
-            )}{" "}
-            mm
-          </button>
-          <button
-            onClick={() => {
-              hr.dataset.cols = String(cols);
-              hr.dataset.colgap = String(gap);
-              hr.dataset.colsep = String(separator);
-              hr.dataset.land = String(land);
-              hr.dataset.margin = String(space);
-              for (const side of ["left", "right", "top", "bottom"])
-                delete hr.dataset["twips" + side];
-              hr.dataset.twipsgutter = String(binding);
-              hr.dataset.section = kind;
-              hr.dataset.running = running;
-              hr.dataset.restart = restart;
-              hr.dataset.numberFormat = format;
-              sync();
-            }}
-          >
-            Apply settings
-          </button>
-          <button
-            onClick={() => {
-              hr.remove();
-              sync();
-            }}
-          >
-            Remove
-          </button>
-        </div>
+        <React.Fragment key={i}>
+          {+hr.dataset.cols > 1 && (
+            <details>
+              <summary>Section {i + 2} column widths</summary>
+              <ColumnWidths
+                prefix={"Section " + (i + 2) + " "}
+                value={hr.dataset.coltracks}
+                gap={hr.dataset.colgap}
+                count={+hr.dataset.cols}
+                available={columnRoom(data, hr)}
+                change={(value) => {
+                  if (value) hr.dataset.coltracks = JSON.stringify(value);
+                  else delete hr.dataset.coltracks;
+                  sync();
+                }}
+              />
+            </details>
+          )}
+          <div className="flowRow">
+            <button onClick={() => hr.scrollIntoView({ block: "center" })}>
+              {i + 2} · {hr.dataset.section} · {hr.dataset.cols} col ·{" "}
+              {hr.dataset.land === "true" ? "Landscape" : "Portrait"} ·{" "}
+              {hr.dataset.margin} mm · Gutter{" "}
+              {Number(
+                (((Number(hr.dataset.twipsgutter) || 0) * 25.4) / 1440).toFixed(
+                  2,
+                ),
+              )}{" "}
+              mm
+            </button>
+            <button
+              onClick={() => {
+                hr.dataset.cols = String(cols);
+                if (widths) hr.dataset.coltracks = JSON.stringify(widths);
+                else delete hr.dataset.coltracks;
+                hr.dataset.colgap = String(gap);
+                hr.dataset.colsep = String(separator);
+                hr.dataset.land = String(land);
+                hr.dataset.margin = String(space);
+                for (const side of ["left", "right", "top", "bottom"])
+                  delete hr.dataset["twips" + side];
+                hr.dataset.twipsgutter = String(binding);
+                hr.dataset.section = kind;
+                hr.dataset.running = running;
+                hr.dataset.restart = restart;
+                hr.dataset.numberFormat = format;
+                sync();
+              }}
+            >
+              Apply settings
+            </button>
+            <button
+              onClick={() => {
+                hr.remove();
+                sync();
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        </React.Fragment>
       ))}
     </>
   );

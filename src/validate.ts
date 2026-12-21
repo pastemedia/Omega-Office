@@ -1,3 +1,4 @@
+import { tracks } from "./writerColumns";
 import { soundData } from "./transitionSound";
 import { starts } from "./animationSchedule";
 import { validSpark } from "./sparklines";
@@ -173,6 +174,10 @@ export function validate(p) {
         (Number.isInteger(d.columnGapTwips) &&
           d.columnGapTwips >= 0 &&
           d.columnGapTwips <= 14400),
+    );
+    valid(
+      d.columnTracks == null ||
+        (Array.isArray(d.columnTracks) && !!tracks(d.columnTracks, d.columns)),
     );
     valid(d.columnSeparator == null || typeof d.columnSeparator === "boolean");
     d.margin = Number(d.margin) || 70;

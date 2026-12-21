@@ -1,8 +1,8 @@
-import { columnLayout } from "./writerColumns";
+import { columnLayout, placeTracks, tracks } from "./writerColumns";
 import { useLayoutEffect } from "react";
 // Word stores the binding allowance separately from its four margins.
 // Apply it once, then swap the inside and outside edges on verso pages.
-export function pageInsets(data, section?, even = false) {
+function edgePixels(data, section?, even = false) {
   const ds = section?.dataset;
   const mm = Math.min(45, Math.max(5, Number(ds?.margin) || 18));
   function sectionValue(side, fallback) {
@@ -20,7 +20,26 @@ export function pageInsets(data, section?, even = false) {
   values[data.gutterAtTop && !data.mirrorMargins ? 0 : 3] += gutter;
   if (even && data.mirrorMargins)
     [values[1], values[3]] = [values[3], values[1]];
-  return values.map((n) => n + "px").join(" ");
+  return values;
+}
+export function columnRoom(data, section?: HTMLElement) {
+  const sheet = section?.dataset.paper || data.paper;
+  const landscape = section ? section.dataset.land === "true" : data.landscape;
+  const width =
+    sheet === "Letter"
+      ? landscape
+        ? 15840
+        : 12240
+      : landscape
+        ? 16838
+        : 11906;
+  const [, right, , left] = edgePixels(data, section);
+  return width - Math.round(right * 15) - Math.round(left * 15);
+}
+export function pageInsets(data, section?, even = false) {
+  return edgePixels(data, section, even)
+    .map((n) => n + "px")
+    .join(" ");
 }
 export function mirrorRule(data, name = "", section?) {
   return data.mirrorMargins
@@ -56,6 +75,7 @@ export function usePrintSections(el, data, book) {
       let part = document.createElement("section"),
         id = 0,
         last = "";
+      let widths = tracks(data.columnTracks, data.columns);
       Object.assign(part.style, columnLayout(data));
       copy.append(part);
       for (const node of root.childNodes) {
@@ -80,7 +100,9 @@ export function usePrintSections(el, data, book) {
             ) {
               if (!part.childNodes.length)
                 part.append(document.createElement("br"));
-              part = part.cloneNode(false) as HTMLElement;
+              const next = part.cloneNode(false) as HTMLElement;
+              placeTracks(part, widths);
+              part = next;
               part.style.breakBefore = "page";
               copy.append(part);
               if (manual) continue;
@@ -90,6 +112,8 @@ export function usePrintSections(el, data, book) {
           part.append(child);
           continue;
         }
+        placeTracks(part, widths);
+        widths = tracks(node.dataset.coltracks, +node.dataset.cols);
         const { land, section } = node.dataset;
         part = document.createElement("section");
         if (section !== "Continuous") {
@@ -118,6 +142,7 @@ export function usePrintSections(el, data, book) {
         Object.assign(part.style, columnLayout(data, node));
         copy.append(part);
       }
+      placeTracks(part, widths);
       root.classList.add("screenManuscript");
       // Append after the default Writer @page declaration in the body.
       document.body.append(style);

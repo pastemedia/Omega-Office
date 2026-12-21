@@ -1,3 +1,4 @@
+import { ColumnWidths } from "./columnWidths";
 import { columnLayout } from "./writerColumns";
 import { soundData } from "./transitionSound";
 import { schedule } from "./animationSchedule";
@@ -11,7 +12,12 @@ import { place } from "./pictureLayout";
 import { numberNotes } from "./noteManager";
 import { LineGutter } from "./lineGutter";
 import { pageArt } from "./pageArt";
-import { usePrintSections, pageInsets, mirrorRule } from "./pagination";
+import {
+  columnRoom,
+  usePrintSections,
+  pageInsets,
+  mirrorRule,
+} from "./pagination";
 import { Diagram, Timing, animateItem, AnimationPane } from "./diagram";
 import { WorkbookFind } from "./checks";
 import { Search as FindCells } from "lucide-react";
@@ -475,7 +481,13 @@ export function Writer({
               Columns
               <select
                 value={data.columns ?? 1}
-                onChange={(e) => update({ ...data, columns: +e.target.value })}
+                onChange={(e) =>
+                  update({
+                    ...data,
+                    columnTracks: undefined,
+                    columns: +e.target.value,
+                  })
+                }
               >
                 {[1, 2, 3].map((v) => (
                   <option key={v}>{v}</option>
@@ -484,24 +496,34 @@ export function Writer({
             </label>
             {data.columns > 1 && (
               <>
-                <label>
-                  Column gap (pt)
-                  <input
-                    type="number"
-                    min={0}
-                    max={720}
-                    step={0.05}
-                    value={(data.columnGapTwips ?? 390) / 20}
-                    onChange={(e) =>
-                      update({
-                        ...data,
-                        columnGapTwips: Math.round(
-                          Math.min(720, Math.max(0, +e.target.value)) * 20,
-                        ),
-                      })
-                    }
-                  />
-                </label>
+                <ColumnWidths
+                  value={data.columnTracks}
+                  count={data.columns}
+                  gap={data.columnGapTwips}
+                  available={columnRoom(data)}
+                  change={(columnTracks) => update({ ...data, columnTracks })}
+                  prefix=""
+                />
+                {!data.columnTracks && (
+                  <label>
+                    Column gap (pt)
+                    <input
+                      type="number"
+                      min={0}
+                      max={720}
+                      step={0.05}
+                      value={(data.columnGapTwips ?? 390) / 20}
+                      onChange={(e) =>
+                        update({
+                          ...data,
+                          columnGapTwips: Math.round(
+                            Math.min(720, Math.max(0, +e.target.value)) * 20,
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                )}
                 <label>
                   Line between columns
                   <input
