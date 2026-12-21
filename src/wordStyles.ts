@@ -111,7 +111,7 @@ export async function wordStyles(zip, layout, paragraphCss, runCss) {
   const linked = new Map<string, any>();
   layout.namedStyles = [];
   function link(kind: string, key: string) {
-    if (!key) return;
+    if (!key || (kind === "paragraph" && /^heading[1-9]$/i.test(key))) return;
     const path = chain(kind, key);
     let parent = "";
     for (const s of path) {

@@ -21,7 +21,7 @@ For the portable version, extract the complete ZIP and run **Omega Office.exe**.
 
 In Writer, open a DOCX and select **Typography & styles → Linked styles → Edit definition**. Choose a referenced paragraph or character style. Change its parent, typeface, point size, color, weight or slant. Paragraph styles also support alignment and pagination controls. Choose **Update definition** to refresh linked text and derived styles. Clearing a value restores inheritance. Explicit run formatting can take priority.
 
-Save an Omega project to continue editing locally or use DOCX export to write supported definitions, parent links and text references. Writer assigns internal identifiers and imports the ancestors of explicitly referenced styles. The conversion does not preserve every unused style, theme, table style, language variant or Word toggle interaction. Use the original-layout copy for supported text-only changes when retaining other Word parts is important.
+Save an Omega project to continue editing locally or use DOCX export to write supported definitions, parent links and text references. Writer assigns internal identifiers and imports the ancestors of explicitly referenced styles. Built-in Heading 1 through 9 use outline levels and local formatting. The conversion does not preserve every unused style, theme, table style, language variant or Word toggle interaction. Use the original-layout copy for supported text-only changes when retaining other Word parts is important.
 
 ## What's new in 0.22
 
