@@ -1,3 +1,4 @@
+import { aggregateTests } from "./aggregate.mjs";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 const server = await createServer({
@@ -8,6 +9,7 @@ const server = await createServer({
 try {
   const { calculator, formulaNames } =
     await server.ssrLoadModule("/src/engine.ts");
+  aggregateTests(calculator);
   const calc = calculator();
   const cells = {
     A1: -100,

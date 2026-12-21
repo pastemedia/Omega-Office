@@ -887,7 +887,7 @@ export function Sheets({
           return (
             typeof v === "string" &&
             v.startsWith("=") &&
-            /\bSUBTOTAL\s*\(/i.test(v)
+            /\b(?:SUBTOTAL|AGGREGATE)\s*\(/i.test(v)
           );
         }),
       ),

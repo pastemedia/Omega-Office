@@ -1,4 +1,4 @@
-# Omega Office 0.94.0
+# Omega Office 0.95.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,21 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Filtered summaries in Sheets 0.95
+
+Choose **Formulas → Math → AGGREGATE**. For invoice values in B2 through B50, try these examples.
+
+| Formula | Result |
+| --- | --- |
+| `=AGGREGATE(9,3,B2:B50)` | Sum visible amounts, skipping errors and nested summaries |
+| `=AGGREGATE(12,3,B2:B50)` | Median with the same exclusions |
+| `=AGGREGATE(14,7,B2:B50,2)` | Second-largest visible number, including nested results |
+| `=AGGREGATE(15,6,B2:B50/(A2:A50="Paid"),1)` | Smallest paid amount, ignoring division errors |
+
+The first argument selects one of Excel’s 19 operations. Codes 1–11 follow SUBTOTAL, 12 and 13 give median and mode, 14 and 15 give LARGE and SMALL, and 16–19 give inclusive and exclusive percentiles and quartiles. Codes 14–19 require a fourth argument for the rank, fraction or quartile.
+
+The second argument is 0–7. Start at 0 to skip nested SUBTOTAL and AGGREGATE results or 4 to include them. Add 1 to skip manually hidden rows and 2 to skip errors. Direct references exclude filtered rows. Calculated arrays lose the source rows’ visibility and nesting information. Use direct references for filter-aware results. The summary scan is limited to five million cells per formula.
 
 ## Click-triggered exits in Slides 0.94
 

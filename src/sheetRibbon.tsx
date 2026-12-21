@@ -880,6 +880,8 @@ export function SheetRibbon(p) {
                     "ISTEXT",
                   ],
                   Math: [
+                    "AGGREGATE",
+                    "SUBTOTAL",
                     "CONVERT",
                     "GESTEP",
                     "MODE.SNGL",

@@ -20,6 +20,16 @@ export async function worksheetFilter(p, dir, native) {
   for (const row of [2, 3, 6, 7]) ws.getRow(row).hidden = true;
   ws.getCell("B8").value = { formula: "SUBTOTAL(9,B2:B7)", result: 90 };
   ws.getCell("B9").value = { formula: "SUBTOTAL(109,B2:B7)", result: 50 };
+  ws.getCell("A10").value = "Visible median";
+  ws.getCell("B10").value = {
+    formula: "_xlfn.AGGREGATE(12,3,B2:B7)",
+    result: -1,
+  };
+  ws.getCell("A11").value = "Largest visible";
+  ws.getCell("B11").value = {
+    formula: "_xlfn.AGGREGATE(14,7,B2:B7,1)",
+    result: -1,
+  };
   const part = "xl/worksheets/sheet1.xml",
     zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer());
   zip.file(
@@ -44,6 +54,8 @@ export async function worksheetFilter(p, dir, native) {
   await load(source);
   await check("B8", 90);
   await check("B9", 50);
+  await check("B10", 25);
+  await check("B11", 30);
   await tab("Data");
   await cmd("Column filter");
   assert.equal(await label("Filter range").inputValue(), "A1:C7");
@@ -56,6 +68,8 @@ export async function worksheetFilter(p, dir, native) {
   await label("A1").focus();
   await cmd("Reapply");
   await check("B9", 26);
+  await check("B10", 26);
+  await check("B11", 26);
   async function saveWorkbook(name) {
     await label("Project name").fill(name);
     const dest = path.join(dir, name + ".xlsx");
@@ -82,11 +96,19 @@ export async function worksheetFilter(p, dir, native) {
   await home();
   await load(dest);
   await check("B8", 66);
+  assert.match(xml, /<f>_xlfn\.AGGREGATE\(14,7,B2:B7,1\)<\/f>/);
+  await check("B10", 26);
+  await check("B11", 26);
   await check("B9", 26);
   await tab("Data");
   await cmd("Clear saved filters");
   await check("B8", 186);
   await check("B9", 146);
+  await check("B10", 20);
+  await check("B11", 80);
+  console.log(
+    "AGGREGATE median and largest recalculated after XLSX import, editing, filtering, export and reopening",
+  );
   assert.equal(await label("A6").count(), 0);
   await cmd("Column filter");
   await label("Filter column").selectOption("2");
