@@ -24,7 +24,10 @@ export async function reportPackage(p, dir, native = false) {
 Clients = CONCATENATEX(VALUES(Sales[Client]),Sales[Client]," & ",Sales[Client],ASC)
 Low = COUNTROWS(FILTER(Sales, Sales[Amount] < 50))
 Year to date = TOTALYTD([Total],Sales[Day])
-December = CALCULATE([Total],DATESBETWEEN([Day],DATE(2023,12,1),DATE(2023,12,31)))`;
+December = CALCULATE([Total],DATESBETWEEN([Day],DATE(2023,12,1),DATE(2023,12,31)))
+Other status = CALCULATE([Total],Sales[Status] = "B")
+Visible B = CALCULATE(COUNTROWS(Sales),KEEPFILTERS([Status] = "B"))
+Client list = CALCULATE([Total],Sales[Client] IN {"Zoë","Pat"})`;
   const modelReport = {
     source: "Sales",
     ref: "A1:D4",
@@ -122,8 +125,22 @@ December = CALCULATE([Total],DATESBETWEEN([Day],DATE(2023,12,1),DATE(2023,12,31)
   assert.equal(await label("D2").inputValue(), "2");
   assert.equal(await label("E2").inputValue(), "40");
   assert.equal(await label("F2").inputValue(), "31");
+  assert.equal(await label("G2").inputValue(), "200");
+  assert.equal(await label("H2").inputValue(), "0");
+  assert.equal(await label("I2").inputValue(), "40");
+  console.log(
+    "DAX direct filters, KEEPFILTERS and IN refreshed in linked XLSX report",
+  );
   console.log(
     "DAX year boundary and December totals refreshed after XLSX reopen",
+  );
+  await save("XLSX with Omega reports", "FilteredSales");
+  const refreshed = new Excel.Workbook();
+  await refreshed.xlsx.readFile(path.join(dir, "FilteredSales.xlsx"));
+  const summary = refreshed.getWorksheet("Summary");
+  assert.deepEqual(
+    ["B2", "G2", "H2", "I2"].map((k) => summary.getCell(k).value),
+    [71, 200, 0, 40],
   );
   await p.locator(".sheetTabs").getByText("All sales").click();
   await click("Edit data model");

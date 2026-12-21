@@ -3,7 +3,11 @@ import { logical, vbaInteger } from "./vbaStatements";
 // Compile the shared grammar to closures. Only each editor's resolver can
 // access data. Deferred arguments allow row iterators and lazy IF branches.
 type Resolve = (name: string, args: Eval[] | null) => any;
-type Eval = ((resolve: Resolve) => any) & { variable?: string };
+type Eval = ((resolve: Resolve) => any) & {
+  variable?: string;
+  predicate?: string[];
+  keep?: Eval;
+};
 export function compileExpression(
   source: string,
   scalar?: (v: any) => any,
@@ -92,6 +96,17 @@ export function compileExpression(
         return typeof v === "boolean" ? !v : ~vbaInteger(v);
       };
     }
+    if (!scalar && t === "{") {
+      const items: Eval[] = [];
+      if (tokens[i] !== "}")
+        while (true) {
+          items.push(parse(0, depth + 1));
+          if (tokens[i] !== ",") break;
+          i++;
+        }
+      if (tokens[i++] !== "}") throw Error("Expected } after value list");
+      return (f) => f("@list", items);
+    }
     if (t === "-" || t === "+") {
       const a = scalar ? parse(4, depth + 1) : term(depth + 1);
       return (f) => (t === "-" ? -1 : 1) * unwrap(a(f));
@@ -136,7 +151,10 @@ export function compileExpression(
         i++;
       }
     if (tokens[i++] !== ")") throw Error("Expected ) after " + t);
-    return (f) => f(t, args);
+    const call: Eval = (f) => f(t, args);
+    if (!scalar && t.toUpperCase() === "KEEPFILTERS" && args.length === 1)
+      call.keep = args[0];
+    return call;
   }
   const priority = new Map([
     ["=", 1],
@@ -152,18 +170,23 @@ export function compileExpression(
     ["/", 4],
   ]);
   if (!scalar) {
+    priority.set("in", 1);
     priority.set("&&", 0.5);
     priority.set("||", 0.25);
   } else {
-    priority.set("like",1);
+    priority.set("like", 1);
     priority.set("^", 5);
     priority.set("\\", 3.75);
     priority.set("mod", 3.5);
     for (const [i, op] of ["imp", "eqv", "xor", "or", "and"].entries())
       priority.set(op, (i + 1) / 8);
   }
-  const operator = () => (scalar ? tokens[i]?.toLowerCase() : tokens[i]);
+  const operator = () =>
+    scalar || tokens[i]?.toLowerCase() === "in"
+      ? tokens[i]?.toLowerCase()
+      : tokens[i];
   function parse(min: number, depth: number): Eval {
+    const start = i;
     let v = term(depth);
     while ((priority.get(operator()) || 0) > min) {
       const op = operator();
@@ -183,6 +206,14 @@ export function compileExpression(
             : logical(a) || logical(right(f));
         }
         const b = unwrap(right(f));
+        if (op === "in") return f("@in", [() => a, () => b]);
+        if (
+          !scalar &&
+          priority.get(op) === 1 &&
+          typeof a === "string" &&
+          typeof b === "string"
+        )
+          return f("@textcompare", [() => a, () => b, () => op]);
         if (scalar) {
           if (priority.get(op) === 1)
             return f("@compare", [() => a, () => b, () => op]);
@@ -229,6 +260,24 @@ export function compileExpression(
         if (!Number.isFinite(result)) throw Error("Invalid arithmetic result");
         return result;
       };
+      // Keep the source fields for CALCULATE. A comparison is deferred until
+      // the report engine can evaluate it in each candidate row.
+      if (!scalar && priority.get(op) <= 1)
+        v.predicate = [
+          ...new Set(
+            tokens
+              .slice(start, i)
+              .filter(
+                (t, n, part) =>
+                  !(
+                    part[n - 1] === "(" &&
+                    /^(?:MAX|MIN|SUM|AVERAGE|COUNT|DISTINCTCOUNT)$/i.test(
+                      part[n - 2],
+                    )
+                  ) && /^(?:'(?:[^']|'')*'|[a-z_]\w*)?\[[^\]]+\]$/i.test(t),
+              ),
+          ),
+        ];
     }
     return v;
   }

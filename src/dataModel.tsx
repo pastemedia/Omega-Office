@@ -306,8 +306,10 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           ", ", [Customer], ASC). Use SUM, MIN, MAX, COUNT, COUNTA, COUNTBLANK,
           COUNTROWS, AVERAGE, DISTINCTCOUNT or DIVIDE. Reference earlier
           measures in brackets. For row calculations, use SUMX, AVERAGEX,
-          COUNTX, MINX, MAXX, RELATED and IF. Use FILTER inside CALCULATE to
-          narrow the current group. CALCULATETABLE filters table expressions.
+          COUNTX, MINX, MAXX, RELATED and IF. Try CALCULATE([Revenue],
+          Sales[Status] = "Paid"). Wrap the comparison in KEEPFILTERS to
+          intersect it with the current selection. Use {"Sales[Area] IN {\"East\", \"West\"}"}
+          for multiple values. CALCULATETABLE filters table expressions.
           Compare lists from the same column with INTERSECT or EXCEPT. UNION
           keeps duplicates. DISTINCT removes them. CONTAINSROW tests membership.
           Combine comparisons with {"&&"} or ||. Use TOPN for leading rows,

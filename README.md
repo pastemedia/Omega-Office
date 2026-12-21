@@ -1,4 +1,4 @@
-# Omega Office 0.90.0
+# Omega Office 0.91.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,22 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Direct DAX filters in Sheets 0.91
+
+In **Data → Data model**, enter a measure per line. For a Sales worksheet with Amount, Status and Client columns, try these expressions.
+
+```text
+Revenue = SUM(Sales[Amount])
+Paid = CALCULATE([Revenue], Sales[Status] = "Paid")
+Within selection = CALCULATE([Revenue], KEEPFILTERS(Sales[Status] = "Paid"))
+Key accounts = CALCULATE([Revenue], Sales[Client] IN {"Alex","Sam"})
+Large orders = COUNTROWS(CALCULATETABLE(Sales, Sales[Amount] > AVERAGE(Sales[Amount])))
+```
+
+Paid replaces the current Status selection. Within selection intersects it with Paid. Independent groups and matrix columns still apply. IN also accepts a variable holding a list or a one-column projection. Text comparisons ignore case. Use **XLSX with Omega reports** to retain the definitions for refresh in Omega.
+
+Direct filters use source columns. KEEPFILTERS currently accepts a comparison or a logical combination of comparisons. Nested direct filters can replace independent earlier conditions. Mixed table filters, multi-column tuple membership, related-table predicates and full DAX context transition remain limited. Omega report definitions are separate from native Power Pivot binary models.
 
 ## Ranked worksheet filters in Sheets 0.90
 

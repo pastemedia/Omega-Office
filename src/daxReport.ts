@@ -206,10 +206,18 @@ export function report(data, values, cfg) {
   function compute(rows, grouped: boolean, partitioned: boolean) {
     const groupCol = linked ? undefined : cfg.group;
     const splitCol = matrix && cfg.split < 100 ? cfg.split : undefined;
-    function peers(col: number, selected: boolean) {
-      const source = !selected && cfg.filter === col ? allRows : fact.rows;
-      const keepGroup = grouped && col !== groupCol;
-      const keepSplit = partitioned && col !== splitCol;
+    function peers(col: number | Set<number>, selected: boolean) {
+      const replaces = (field) =>
+        typeof col === "number" ? col === field : col.has(field);
+      const source = !selected && replaces(cfg.filter) ? allRows : fact.rows;
+      const keepGroup = grouped && !replaces(groupCol);
+      const keepSplit = partitioned && !replaces(splitCol);
+      if (
+        source === fact.rows &&
+        keepGroup === grouped &&
+        keepSplit === partitioned
+      )
+        return rows;
       if (!keepGroup && !keepSplit) return source;
       const groupKey = (r) =>
         norm(
@@ -227,6 +235,13 @@ export function report(data, values, cfg) {
       );
     }
 
+    // A nested CALCULATE may replace one outer condition but must keep
+    // filters on independent fields, including a matrix's other axis.
+    type Predicate = { fields: number[]; matches: (item: any[]) => boolean };
+    const directScopes = new WeakMap<
+      object,
+      { replaced: Set<number>; predicates: Predicate[] }
+    >();
     const prior = new Map();
     return measures.map(([label], index) => {
       function evaluate(
@@ -247,6 +262,52 @@ export function report(data, values, cfg) {
           if (--budget < 0)
             throw Error("Simplify the report or reduce the range.");
           const fn = token.toUpperCase();
+          if (fn === "@TEXTCOMPARE") {
+            const a = params[0](resolve).toLowerCase(),
+              b = params[1](resolve).toLowerCase();
+            spend(a.length + b.length);
+            switch (params[2](resolve)) {
+              case "=":
+                return a === b;
+              case "<>":
+                return a !== b;
+              case "<":
+                return a < b;
+              case ">":
+                return a > b;
+              case "<=":
+                return a <= b;
+              case ">=":
+                return a >= b;
+            }
+          }
+          if (fn === "@LIST") {
+            const keys = new Set();
+            for (const p of params) {
+              const x = p(resolve);
+              if (x != null && typeof x === "object")
+                throw Error("IN lists require scalar values");
+              spend(typeof x === "string" ? x.length + 1 : 1);
+              keys.add(norm(x));
+            }
+            return { keys };
+          }
+          if (fn === "@IN") {
+            const x = params[0](resolve),
+              list = params[1](resolve);
+            if (x != null && typeof x === "object")
+              throw Error("IN expects a scalar value");
+            if (list?.keys instanceof Set) return list.keys.has(norm(x));
+            if (Number.isInteger(list?.projection))
+              return setOperation(
+                "CONTAINSROW",
+                [list, x],
+                fact.fields.length,
+                norm,
+                spend,
+              );
+            throw Error("IN expects a value list or a single-column table");
+          }
           if (fn === "@LET" && params) {
             const bindings = new Map(locals);
             const nested = evaluate(row, scope, limit, depth + 1, bindings);
@@ -533,8 +594,75 @@ export function report(data, values, cfg) {
               throw Error(
                 "Use " + fn + "(expression, FILTER(Source, condition))",
               );
+            const conditions: Predicate[] = [],
+              tables = [],
+              replace = new Set<number>();
+            for (const arg of params.slice(1)) {
+              const condition = arg.keep ?? arg;
+              if (!condition.predicate) {
+                if (arg.keep)
+                  throw Error("KEEPFILTERS expects a direct column comparison");
+                tables.push(arg);
+                continue;
+              }
+              if (!condition.predicate.length)
+                throw Error(
+                  "A filter condition must reference a source column",
+                );
+              const fields: number[] = [];
+              for (const field of condition.predicate) {
+                const col = resolve(field, null)?.col;
+                if (!Number.isInteger(col))
+                  throw Error(
+                    "Filter conditions require source columns. Save measures in VAR first.",
+                  );
+                fields.push(col);
+                if (!arg.keep) replace.add(col);
+              }
+              // Aggregate bounds, e.g. [Day] = MAX([Day]), refer to the
+              // original context and are constant throughout the row scan.
+              const bounds = new Map();
+              conditions.push({
+                fields,
+                matches(item) {
+                  const context = forRow(item);
+                  const result = condition((name, args) => {
+                    if (
+                      args &&
+                      /^(?:MAX|MIN|SUM|AVERAGE|COUNT|DISTINCTCOUNT)$/i.test(
+                        name,
+                      )
+                    ) {
+                      if (!bounds.has(args))
+                        bounds.set(args, resolve(name, args));
+                      return bounds.get(args);
+                    }
+                    return context(name, args);
+                  });
+                  if (typeof result !== "boolean")
+                    throw Error("Expected a Boolean filter condition");
+                  return result;
+                },
+              });
+            }
+            const outer = directScopes.get(scope);
+            const inherited =
+              outer?.predicates.filter(
+                (p) => !p.fields.every((col) => replace.has(col)),
+              ) ?? [];
+            const replaced = new Set([...(outer?.replaced ?? []), ...replace]);
+            const canExpand = scope === rows || !!outer;
             let subset = scope;
-            for (const filter of params.slice(1)) {
+            if (canExpand && replace.size) {
+              subset = peers(replaced, false);
+              if (inherited.length) {
+                spend(subset.length);
+                subset = subset.filter((item) =>
+                  inherited.every((p) => p.matches(item)),
+                );
+              }
+            }
+            for (const filter of tables) {
               const result = filter(forScope(subset));
               if (!Array.isArray(result?.rows))
                 throw Error("Use FILTER as the CALCULATE filter");
@@ -556,6 +684,17 @@ export function report(data, values, cfg) {
                 spend(result.rows.length);
                 subset = Array.from(new Set(result.rows));
               }
+            }
+            if (conditions.length) {
+              spend(subset.length);
+              subset = subset.filter((item) =>
+                conditions.every((p) => p.matches(item)),
+              );
+              if (canExpand && !tables.length)
+                directScopes.set(subset, {
+                  replaced,
+                  predicates: [...inherited, ...conditions],
+                });
             }
             const answer = params[0](forScope(subset));
             if (fn === "CALCULATETABLE" && !Array.isArray(answer?.rows))

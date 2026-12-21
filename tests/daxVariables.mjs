@@ -23,6 +23,68 @@ try {
       measures,
       ...cfg,
     });
+  const direct = model(`Total = SUM(Sales[Net])
+East = CALCULATE([Total], Sales[Area] = "east")
+Within = CALCULATE([Total], KEEPFILTERS(Sales[Area] = "EAST"))
+Big = CALCULATE([Total], [Net] >= 100, [Buyer] <> "Pat")
+Orders = COUNTROWS(CALCULATETABLE(Sales, Sales[Buyer] IN {"alex","PAT"}))
+Repeat = VAR names = {"Sam","Lin"} RETURN CALCULATE([Total], [Buyer] IN names)
+Cross = CALCULATE([Total], 'Sales'[Area] = "West" || [Net] >= 200)
+Bound = VAR floor = 60 RETURN CALCULATE([Total], [Net] >= floor && [Net] < 200)`);
+  assert.deepEqual(direct.slice(1), [
+    ["West", 150, 520, null, 120, 2, null, 610, 120],
+    ["East", 520, 520, 520, 230, 1, 290, 610, 60],
+    ["Grand total", 670, 520, 520, 350, 3, 290, 610, 180],
+  ]);
+  const restricted = model(
+    `Total = SUM([Net])
+Alternate = CALCULATE([Total], [Area] IN {"West","Missing"})
+Retain = CALCULATE([Total], KEEPFILTERS([Area] IN {"West"}))`,
+    { filter: 0, match: '"east"' },
+  );
+  assert.deepEqual(restricted.slice(1), [
+    ["East", 520, 150, null],
+    ["Grand total", 520, 150, null],
+  ]);
+  const matrixFilter = model(
+    'West = CALCULATE(SUM([Net]), Sales[Area]="West")',
+    { group: 1, split: 0 },
+  );
+  assert.deepEqual(matrixFilter.at(-1), ["Grand total", 150, 150, 150]);
+  assert.deepEqual(matrixFilter[1], ["Alex", 150, null, 150]);
+  assert.equal(
+    model("N = COUNTROWS(FILTER(Sales, [Net] IN {30,120}))").at(-1)[1],
+    2,
+  );
+  assert.equal(
+    model(
+      "N = VAR buyers = VALUES([Buyer]) RETURN COUNTROWS(FILTER(Sales, [Buyer] IN buyers))",
+    ).at(-1)[1],
+    5,
+  );
+  assert.throws(() => model("N = CALCULATE(SUM([Net]), 1=1)"), /source column/);
+  assert.throws(
+    () => model("N = CALCULATE(SUM([Net]), [Area] IN 12)"),
+    /value list/,
+  );
+  assert.throws(
+    () => model("N = CALCULATE(SUM([Net]), [Area] IN {1,2)"),
+    /Expected }/,
+  );
+  console.log(
+    "DAX Boolean filters, KEEPFILTERS, IN sets, variables, matrix axes and selection replacement passed",
+  );
+  const nestedFilters = model(`Total = SUM([Net])
+Largest = CALCULATE([Total], [Net]=MAX([Net]))
+West = CALCULATE(CALCULATE([Total],[Area]="West"),[Area]="East")
+Same = CALCULATE(CALCULATE([Total],KEEPFILTERS([Area]="West")),[Area]="East")
+Large West = CALCULATE(CALCULATE([Total],[Area]="West"),[Net]>100,[Area]="East")
+Over mean = CALCULATE([Total],[Net]>AVERAGE([Net]))`);
+  assert.deepEqual(nestedFilters.slice(1), [
+    ["West", 150, 120, 150, null, 120, 120],
+    ["East", 520, 460, 150, null, 120, 460],
+    ["Grand total", 670, 460, 150, null, 120, 460],
+  ]);
   const scalar = (expr) => model("Result = " + expr).at(-1)[1];
   for (const [expr, expected] of [
     ["DATE(2024,2,29)", 45351],
