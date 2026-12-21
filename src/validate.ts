@@ -26,6 +26,29 @@ export function validate(p) {
   if (!p.type) {
     valid(typeof d.html === "string");
     d.html = clean(d.html);
+    for (const k of ["pageBorder", "pageColor"])
+      if (d[k] != null)
+        valid(/^#[a-f0-9]{6}$/i.test(d[k]) && typeof d[k] === "string");
+    if (d.watermark != null)
+      valid(typeof d.watermark === "string" && d.watermark.length <= 80);
+    if (d.parts != null)
+      valid(
+        Array.isArray(d.parts) &&
+          d.parts.length <= 100 &&
+          d.parts.every(
+            (p) => typeof p?.name === "string" && typeof p.text === "string",
+          ),
+      );
+    if (d.sources != null)
+      valid(
+        Array.isArray(d.sources) &&
+          d.sources.length <= 500 &&
+          d.sources.every((s) =>
+            ["author", "year", "title", "publisher"].every(
+              (k) => typeof s?.[k] === "string",
+            ),
+          ),
+      );
     if (d.lang)
       valid(
         typeof d.lang === "string" &&

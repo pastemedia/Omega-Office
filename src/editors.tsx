@@ -1,3 +1,5 @@
+import { LineGutter } from "./lineGutter";
+import { pageArt } from "./pageArt";
 import { usePrintSections } from "./pagination";
 import { Diagram, Timing, animateItem } from "./diagram";
 import { WorkbookFind } from "./checks";
@@ -86,6 +88,10 @@ const cssString = (s) =>
     .join("");
 export function Writer({ data, update, name, notice, send, openFile }) {
   const [mode, show] = useState("References");
+  const [view, setView] = useState("Print"),
+    [grid, setGrid] = useState(false),
+    [marks, setMarks] = useState(false),
+    [split, setSplit] = useState(false);
   const [zoom, setZoom] = useState(1),
     [focus, setFocus] = useState(false),
     [ruler, setRuler] = useState(true);
@@ -208,6 +214,15 @@ export function Writer({ data, update, name, notice, send, openFile }) {
           review,
           reviewMode,
           bookMode,
+          view,
+          setView,
+          grid,
+          setGrid,
+          marks,
+          setMarks,
+          split,
+          setSplit,
+          name,
           width,
           send,
           openFile,
@@ -293,7 +308,12 @@ export function Writer({ data, update, name, notice, send, openFile }) {
           onScroll={() => setBar(null)}
           onMouseDown={() => setBar(null)}
         >
-          {ruler && !focus && <Rulers {...{ width, height, zoom }} />}
+          {data.lineNumbers && view === "Print" && !focus && (
+            <LineGutter el={el} html={data.html} zoom={zoom} />
+          )}
+          {ruler && !focus && view === "Print" && (
+            <Rulers {...{ width, height, zoom }} />
+          )}
           {data.toc && (
             <div
               className="pageextras"
@@ -304,7 +324,12 @@ export function Writer({ data, update, name, notice, send, openFile }) {
             />
           )}
           <div
-            className="page"
+            className={[
+              "page",
+              "wr" + view,
+              grid ? "wrGrid" : "",
+              marks ? "wrMarks" : "",
+            ].join(" ")}
             lang={data.lang || "en"}
             data-heading={data.header || ""}
             data-footer={data.footer || ""}
@@ -316,7 +341,7 @@ export function Writer({ data, update, name, notice, send, openFile }) {
                 toggle(true);
               }
             }}
-            contentEditable
+            contentEditable={view !== "Read"}
             suppressContentEditableWarning
             onPaste={(e) => {
               e.preventDefault();
@@ -341,7 +366,7 @@ export function Writer({ data, update, name, notice, send, openFile }) {
               }
             }}
             onInput={sync}
-            style={{ ...layout, zoom }}
+            style={{ ...layout, ...pageArt(data), zoom }}
             spellCheck
           />
           {!!annotations.children.length && (
@@ -351,6 +376,15 @@ export function Writer({ data, update, name, notice, send, openFile }) {
             />
           )}
         </div>
+        {split && !focus && (
+          <section className="stage wrSplit" aria-label="Second document view">
+            <div
+              className="page"
+              style={{ ...layout, ...pageArt(data), zoom: 0.65 }}
+              dangerouslySetInnerHTML={{ __html: data.html }}
+            />
+          </section>
+        )}
         {!focus && panel && review && (
           <Review {...{ data, update, el, cmd, notice, range }} />
         )}

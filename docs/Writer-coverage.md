@@ -1,0 +1,19 @@
+# Omega Writer 0.32 command coverage
+
+The ten tabs organize Writer's own commands. Use the Omega project format for continued editing, including sources, Quick Parts, index marks and review history. Save a separate DOCX when exchanging an editable document. The commands below run locally. Installed speech voices vary by device.
+
+| Tab | Available in this build | Limits and missing commands |
+| --- | --- | --- |
+| Home | Clipboard, two-click Format Painter, case conversion, basic text effects, font and paragraph formatting, paragraph marks, alphabetical paragraph sorting, paragraph borders and shading, heading previews, search and replace | Paste uses plain text from the button. No full paste gallery, multilevel list designer, complete style gallery or Office add-ins. Painter applies common character attributes. |
+| Insert | Cover and blank pages, breaks, table tools, pictures, four shapes, process diagram, bar chart, links, comments, bookmarks, header, footer, numbering, text box, WordArt, Quick Parts, signature line, date, drop cap, equation templates and symbols | Shapes are images. Charts, process diagrams and text boxes use editable tables. WordArt and signature lines use formatted text. No embedded workbook, 3D model, native SmartArt, Office icon library, screenshot capture, online media, OLE or certificate signing. |
+| Design | Themes, linked styles, five body presets, spacing, page color, simple border, text watermark | Uniform solid page borders. Writer exports a centered transparent watermark image in the header. Third-party watermarks may differ. No full effect gallery or global template defaults. |
+| Layout | Paper, margins, orientation, columns, breaks, paragraph controls, hyphenation, line numbering, selected picture controls | The continuous editor estimates up to 5,000 text lines, excluding tables. DOCX requests numbering restarted on each page. Complex floating objects, layering, grouping, selection pane and exact Word pagination remain incomplete. |
+| References | Contents, footnotes, bookmarks, captions, references, basic book source manager with APA, MLA and Chicago presets, bibliography, figure list, marked index and authority lists | Generated citations and lists are snapshots. Index and authority lists omit page locators. No live Word citation database, full style rules, endnote management or online research. |
+| Mailings | CSV and XLSX merge, preview, batch output, address blocks and three-column label tables | Envelope creates an address layout on the current paper. No printer feed controls, label vendor catalog, full rules or recipient query editor. |
+| Review | Spelling, grammar and accessibility tools, comments, revisions, comparison, statistics and read aloud with an installed local voice | No full thesaurus, translation engine, enterprise permissions, restricted editing, coauthor blocking or ink review. Read mode is a display choice and provides no access control. |
+| View | Read, print, web and draft modes, book preview, outline, focus, ruler, grid, zoom and split view | Split view uses a read-only mirror. No independent document windows, synchronized two-document scrolling, complete immersive reader, Word macro host or SharePoint integration. |
+| File and Help | Project information, local save, export, printing and shortcut help | No complete compatibility inspector, encrypted document protection or searchable help library. |
+
+## Regression coverage
+
+The desktop and Windows scenario in tests/writer32.mjs creates a letterhead, exercises line numbering, read and split modes, inserts a cover and bibliography, exports DOCX, inspects the document and header XML, then reopens the file and checks the page design. This is a targeted integration test. It does not certify every command, compare rendering against Microsoft Word, or exercise physical printers and audio hardware.

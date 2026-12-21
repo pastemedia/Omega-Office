@@ -346,3 +346,190 @@
     }
   }
 }
+.wxShade {
+  position: fixed;
+  inset: 0;
+  background: #10244042;
+  display: grid;
+  place-items: center;
+  z-index: 1000;
+}
+.wxDialog {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  width: min(440px, 92vw);
+  max-height: 80vh;
+  overflow: auto;
+  background: var(--panel);
+  box-shadow: 0 12px 55px #10244038;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.wxDialog header {
+  justify-content: space-between;
+}
+.wxDialog h2,
+.wxDialog p {
+  margin: 0;
+}
+.wxDialog label {
+  display: grid;
+  gap: 6px;
+  text-transform: capitalize;
+}
+.wxDialog label input,
+.wxDialog textarea {
+  width: 100%;
+  text-transform: none;
+}
+.wxDialog .row span {
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.wxSymbols {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  font-size: 19px;
+}
+.wxSymbols button {
+  justify-content: center;
+}
+@media screen {
+  .wrStrip {
+    scrollbar-color: var(--sub) var(--side);
+  }
+  .wrGroup[aria-label="Formatting"] > div {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 1px;
+  }
+  .wrGroup[aria-label="Formatting"] .wrAction {
+    flex-direction: row;
+    white-space: nowrap;
+    min-height: 30px;
+    max-width: none;
+    align-items: center;
+    gap: 4px;
+  }
+  .wrGroup[aria-label="Formatting"] svg {
+    width: 17px;
+    height: 17px;
+  }
+  .wrStrip .wrStyle {
+    padding: 5px 7px;
+  }
+  .wrStrip .wrGroup {
+    padding: 0 8px;
+  }
+  .page.wrWeb,
+  .page.wrDraft {
+    width: 100% !important;
+    padding: 26px !important;
+    margin: 0;
+    min-height: 100% !important;
+    outline: none !important;
+    column-count: 1 !important;
+  }
+  .wrDraft img,
+  .wrDraft:before,
+  .wrDraft:after,
+  .wrWeb:before,
+  .wrWeb:after {
+    display: none;
+  }
+  .page.wrDraft {
+    font-family: monospace !important;
+    background: #fff !important;
+  }
+  .page.wrRead {
+    font-size: 15pt !important;
+    line-height: 1.8 !important;
+    user-select: text;
+  }
+  .page.wrGrid {
+    background-image:
+      linear-gradient(#3b82f621 1px, transparent 1px),
+      linear-gradient(90deg, #3b82f621 1px, transparent 1px) !important;
+    background-size: 20px 20px !important;
+    background-repeat: repeat !important;
+  }
+  .wrMarks :is(p, h1, h2, h3, h4, h5, h6, li):after {
+    content: " ¶";
+    color: #4073bd;
+    pointer-events: none;
+    font-size: 12px;
+  }
+  .wrSplit {
+    border-left: 3px solid var(--line);
+  }
+  .wrSplit .page {
+    pointer-events: none;
+  }
+}
+@media print {
+  .wrSplit,
+  .wxShade {
+    display: none !important;
+  }
+}
+.manuscriptStage {
+  position: relative;
+}
+.wxGutter {
+  position: absolute;
+  top: 0;
+  width: 30px;
+  color: #657087;
+  z-index: 1;
+  pointer-events: none;
+}
+.wxGutter span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  font: 11px monospace;
+}
+@media print {
+  .wxGutter {
+    display: none;
+  }
+}
+@media screen {
+  .wrGroup[aria-label="Page & text"] > div,
+  .wrGroup[aria-label="Formatting"] > div {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(3, 24px);
+    grid-template-columns: unset;
+    gap: 1px;
+  }
+  .wrGroup:is([aria-label="Page & text"], [aria-label="Formatting"]) .wrAction {
+    flex-direction: row;
+    white-space: nowrap;
+    min-height: 23px;
+    max-width: none;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+  }
+  .wrGroup[aria-label="Page & text"] svg {
+    width: 16px;
+    height: 16px;
+  }
+  .wrStrip:has([aria-label="Page & text"]) .wrGroup:not(:last-child) .wrAction {
+    width: 58px;
+    padding: 4px 1px;
+  }
+  .wrStrip:has([aria-label="Page & text"]) .wrGroup {
+    padding: 0 5px;
+  }
+}
+@media screen and (max-width: 1530px) {
+  .wrStrip .wrblockquote {
+    display: none;
+  }
+  .wrStrip .wrGroup {
+    padding: 0 6px;
+  }
+}

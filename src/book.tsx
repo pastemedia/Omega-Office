@@ -1,3 +1,4 @@
+import { pageArt } from "./pageArt";
 import { Frames, flowFrames, overlaps } from "./frames";
 import React, { useEffect, useRef, useState } from "react";
 import { manuscript, fallbacks, parse } from "./review";
@@ -289,7 +290,8 @@ export function Book({ data, update, close, name, notice }) {
           Object.assign(block.style, {
             width: mm(w),
             height: mm(h),
-            background: opts.paper,
+            ...pageArt(data),
+            backgroundColor: data.pageColor || opts.paper,
             padding: [
               opts.top + opts.bleed,
               (even ? opts.inside : opts.outside) + opts.bleed,

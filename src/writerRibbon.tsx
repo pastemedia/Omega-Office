@@ -1,3 +1,4 @@
+import { WriterExtras } from "./writerExtras";
 import React, { useState, useRef } from "react";
 import {
   Clipboard,
@@ -677,6 +678,7 @@ export function WriterRibbon(props) {
               </Group>
             </>
           )}
+          <WriterExtras {...props} tab={tab} button={button} />
         </div>
       )}
       <Writing {...props} mode={mode} set={set} />

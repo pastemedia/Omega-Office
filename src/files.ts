@@ -1,3 +1,4 @@
+import { stamp } from "./pageArt";
 import { refreshLinks, resolved } from "./styleLinks";
 import { rectangle } from "./ranges";
 import { richWord, hex } from "./wordImport";
@@ -234,6 +235,16 @@ export async function openFile(file: File) {
         "text/xml",
       );
       const tag = (n) => xml.getElementsByTagNameNS("*", n)[0];
+      const color = tag("background")?.getAttribute("w:color");
+      if (/^[a-f0-9]{6}$/i.test(color || "")) layout.pageColor = "#" + color;
+      const edge = tag("pgBorders")?.getElementsByTagNameNS("*", "top")[0];
+      const border = edge?.getAttribute("w:color");
+      if (
+        /^[a-f0-9]{6}$/i.test(border || "") &&
+        !["nil", "none"].includes(edge.getAttribute("w:val"))
+      )
+        layout.pageBorder = "#" + border;
+      if (tag("lnNumType")) layout.lineNumbers = true;
       layout.columns = Math.min(3, +tag("cols")?.getAttribute("w:num") || 1);
       const relsDoc = new DOMParser().parseFromString(
         (await zip.file("word/_rels/document.xml.rels")?.async("string")) ||
@@ -261,6 +272,13 @@ export async function openFile(file: File) {
           await f.async("string"),
           "text/xml",
         );
+        if (part === "header") {
+          const art = Array.from(x.getElementsByTagNameNS("*", "docPr")).find(
+            (n) => n.getAttribute("name") === "OmegaWatermark",
+          );
+          if (art)
+            layout.watermark = (art.getAttribute("descr") || "").slice(0, 80);
+        }
         if (part === "footer" && type === "default") {
           const codes =
             Array.from(
@@ -866,6 +884,23 @@ export async function word(d: any, reviewer = "") {
       flush();
       options = {
         style: n.dataset.namedStyle || undefined,
+        border:
+          n.style.borderStyle === "solid" && hex(n.style.borderColor)
+            ? Object.fromEntries(
+                ["top", "bottom", "left", "right"].map((k) => [
+                  k,
+                  {
+                    color: hex(n.style.borderColor),
+                    style: D.BorderStyle.SINGLE,
+                    size: 8,
+                    space: 6,
+                  },
+                ]),
+              )
+            : undefined,
+        shading: hex(n.style.backgroundColor)
+          ? { type: D.ShadingType.CLEAR, fill: hex(n.style.backgroundColor) }
+          : undefined,
         keepNext: override("breakAfter", "avoid"),
         keepLines: override("breakInside", "avoid"),
         pageBreakBefore: override("breakBefore", "page"),
@@ -1066,8 +1101,49 @@ export async function word(d: any, reviewer = "") {
     characterSpacing: Math.round((d.tracking ?? 0) * 15),
   });
   flush();
+  const art = d.watermark
+    ? new Uint8Array(await (await fetch(stamp(d.watermark))).arrayBuffer())
+    : null;
+  const header = (text) =>
+    new D.Header({
+      children: [
+        new D.Paragraph({
+          children: [
+            new D.TextRun(text),
+            ...(art
+              ? [
+                  new D.ImageRun({
+                    type: "png",
+                    data: art,
+                    altText: {
+                      name: "OmegaWatermark",
+                      title: "Watermark",
+                      description: d.watermark,
+                    },
+                    transformation: { width: 610, height: 610 },
+                    floating: {
+                      behindDocument: true,
+                      allowOverlap: true,
+                      wrap: { type: D.TextWrappingType.NONE },
+                      horizontalPosition: {
+                        relative: D.HorizontalPositionRelativeFrom.PAGE,
+                        align: D.HorizontalPositionAlign.CENTER,
+                      },
+                      verticalPosition: {
+                        relative: D.VerticalPositionRelativeFrom.PAGE,
+                        align: D.VerticalPositionAlign.CENTER,
+                      },
+                    },
+                  }),
+                ]
+              : []),
+          ],
+        }),
+      ],
+    });
   const packed = await D.Packer.toBlob(
     new D.Document({
+      background: d.pageColor ? { color: d.pageColor.slice(1) } : undefined,
       styles: Object.fromEntries(
         ["paragraph", "character"].map((kind) => [
           kind + "Styles",
@@ -1176,25 +1252,33 @@ export async function word(d: any, reviewer = "") {
                 ]
               : content,
           headers:
-            part.running || d.header || d.titlePage
+            part.running || d.header || d.titlePage || art
               ? {
-                  first: d.titlePage
-                    ? new D.Header({
-                        children: [new D.Paragraph(d.firstHeader || "")],
-                      })
-                    : undefined,
-                  default: new D.Header({
-                    children: [
-                      new D.Paragraph({ text: part.running || d.header || "" }),
-                    ],
-                  }),
+                  first: d.titlePage ? header(d.firstHeader || "") : undefined,
+                  default: header(part.running || d.header || ""),
                 }
               : undefined,
           properties: {
             type: part.type,
+            lineNumbers: d.lineNumbers
+              ? { countBy: 1, restart: D.LineNumberRestartFormat.NEW_PAGE }
+              : undefined,
             titlePage: !i && d.titlePage,
             column: { count: part.columns ?? 1, space: 390, equalWidth: true },
             page: {
+              borders: d.pageBorder
+                ? Object.fromEntries(
+                    ["Top", "Right", "Bottom", "Left"].map((side) => [
+                      "pageBorder" + side,
+                      {
+                        style: D.BorderStyle.SINGLE,
+                        size: 12,
+                        space: 16,
+                        color: d.pageBorder.slice(1),
+                      },
+                    ]),
+                  )
+                : undefined,
               pageNumbers:
                 i && part.restart
                   ? {

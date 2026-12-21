@@ -269,6 +269,29 @@ export async function richWord(zip, xml, m, layout) {
     const indent = all(pp, "ind")[0],
       spacing = all(pp, "spacing")[0],
       paragraph: any = {};
+    const box = all(pp, "pBdr")[0];
+    const edges = box
+      ? ["left", "top", "right", "bottom"].map((k) => all(box, k)[0])
+      : [];
+    if (
+      edges.length &&
+      edges.every(
+        (e) =>
+          e?.getAttribute("w:val") === "single" &&
+          e.getAttribute("w:color") === edges[0].getAttribute("w:color"),
+      )
+    ) {
+      const color = edges[0].getAttribute("w:color");
+      if (/^[a-f0-9]{6}$/i.test(color)) {
+        paragraph.border = "1pt solid #" + color;
+        paragraph.padding = "6pt";
+      }
+    }
+    const shade = Array.from<Element>(pp?.children || [])
+      .find((e) => e.localName === "shd")
+      ?.getAttribute("w:fill");
+    if (/^[a-f0-9]{6}$/i.test(shade || ""))
+      paragraph.backgroundColor = "#" + shade;
     const widow = all(pp, "widowControl")[0];
     if (widow) {
       const lines = ["0", "off", "false"].includes(widow.getAttribute("w:val"))

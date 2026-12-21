@@ -1,4 +1,4 @@
-# Omega Office 0.31.0
+# Omega Office 0.32.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,12 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.32
+
+Writer adds page backgrounds, text watermarks, page and paragraph borders, line numbers, Format Painter, case conversion, paragraph sorting, reusable text, basic citation management, address layouts, additional document views and local read aloud. See [Writer command coverage](docs/Writer-coverage.md) for the supported formats and limitations.
+
+Use **Design → Watermark** to add a short label. **Home → Format Painter** copies common formatting from the cursor position. Select destination text and click the same command again. In **References → Manage sources**, add a book and choose Cite. Use **Bibliography** to insert an editable snapshot.
 
 ## What's new in 0.31
 
