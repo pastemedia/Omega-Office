@@ -115,6 +115,39 @@ export function Book({ data, update, close, name, notice }) {
   }
   const w = width + 2 * opts.bleed,
     h = height + 2 * opts.bleed;
+  const [editing, edit] = useState(false),
+    [press, profile] = useState("rgb"),
+    [saving, saveState] = useState(false);
+  const caret = useRef<{ index: number; offset: number; top: number }>(null);
+  function commitText(e) {
+    const n = e.target as HTMLElement;
+    if (!editing || n.dataset.editBlock == null || e.nativeEvent?.isComposing)
+      return;
+    const host = surface.current,
+      index = Number(n.dataset.editBlock);
+    const fragments = Array.from(
+      host.querySelectorAll<HTMLElement>('[data-edit-block="' + index + '"]'),
+    );
+    const root = parse(data.html),
+      original = root.children[index];
+    if (!original) return;
+    const sel = getSelection();
+    const before = document.createRange();
+    before.selectNodeContents(n);
+    if (sel.rangeCount && n.contains(sel.focusNode))
+      before.setEnd(sel.focusNode, sel.focusOffset);
+    const offset =
+      fragments
+        .slice(0, fragments.indexOf(n))
+        .reduce((v, b) => v + b.textContent.length, 0) +
+      before.toString().length;
+    caret.current = { index, offset, top: host.parentElement.scrollTop };
+    original.textContent = fragments.map((f) => f.textContent).join("");
+    if (!original.textContent) original.append(document.createElement("br"));
+    update({ ...data, html: root.innerHTML });
+  }
+  const [masterName, titleMaster] = useState("");
+  const masters = Array.isArray(opts.templates) ? opts.templates : [];
   const surface = useRef<HTMLDivElement>(null);
   const [status, set] = useState("Composing pages…"),
     [ready, enable] = useState(false);
@@ -125,6 +158,21 @@ export function Book({ data, update, close, name, notice }) {
     enable(false);
     async function compose() {
       const root = manuscript(data);
+      root
+        .querySelectorAll("[data-edit-block]")
+        .forEach((n) => n.removeAttribute("data-edit-block"));
+      if (editing) {
+        let index = 0;
+        for (const n of Array.from(root.children) as HTMLElement[]) {
+          if (n.hasAttribute("data-contents")) continue;
+          if (
+            n.matches("p,h1,h2,h3,h4,h5,h6,blockquote,pre") &&
+            (!n.children.length || n.innerHTML === "<br>")
+          )
+            n.dataset.editBlock = String(index);
+          index++;
+        }
+      }
       list(
         Array.from(root.children)
           .filter((n) => n.tagName === "H1")
@@ -143,10 +191,13 @@ export function Book({ data, update, close, name, notice }) {
       await document.fonts.ready;
       if (!active) return;
       const map = [];
-      const numberOf = (i: number) =>
-        folioText((data.pageStart ?? 1) + i - 1, data.pageFormat ?? "decimal");
       function layout() {
         host.replaceChildren();
+        let initial = Number(data.pageStart ?? 1),
+          first = 1,
+          format = data.pageFormat ?? "decimal",
+          sectionTitle = "";
+        const numberOf = (i: number) => folioText(initial + i - first, format);
         let body,
           foot,
           count = 0,
@@ -177,14 +228,18 @@ export function Book({ data, update, close, name, notice }) {
               ? ""
               : even
                 ? opts.left
-                : opts.running && chapter
-                  ? chapter
-                  : opts.right;
+                : sectionTitle ||
+                  (opts.running && chapter ? chapter : opts.right);
+          if (sectionTitle && opts.master !== "Minimal")
+            head.textContent = sectionTitle;
           body = document.createElement("div");
           body.className = "typeset";
           Object.assign(body.style, {
             fontFamily: (data.font || "Georgia") + "," + fallbacks,
             fontSize: (data.points || 11) + "pt",
+            columnCount: opts.frames === 2 ? 2 : "auto",
+            columnGap: "7mm",
+            columnFill: "auto",
             lineHeight: data.spacing ?? 1.5,
             letterSpacing: (data.tracking ?? 0) + "px",
           });
@@ -251,6 +306,21 @@ export function Book({ data, update, close, name, notice }) {
               (kind === "Even page" && count % 2 === 1)
             )
               page();
+            const restart = n.dataset.restart;
+            if (restart && /^\d{1,5}$/.test(restart)) {
+              initial = Number(restart);
+              first = count;
+              format = n.dataset.numberFormat || "decimal";
+              body.parentElement.querySelector(".folio").textContent = [
+                data.footer,
+                numberOf(count),
+              ]
+                .filter(Boolean)
+                .join("   ·   ");
+            }
+            sectionTitle = n.dataset.running || "";
+            if (sectionTitle && opts.master !== "Minimal")
+              body.previousElementSibling.textContent = sectionTitle;
             continue;
           }
           if (n.tagName === "H1") {
@@ -440,6 +510,51 @@ export function Book({ data, update, close, name, notice }) {
         });
       }
       const count = layout();
+      if (editing) {
+        host.querySelectorAll<HTMLElement>("[data-edit-block]").forEach((n) => {
+          n.contentEditable = "plaintext-only";
+          n.onbeforeinput = (e) => {
+            if (
+              ["insertParagraph", "insertLineBreak", "insertFromDrop"].includes(
+                e.inputType,
+              )
+            )
+              e.preventDefault();
+          };
+          n.onpaste = (e) => {
+            e.preventDefault();
+            document.execCommand(
+              "insertText",
+              false,
+              e.clipboardData.getData("text/plain").replace(/[\r\n]+/g, " "),
+            );
+          };
+        });
+        const mark = caret.current;
+        if (mark) {
+          let offset = mark.offset;
+          const pieces = Array.from(
+            host.querySelectorAll<HTMLElement>(
+              '[data-edit-block="' + mark.index + '"]',
+            ),
+          );
+          for (const p of pieces) {
+            if (offset > p.textContent.length && p !== pieces.at(-1)) {
+              offset -= p.textContent.length;
+              continue;
+            }
+            p.focus({ preventScroll: true });
+            const text = p.firstChild?.nodeType === 3 ? p.firstChild : p;
+            getSelection().collapse(
+              text,
+              text === p ? 0 : Math.min(offset, text.textContent.length),
+            );
+            host.parentElement.scrollTop = mark.top;
+            break;
+          }
+          caret.current = null;
+        }
+      }
       set(count + " pages · " + width + " × " + height + " mm");
       const issues = [];
       const low = Array.from(host.querySelectorAll("img")).filter(
@@ -466,8 +581,9 @@ export function Book({ data, update, close, name, notice }) {
     return () => {
       active = false;
     };
-  }, [data]);
+  }, [data, editing]);
   async function exportBook() {
+    saveState(true);
     try {
       if (!window.office?.printBytes) {
         window.print();
@@ -553,12 +669,20 @@ export function Book({ data, update, close, name, notice }) {
           });
         }
       }
+      const bytes = new Uint8Array(await output.save());
+      const converted =
+        press === "rgb" ? bytes : await window.office.pressPDF(bytes, press);
       await download(
-        name + (opts.booklet ? " - Booklet.pdf" : " - Book.pdf"),
-        new Blob([new Uint8Array(await output.save())]),
+        name +
+          (opts.booklet ? " - Booklet" : " - Book") +
+          (press === "rgb" ? "" : " - " + press) +
+          ".pdf",
+        new Blob([new Uint8Array(converted)]),
       );
     } catch (e) {
       notice(String(e));
+    } finally {
+      saveState(false);
     }
   }
   return (
@@ -575,16 +699,67 @@ export function Book({ data, update, close, name, notice }) {
         <b>Book layout</b>
         <small>{status}</small>
         <div className="grow" />
-        <button className="primary" disabled={!ready} onClick={exportBook}>
-          Export book PDF
+        <button
+          aria-pressed={editing}
+          className={editing ? "chosen" : ""}
+          onClick={() => edit(!editing)}
+        >
+          {editing ? "Finish editing" : "Edit pages"}
+        </button>
+        {window.office?.pressPDF && (
+          <select
+            aria-label="Print profile"
+            value={press}
+            onChange={(e) => profile(e.target.value)}
+          >
+            <option value="rgb">RGB PDF</option>
+            <option value="cmyk">CMYK PDF</option>
+            <option value="pdfx">PDF/X-3 · CMYK</option>
+            <option value="pdfa">PDF/A-2b · RGB</option>
+          </select>
+        )}
+        <button
+          className="primary"
+          disabled={!ready || saving}
+          onClick={exportBook}
+        >
+          {saving ? "Preparing PDF…" : "Export book PDF"}
         </button>
       </div>
       <div className="studio">
         <div className="spread">
-          <div className="leaves" ref={surface} />
+          <div
+            className="leaves"
+            ref={surface}
+            onInput={commitText}
+            onCompositionEnd={commitText}
+          />
         </div>
         <aside className="panel">
+          {editing && (
+            <small>
+              Click a highlighted plain paragraph to edit in place. Use Editor
+              for rich text, tables and paragraph breaks.
+            </small>
+          )}
+          {press !== "rgb" && (
+            <small>
+              Uses a bundled default profile. Validate the final PDF with your
+              printer or archive.
+            </small>
+          )}
           <h3>Facing pages</h3>
+          <label>
+            Linked columns
+            <select
+              aria-label="Linked columns"
+              value={opts.frames ?? 1}
+              onChange={(e) => patch({ frames: +e.target.value })}
+            >
+              <option value={1}>Single</option>
+              <option value={2}>Two columns</option>
+            </select>
+          </label>
           <label>
             Trim
             <select
@@ -706,6 +881,41 @@ export function Book({ data, update, close, name, notice }) {
             <option value="upperLetter">A, B, C</option>
           </select>
           <h3>Master pages</h3>
+          <input
+            aria-label="Master name"
+            placeholder="Save this page design"
+            maxLength={50}
+            value={masterName}
+            onChange={(e) => titleMaster(e.target.value)}
+          />
+          <button
+            disabled={!masterName.trim()}
+            onClick={() => {
+              const { templates, ...settings } = opts;
+              patch({
+                templates: [
+                  ...masters.filter((t) => t.name !== masterName.trim()),
+                  { name: masterName.trim(), settings },
+                ],
+              });
+              titleMaster("");
+            }}
+          >
+            Save master
+          </button>
+          {masters.map((t) => (
+            <div className="row" key={t.name}>
+              <button onClick={() => patch(t.settings)}>Apply {t.name}</button>
+              <button
+                title={"Remove " + t.name}
+                onClick={() =>
+                  patch({ templates: masters.filter((v) => v.name !== t.name) })
+                }
+              >
+                Remove
+              </button>
+            </div>
+          ))}
           <select
             aria-label="Master"
             value={opts.master}

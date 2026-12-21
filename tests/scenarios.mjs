@@ -1,3 +1,4 @@
+import { writerTools } from "./writer20.mjs";
 import { strict as assert } from "node:assert";
 import path from "node:path";
 import fs from "node:fs";
@@ -12,6 +13,7 @@ export async function scenarios(p, dir, native = false) {
     p.locator("main>input").setInputFiles(path.join(dir, name));
   const shot = (name) => p.screenshot({ path: path.join(dir, name + ".png") });
   const home = () => p.getByTitle("Home", { exact: true }).click();
+  await writerTools(p, dir, native);
   const doc = new Document({
     sections: [
       {
@@ -28,6 +30,9 @@ export async function scenarios(p, dir, native = false) {
   await click("Word tools");
   await click("Sections");
   await label("Landscape").check();
+  await label("Section start number").fill("9");
+  await label("Section numbering").selectOption("upperRoman");
+  await label("Section header").fill("Section two");
   await click("Insert section break");
   await p.locator(".page hr[data-section]").waitFor();
   const bytes = native
@@ -42,6 +47,48 @@ export async function scenarios(p, dir, native = false) {
   assert.equal(pages.length, 2);
   assert.ok(pages[0].getWidth() < pages[0].getHeight());
   assert.ok(pages[1].getWidth() > pages[1].getHeight());
+  await click("Book layout");
+  await p.locator(".leaf").nth(1).waitFor();
+  assert.equal(await p.locator(".leaf .folio").nth(1).textContent(), "IX");
+  assert.equal(
+    await p.locator(".leaf .running").nth(1).textContent(),
+    "Section two",
+  );
+  await label("Linked columns").selectOption("2");
+  await label("Master name").fill("Journal");
+  await click("Save master");
+  await label("Linked columns").selectOption("1");
+  await click("Apply Journal");
+  assert.equal(await label("Linked columns").inputValue(), "2");
+  await click("Edit pages");
+  const block = p.locator(".typeset [contenteditable]").first();
+  await block.fill("Revised introduction");
+  await p
+    .locator(".typeset")
+    .getByText("Revised introduction", { exact: true })
+    .waitFor();
+  await click("Finish editing");
+  await click("← Editor");
+  assert.equal(
+    await p.locator(".page p").first().textContent(),
+    "Revised introduction",
+  );
+  if (!native) {
+    const download = p.waitForEvent("download");
+    await click("Export");
+    await click("DOCX");
+    const saved = path.join(dir, "Numbered.docx");
+    await (await download).saveAs(saved);
+    const zip = await (
+      await import("jszip")
+    ).default.loadAsync(fs.readFileSync(saved));
+    const xml = await zip.file("word/document.xml").async("string");
+    assert.match(xml, /w:start="9"/);
+    assert.match(xml, /w:fmt="upperRoman"/);
+  }
+  console.log(
+    "In-page text editing, linked columns and Roman section restart passed",
+  );
   await home();
   const rows = Array.from(
     { length: 91 },
@@ -127,6 +174,32 @@ export async function scenarios(p, dir, native = false) {
   for (const g of groups)
     assert.equal(g.length % 3, 0, "Keep-with-next chain split");
   await shot("Table");
+  if (native) {
+    for (const profile of ["cmyk", "pdfa", "pdfx"]) {
+      const result = await p.evaluate(async (mode) => {
+        const pdf = await window.office.printBytes();
+        const output = await window.office.pressPDF(pdf, mode);
+        const text = new TextDecoder("latin1").decode(output);
+        return [
+          text.startsWith("%PDF-"),
+          text.includes("/OutputIntents"),
+          text.includes("pdfaid:part"),
+          text.includes("GTS_PDFX"),
+        ];
+      }, profile);
+      assert.ok(result[0], profile);
+      if (profile !== "cmyk") assert.ok(result[1], profile);
+      if (profile === "pdfa") assert.ok(result[2]);
+      if (profile === "pdfx") assert.ok(result[3]);
+    }
+    console.log(
+      "Bundled Ghostscript CMYK, PDF/A and PDF/X output checks passed",
+    );
+  } else
+    fs.writeFileSync(
+      path.join(dir, "Long.pdf"),
+      await p.pdf({ preferCSSPageSize: true, printBackground: true }),
+    );
   const fragmentsText = await p
     .locator(".leaf .typeset > p")
     .filter({ hasNotText: /^Group / })

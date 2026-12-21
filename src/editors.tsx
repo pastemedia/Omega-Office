@@ -13,6 +13,7 @@ import { rectangle, inside, FormatRange, parseCell } from "./ranges";
 import { Writing } from "./writing";
 import { decoration } from "./model";
 import { importClip } from "./clips";
+import { recalc } from "./writerPlus";
 import { Book } from "./book";
 import { Review, scripts, fallbacks, manuscript, notes } from "./review";
 import {
@@ -153,6 +154,7 @@ export function Writer({ data, update, name, notice }) {
     return () => observer.disconnect();
   }, [data, height]);
   function sync() {
+    recalc(el.current);
     el.current.querySelectorAll("sup[data-note]").forEach((el, i) => {
       if (el.textContent !== String(i + 1)) el.textContent = String(i + 1);
     });

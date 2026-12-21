@@ -89,6 +89,18 @@ try {
   await click("Crop edges");
   await p.getByLabel("Top %").fill("5");
   await click("Apply crop");
+  await click("left");
+  await label("Picture anchor").selectOption("margin");
+  await label("Text wrap").selectOption("tight");
+  await label("Picture gap").fill("6");
+  assert.equal(
+    await p.locator(".page img").last().getAttribute("data-anchor"),
+    "margin",
+  );
+  assert.equal(
+    await p.locator(".page img").last().getAttribute("data-gap"),
+    "6",
+  );
   await click("Done editing picture");
   await p.getByTitle("Focus mode").click();
   await p.keyboard.press("Escape");

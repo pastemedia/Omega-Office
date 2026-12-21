@@ -175,6 +175,7 @@ export function Rulers({ width, height, zoom }) {
     </div>
   );
 }
+import { NamedStyles } from "./writerPlus";
 export function Studio({
   data,
   update,
@@ -284,6 +285,60 @@ export function Studio({
       {picture && el.current.contains(picture) && (
         <div className="selectionBox">
           <h3>Picture</h3>
+          <label>
+            Anchor
+            <select
+              aria-label="Picture anchor"
+              value={picture.dataset.anchor ?? "paragraph"}
+              onChange={(e) => {
+                picture.dataset.anchor = e.target.value;
+                sync();
+              }}
+            >
+              <option value="paragraph">Paragraph</option>
+              <option value="page">Page</option>
+              <option value="margin">Margin</option>
+            </select>
+          </label>
+          <label>
+            Text wrap
+            <select
+              aria-label="Text wrap"
+              value={picture.dataset.flow ?? "square"}
+              onChange={(e) => {
+                picture.dataset.flow = e.target.value;
+                picture.style.shapeOutside =
+                  e.target.value === "tight" ? "ellipse(50% 50%)" : "none";
+                picture.style.clear = e.target.value === "top" ? "both" : "";
+                picture.style.display = e.target.value === "top" ? "block" : "";
+                if (e.target.value === "top") picture.style.cssFloat = "none";
+                sync();
+              }}
+            >
+              <option value="square">Square</option>
+              <option value="tight">Tight ellipse</option>
+              <option value="top">Above and below</option>
+            </select>
+          </label>
+          <label>
+            Gap (mm)
+            <input
+              aria-label="Picture gap"
+              type="number"
+              min={0}
+              max={50}
+              value={picture.dataset.gap ?? 3}
+              onChange={(e) => {
+                const mm = Math.min(50, Math.max(0, +e.target.value));
+                picture.dataset.gap = String(mm);
+                picture.style.margin = mm + "mm";
+                sync();
+              }}
+            />
+          </label>
+          <small>
+            Use left or right wrapping to activate a floating DOCX anchor.
+          </small>
           <input
             aria-label="Alt text"
             placeholder="Alt text"
@@ -339,6 +394,7 @@ export function Studio({
       )}
       <details>
         <summary>Typography & styles</summary>
+        <NamedStyles {...{ el, range, update, data, notice, paragraph }} />
         <div className="row">
           <button onClick={() => cmd("superscript")}>x²</button>
           <button onClick={() => cmd("subscript")}>x₂</button>

@@ -41,6 +41,44 @@ export function validate(p) {
           (n) => Number.isFinite(n) && n >= 100 && n <= 450,
         ),
       );
+    if (d.book?.templates)
+      valid(
+        Array.isArray(d.book.templates) &&
+          d.book.templates.every(
+            (t) =>
+              typeof t?.name === "string" &&
+              t.settings &&
+              typeof t.settings === "object" &&
+              !t.settings.templates,
+          ),
+      );
+    if (d.namedStyles)
+      valid(
+        Array.isArray(d.namedStyles) &&
+          d.namedStyles.every(
+            (st) =>
+              st &&
+              typeof st.name === "string" &&
+              /^Omega[a-f0-9]{32}$/.test(st.id) &&
+              ["character", "paragraph"].includes(st.kind) &&
+              typeof st.parent === "string" &&
+              st.values &&
+              Object.entries(st.values).every(
+                ([k, v]) =>
+                  [
+                    "fontFamily",
+                    "fontWeight",
+                    "fontStyle",
+                    "fontSize",
+                    "color",
+                    "textAlign",
+                    "marginBottom",
+                    "lineHeight",
+                    "textIndent",
+                  ].includes(k) && typeof v === "string",
+              ),
+          ),
+      );
     if (d.customStyles)
       for (const o of Object.values<any>(d.customStyles))
         valid(

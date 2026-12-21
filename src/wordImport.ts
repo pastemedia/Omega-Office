@@ -44,6 +44,9 @@ export async function richWord(zip, xml, m, layout) {
       t = xml.createElementNS(p.namespaceURI, "w:t");
     t.textContent = mark({
       section,
+      restart: all(next, "pgNumType")[0]?.getAttribute("w:start") ?? "",
+      numberFormat:
+        all(next, "pgNumType")[0]?.getAttribute("w:fmt") ?? "decimal",
       cols: all(next, "cols")[0]?.getAttribute("w:num") || "1",
       land: String(
         all(next, "pgSz")[0]?.getAttribute("w:orient") === "landscape",

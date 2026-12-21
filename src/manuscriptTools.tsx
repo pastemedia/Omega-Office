@@ -28,6 +28,9 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
   const [cols, setCols] = useState(2),
     [land, turn] = useState(false),
     [space, inset] = useState(18),
+    [restart, start] = useState(""),
+    [format, numbering] = useState("decimal"),
+    [running, setRunning] = useState(""),
     [kind, choose] = useState("Next page");
   const breaks = Array.from<HTMLElement>(
     el.current.querySelectorAll("hr[data-section]"),
@@ -45,6 +48,11 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
       hr.dataset.cols = String(cols);
       hr.dataset.land = String(land);
       hr.dataset.margin = String(space);
+      if (restart !== "") {
+        hr.dataset.restart = restart;
+        hr.dataset.numberFormat = format;
+      }
+      if (running) hr.dataset.running = running;
       hr.title =
         kind +
         " · " +
@@ -103,9 +111,46 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
           onChange={(e) => inset(+e.target.value)}
         />
       </label>
+      <label>
+        Restart numbering
+        <input
+          aria-label="Section start number"
+          placeholder="Continue"
+          type="number"
+          min="0"
+          max="32767"
+          value={restart}
+          onChange={(e) => start(e.target.value)}
+        />
+      </label>
+      <select
+        aria-label="Section numbering"
+        value={format}
+        onChange={(e) => numbering(e.target.value)}
+      >
+        {[
+          "decimal",
+          "lowerRoman",
+          "upperRoman",
+          "lowerLetter",
+          "upperLetter",
+        ].map((f) => (
+          <option key={f}>{f}</option>
+        ))}
+      </select>
+      <input
+        aria-label="Section header"
+        placeholder="Section header"
+        value={running}
+        onChange={(e) => setRunning(e.target.value)}
+      />
       <button
         className="primary"
-        disabled={space < 5 || space > 45}
+        disabled={
+          space < 5 ||
+          space > 45 ||
+          (restart !== "" && (!/^\d+$/.test(restart) || +restart > 32767))
+        }
         onClick={insert}
       >
         Insert section break
@@ -120,6 +165,20 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
             {i + 2} · {hr.dataset.section} · {hr.dataset.cols} col ·{" "}
             {hr.dataset.land === "true" ? "Landscape" : "Portrait"} ·{" "}
             {hr.dataset.margin} mm
+          </button>
+          <button
+            onClick={() => {
+              hr.dataset.cols = String(cols);
+              hr.dataset.land = String(land);
+              hr.dataset.margin = String(space);
+              hr.dataset.section = kind;
+              hr.dataset.running = running;
+              hr.dataset.restart = restart;
+              hr.dataset.numberFormat = format;
+              sync();
+            }}
+          >
+            Apply settings
           </button>
           <button
             onClick={() => {

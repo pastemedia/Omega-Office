@@ -2751,3 +2751,7 @@ body:has(.quiet) .dochead {
   padding: 10px;
   resize: vertical;
 }
+@media screen {
+  .typeset [data-edit-block][contenteditable] {outline:1px dashed #438af450;outline-offset:2px;cursor:text}
+  .typeset [data-edit-block][contenteditable]:focus {outline:2px solid #438af4}
+}

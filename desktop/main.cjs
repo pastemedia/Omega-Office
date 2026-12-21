@@ -289,3 +289,8 @@ ipcMain.handle("importModel", async (event) => {
     throw Error("Main window required");
   return require("./model-reader.cjs").importModel(win,dialog);
 });
+
+ipcMain.handle("pressPDF",async(event,bytes,mode)=>{
+ if(event.sender!==win.webContents || event.senderFrame!==win.webContents.mainFrame)throw Error("Main window required");
+ return require("./press.cjs").convert(bytes,mode);
+});

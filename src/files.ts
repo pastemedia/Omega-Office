@@ -620,6 +620,9 @@ export async function word(d: any, reviewer = "") {
       );
       parts.push({
         at: children.length,
+        restart: n.dataset.restart,
+        numberFormat: n.dataset.numberFormat,
+        running: n.dataset.running,
         columns: [1, 2, 3].includes(+n.dataset.cols) ? +n.dataset.cols : 1,
         landscape: n.dataset.land === "true",
         type:
@@ -757,8 +760,16 @@ export async function word(d: any, reviewer = "") {
         const cells = [];
         for (const c of r.cells) {
           children = [];
-          for (const child of c.childNodes)
-            await walk(child, { ...style, bold: c.tagName === "TH" });
+          if (
+            /^(Sum|Average|Min|Max|Count) (above|left)$/.test(c.dataset.calc)
+          ) {
+            const [fn, dir] = c.dataset.calc.toUpperCase().split(" ");
+            runs.push(
+              new D.SimpleField("=" + fn + "(" + dir + ")", c.textContent),
+            );
+          } else
+            for (const child of c.childNodes)
+              await walk(child, { ...style, bold: c.tagName === "TH" });
           flush();
           cells.push(
             new D.TableCell({
@@ -771,12 +782,15 @@ export async function word(d: any, reviewer = "") {
                       side,
                       {
                         style: D.BorderStyle.SINGLE,
-                        size: 6,
+                        size: Math.round(
+                          6 * (parseFloat(c.style.borderWidth) || 1),
+                        ),
                         color: hex(c.style.borderColor),
                       },
                     ]),
                   )
                 : undefined,
+              rowSpan: c.rowSpan > 1 ? c.rowSpan : undefined,
               columnSpan: c.colSpan,
               shading: hex(c.style.backgroundColor)
                 ? {
@@ -816,6 +830,7 @@ export async function word(d: any, reviewer = "") {
     if (block) {
       flush();
       options = {
+        style: n.dataset.namedStyle || undefined,
         keepNext: n.style.breakAfter === "avoid" || undefined,
         keepLines: n.style.breakInside === "avoid" || undefined,
         pageBreakBefore: n.style.breakBefore === "page" || undefined,
@@ -874,7 +889,11 @@ export async function word(d: any, reviewer = "") {
     if (t === "IMG" && n.src.startsWith("data:image")) {
       await n.decode();
       const side = n.style.cssFloat,
-        floating = side === "left" || side === "right";
+        floating =
+          side === "left" || side === "right" || n.dataset.flow === "top",
+        gap = Math.round(
+          Math.max(0, Math.min(50, +n.dataset.gap || 0)) * 36000,
+        );
       let width = Math.min(
         n.naturalWidth,
         Math.floor(
@@ -904,18 +923,38 @@ export async function word(d: any, reviewer = "") {
           floating: floating
             ? {
                 horizontalPosition: {
-                  relative: D.HorizontalPositionRelativeFrom.COLUMN,
+                  relative:
+                    n.dataset.anchor === "page"
+                      ? D.HorizontalPositionRelativeFrom.PAGE
+                      : n.dataset.anchor === "margin"
+                        ? D.HorizontalPositionRelativeFrom.MARGIN
+                        : D.HorizontalPositionRelativeFrom.COLUMN,
                   align:
                     side === "left"
                       ? D.HorizontalPositionAlign.LEFT
                       : D.HorizontalPositionAlign.RIGHT,
                 },
                 verticalPosition: {
-                  relative: D.VerticalPositionRelativeFrom.PARAGRAPH,
+                  relative:
+                    n.dataset.anchor === "page"
+                      ? D.VerticalPositionRelativeFrom.PAGE
+                      : n.dataset.anchor === "margin"
+                        ? D.VerticalPositionRelativeFrom.MARGIN
+                        : D.VerticalPositionRelativeFrom.PARAGRAPH,
                   offset: 0,
                 },
-                wrap: { type: D.TextWrappingType.SQUARE },
-                margins: { left: 90000, right: 90000 },
+                wrap: {
+                  type:
+                    n.dataset.flow === "top"
+                      ? D.TextWrappingType.TOP_AND_BOTTOM
+                      : n.dataset.flow === "tight"
+                        ? D.TextWrappingType.TIGHT
+                        : D.TextWrappingType.SQUARE,
+                },
+                margins:
+                  n.dataset.gap != null
+                    ? { left: gap, right: gap, top: gap, bottom: gap }
+                    : { left: 90000, right: 90000 },
               }
             : undefined,
           transformation: {
@@ -928,6 +967,10 @@ export async function word(d: any, reviewer = "") {
     for (let child of n.childNodes)
       await walk(child, {
         ...style,
+        style:
+          t === "SPAN" && n.dataset.namedStyle
+            ? n.dataset.namedStyle
+            : style.style,
         smallCaps: n.style.fontVariant === "small-caps" || style.smallCaps,
         bold:
           n.style.fontWeight === "700" ||
@@ -970,6 +1013,45 @@ export async function word(d: any, reviewer = "") {
   flush();
   return D.Packer.toBlob(
     new D.Document({
+      styles: Object.fromEntries(
+        ["paragraph", "character"].map((kind) => [
+          kind + "Styles",
+          (d.namedStyles || [])
+            .filter((st) => st.kind === kind)
+            .map((st) => {
+              const v = st.values;
+              return {
+                id: st.id,
+                name: st.name,
+                basedOn: st.parent || undefined,
+                run: {
+                  font: v.fontFamily || undefined,
+                  size: v.fontSize
+                    ? Math.round(
+                        parseFloat(v.fontSize) *
+                          (v.fontSize.endsWith("px") ? 1.5 : 2),
+                      )
+                    : undefined,
+                  color: hex(v.color || ""),
+                  bold: v.fontWeight
+                    ? ["bold", "700"].includes(v.fontWeight)
+                    : undefined,
+                  italics: v.fontStyle ? v.fontStyle === "italic" : undefined,
+                },
+                ...(kind === "paragraph"
+                  ? {
+                      paragraph: {
+                        alignment:
+                          v.textAlign === "justify" ? "both" : v.textAlign,
+                        spacing: { after: twips(v.marginBottom) },
+                        indent: { firstLine: twips(v.textIndent) },
+                      },
+                    }
+                  : {}),
+              };
+            }),
+        ]),
+      ),
       numbering: {
         config: Array.from(lists.values(), (reference) => ({
           reference,
@@ -1005,7 +1087,7 @@ export async function word(d: any, reviewer = "") {
                 ]
               : content,
           headers:
-            d.header || d.titlePage
+            part.running || d.header || d.titlePage
               ? {
                   first: d.titlePage
                     ? new D.Header({
@@ -1013,7 +1095,9 @@ export async function word(d: any, reviewer = "") {
                       })
                     : undefined,
                   default: new D.Header({
-                    children: [new D.Paragraph({ text: d.header || "" })],
+                    children: [
+                      new D.Paragraph({ text: part.running || d.header || "" }),
+                    ],
                   }),
                 }
               : undefined,
@@ -1023,12 +1107,17 @@ export async function word(d: any, reviewer = "") {
             column: { count: part.columns ?? 1, space: 390, equalWidth: true },
             page: {
               pageNumbers:
-                !i && (d.pageStart != null || d.pageFormat)
+                i && part.restart
                   ? {
-                      start: d.pageStart ?? 1,
-                      formatType: d.pageFormat ?? "decimal",
+                      start: +part.restart,
+                      formatType: part.numberFormat || "decimal",
                     }
-                  : undefined,
+                  : !i && (d.pageStart != null || d.pageFormat)
+                    ? {
+                        start: d.pageStart ?? 1,
+                        formatType: d.pageFormat ?? "decimal",
+                      }
+                    : undefined,
               size: {
                 ...(d.paper === "Letter"
                   ? { width: 12240, height: 15840 }

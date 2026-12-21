@@ -1,3 +1,4 @@
+import { originalCopy } from "./writerPlus";
 import { Paragraphs } from "./paragraphs";
 import { Pilcrow } from "lucide-react";
 import { AccessCheck } from "./checks";
@@ -70,17 +71,62 @@ function revisions(data, author) {
       timeout: 1500,
     });
     if (!parts) throw Error("Paragraph too long for comparison");
-    p.replaceChildren();
+    // Walk each version once. Copy the inline wrappers around each span of
+    // text so an insertion inside bold or italic text retains its run formatting.
+    function reader(root: HTMLElement) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode(),
+        offset = 0;
+      return (
+        length: number,
+        destination?: DocumentFragment,
+        revision?: string,
+      ) => {
+        while (length && node) {
+          const take = Math.min(length, node.textContent.length - offset);
+          if (destination && take) {
+            let piece: Node = document.createTextNode(
+              node.textContent.slice(offset, offset + take),
+            );
+            if (revision) {
+              const mark = document.createElement("span");
+              mark.dataset.revision = revision;
+              mark.append(piece);
+              piece = mark;
+              count++;
+            }
+            for (
+              let parent = node.parentElement;
+              parent && parent !== root;
+              parent = parent.parentElement
+            ) {
+              const shell = parent.cloneNode(false);
+              shell.appendChild(piece);
+              piece = shell;
+            }
+            destination.append(piece);
+          }
+          length -= take;
+          offset += take;
+          if (offset === node.textContent.length) {
+            node = walker.nextNode();
+            offset = 0;
+          }
+        }
+        if (length) throw Error("Review text changed during comparison");
+      };
+    }
+    const original = reader(a[i]),
+      current = reader(p),
+      out = document.createDocumentFragment();
     for (const part of parts) {
-      if (!part.added && !part.removed) p.append(part.value);
+      if (part.removed) original(part.value.length, out, "delete");
       else {
-        const s = document.createElement("span");
-        s.dataset.revision = part.added ? "insert" : "delete";
-        s.textContent = part.value;
-        p.append(s);
-        count++;
+        if (!part.added) original(part.value.length);
+        current(part.value.length, out, part.added ? "insert" : undefined);
       }
     }
+    p.replaceChildren(out);
   });
   if (!count) throw Error("No changed paragraph text to export");
   return word({ ...data, html: edited.innerHTML }, author.trim() || "Editor");
@@ -532,6 +578,30 @@ export function WordTools({
       )}
       {mode === "Revisions" && (
         <>
+          <h3>Preserve original DOCX</h3>
+          <small>
+            Select the trusted original to save a copy with unique single-run
+            text edits only. Layout settings come from the original. Hidden
+            data, links and revision history remain.
+          </small>
+          <label className="pick">
+            Save original-layout copy
+            <input
+              type="file"
+              aria-label="Preserve original DOCX"
+              accept=".docx"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f)
+                  try {
+                    await originalCopy(f, data);
+                  } catch (err) {
+                    notice(err.message);
+                  }
+              }}
+            />
+          </label>
           <h3>Word review copy</h3>
           <small>
             Record a starting version, then edit text in existing paragraphs.
@@ -550,9 +620,9 @@ export function WordTools({
                 <input value={author} onChange={(e) => by(e.target.value)} />
               </label>
               <small>
-                Changed paragraphs use plain text with paragraph styling.
-                Paragraph structure must match. Formatting changes are not
-                tracked. The review copy includes deleted text.
+                Text edits keep supported inline formatting. Paragraph structure
+                must match. Formatting changes are not tracked. The review copy
+                includes deleted text.
               </small>
               {button(
                 "Export tracked DOCX",

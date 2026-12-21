@@ -4,6 +4,7 @@ import {
   IndentIncrease,
   IndentDecrease,
 } from "lucide-react";
+import { BlockReview } from "./writerPlus";
 import React, { useState } from "react";
 import { diffWordsWithSpace } from "diff";
 import { clean } from "./model";
@@ -167,6 +168,7 @@ export function Review({ data, update, cmd, el, notice, range }) {
       ) : (
         <>
           <small>Changes since tracking began</small>
+          <BlockReview {...{ data, revise }} />
           <Changes {...{ changes, data, revise }} />
           <div className="revision">
             {changes

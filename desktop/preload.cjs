@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld(
       "importModel",
       "presenter",
       "printBytes",
+      "pressPDF",
       "save",
       "begin",
       "frame",

@@ -108,7 +108,26 @@ export function Writing({ el, cmd, sync, range, notice }) {
       return notice("Click inside the table first");
     const row = cell.parentElement,
       t = row.closest("table");
-    if (action === "Merge right") {
+    if (action === "Nested table") {
+      cell.insertAdjacentHTML(
+        "beforeend",
+        '<table border="1" style="width:100%"><tbody><tr><td>Cell</td><td>Cell</td></tr><tr><td>Cell</td><td>Cell</td></tr></tbody></table><p><br></p>',
+      );
+    } else if (action === "Remove formula") {
+      delete cell.dataset.calc;
+      cell.removeAttribute("title");
+    } else if (/^(Sum|Average|Min|Max|Count) (above|left)$/.test(action)) {
+      if (!cell.dataset.calc && !["", "Cell"].includes(cell.textContent.trim()))
+        return notice("Choose an empty result cell");
+      cell.dataset.calc = action;
+      cell.title = action;
+    } else if (action === "Border weight") {
+      for (const r of t.rows)
+        for (const c of r.cells) {
+          c.style.borderStyle = "solid";
+          c.style.borderWidth = Math.min(8, Math.max(1, +value)) + "px";
+        }
+    } else if (action === "Merge right") {
       const next = cell.nextElementSibling;
       if (!next || next.rowSpan !== 1 || cell.rowSpan !== 1)
         return notice("Choose adjacent cells in the same row");
@@ -150,21 +169,7 @@ export function Writing({ el, cmd, sync, range, notice }) {
         if (r.cells[cell.cellIndex])
           r.cells[cell.cellIndex].style.width = value + "px";
       }
-    else if (action === "Sum above") {
-      const nums = [...t.rows]
-        .slice(0, row.rowIndex)
-        .map((r) =>
-          r.cells[cell.cellIndex]?.textContent.trim().replaceAll(",", ""),
-        )
-        .filter((v) => v && Number.isFinite(+v));
-      if (
-        !nums.length ||
-        (cell.textContent.trim() &&
-          !["Cell", ""].includes(cell.textContent.trim()))
-      )
-        return notice("Choose an empty cell below numeric values");
-      cell.textContent = String(nums.reduce((a, b) => a + Number(b), 0));
-    } else if (
+    else if (
       [...t.rows].some(
         (r) =>
           [...r.cells].some((c) => c.colSpan !== 1 || c.rowSpan !== 1) ||
@@ -317,26 +322,37 @@ export function Writing({ el, cmd, sync, range, notice }) {
                 "Banded rows",
                 "Repeat header",
                 "Sum above",
+                "Sum left",
+                "Average above",
+                "Min above",
+                "Max above",
+                "Count above",
+                "Remove formula",
+                "Nested table",
               ].map((a) => (
                 <button key={a} onClick={() => table(a)}>
                   {a}
                 </button>
               ))}
-              {["Cell fill", "Border", "Row height", "Column width"].map(
-                (k, i) => (
-                  <label key={k}>
-                    {k}
-                    <input
-                      aria-label={k}
-                      type={i < 2 ? "color" : "number"}
-                      min={10}
-                      max={600}
-                      style={{ width: i < 2 ? 32 : 58 }}
-                      onChange={(e) => table(k, e.target.value)}
-                    />
-                  </label>
-                ),
-              )}
+              {[
+                "Cell fill",
+                "Border",
+                "Row height",
+                "Column width",
+                "Border weight",
+              ].map((k, i) => (
+                <label key={k}>
+                  {k}
+                  <input
+                    aria-label={k}
+                    type={i < 2 ? "color" : "number"}
+                    min={i === 4 ? 1 : 10}
+                    max={i === 4 ? 8 : 600}
+                    style={{ width: i < 2 ? 32 : 58 }}
+                    onChange={(e) => table(k, e.target.value)}
+                  />
+                </label>
+              ))}
             </>
           )}
           <button title="Close tools" onClick={() => set("")}>

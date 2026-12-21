@@ -1,4 +1,4 @@
-# Omega Office 0.19.0
+# Omega Office 0.20.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,24 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.20
+
+### Writer for Windows
+
+All of these tools run locally, including when Microsoft Office is absent.
+
+1. In **Book layout → Edit pages**, click a highlighted plain paragraph. Edits flow across pages. Choose Finish editing to return to preview. Use the main editor to insert paragraphs, work with rich inline content, tables and graphics.
+2. **Word tools → Revisions → Save original-layout copy** asks for the original DOCX. It copies unchanged documents byte for byte. For supported edits it changes only document.xml, retaining the other package parts. Only unique single-run text replacements are accepted. Page settings come from the supplied original. Review hidden content, links and metadata before sharing. Use ordinary Export for changes that require rebuilding the document.
+3. In **Typography & styles → Linked styles**, capture direct formatting from a paragraph or character selection. Choose a parent under Based on, save a named style and apply it to other selections. Saving the same name and kind updates its linked text and descendants. The Omega project retains the hierarchy. DOCX includes style definitions, references and the supported formatting. Import can flatten Word styles.
+4. **Table tools** adds formulas, border weight and nested tables. Select an empty result cell for Sum above, Sum left, Average above, Min above, Max above or Count above. Formulas operate on numeric cells and recalculate in Writer. Remove formula keeps the last result. DOCX exports Word formula fields. Check results after merging cells or reopening a converted file.
+5. **Word tools → Sections** sets restart numbers, formats and section headers. Apply settings updates a listed break. New-page sections work best for restarts. Book layout uses its own trim and margins.
+6. Click a picture to set wrap, text gap and DOCX position reference. Choose a left or right float for paragraph, margin or page anchors. Tight wrap uses an ellipse in Writer. Review positioning after conversion.
+7. In **Review**, track changes or compare with a file. Expand Compare blocks to inspect and accept or reject contiguous groups of changed paragraphs and tables, including formatting differences. Text revision export retains supported inline styling. It still requires matching paragraphs.
+8. **Book layout** saves reusable page designs in the current project, including trim, margins, facing headers and paper. Set Linked columns to two for automatic flow across equal-width columns. This does not provide arbitrary movable linked frames.
+9. On Windows, choose RGB, CMYK, PDF/X-3 or PDF/A-2b in Book layout. Omega bundles the separate Ghostscript command-line tool and default ICC profiles. CMYK conversion uses a generic profile. Ask the printer to confirm the output condition and validate final files before production. Conformance depends on the document, fonts and graphics.
+
+The standalone scenario suite covers editing and reflow, masters, numbering, style inheritance, review, tables, PDF output and existing Sheets tools. Local Chromium also checks DOCX package preservation and exported XML. Run `node tests/desk.mjs` after building on Linux or `node tests/windows.mjs` after packaging on Windows.
 
 ## What's new in 0.19
 
@@ -269,7 +287,7 @@ In Writer, choose **Word tools** to open the advanced inspector. Use the regular
 2. Change wording within existing paragraphs. To make a separate Word review copy, enter a reviewer name and choose **Export tracked DOCX**. This file contains deleted material. Inspect it before sharing.
 3. Reopen the copy and choose **Review** to inspect the differences, accept or reject individual changes, or restore the previous text. Regular DOCX export uses the current version and omits the comparison. Save an Omega project to keep the local review state.
 
-The review copy reconstructs insertions and deletions from two versions. A single reviewer and new timestamps apply to the exported edits. Original revision metadata, moves, formatting changes and structural edits are unsupported. Changed paragraphs retain paragraph formatting and use plain text runs. The export requires matching paragraph structure and may reject changes within rich content. Imported text insertions and deletions become a local comparison. Complex revisions may be simplified. Keep the original Word file.
+The review copy reconstructs insertions and deletions from two versions. A single reviewer and new timestamps apply to the exported edits. Original revision metadata, moves, formatting changes and structural edits are unsupported. Changed paragraphs retain supported inline and paragraph formatting. The export requires matching paragraph structure and may reject changes within rich content. Imported text insertions and deletions become a local comparison. Complex revisions may be simplified. Keep the original Word file.
 
 ### Local mail merge
 
@@ -314,7 +332,7 @@ This build focuses on Writer. Import creates a local copy. Keep the original and
 
 - Use the bottom bar for word count, character count, estimated reading time, rulers, zoom and Focus mode. Escape leaves Focus mode. The thumbnail rail renders up to five pages at a time. The continuous editor estimates page boundaries. Check Book layout or a PDF for the final page breaks.
 - Select text with the mouse for a floating formatting toolbar. Typography & styles includes superscript, subscript, small caps, first-line indent, paragraph spacing and reusable paragraph presets. Saved styles apply direct formatting in this document. Font-dependent hyphenation and widow control depend on the print engine.
-- Under Table tools, open Insert to choose up to 8 × 8 cells. Click a cell before editing. Merge right combines adjacent cells without discarding the text. Split cell creates blank cells beside the original. Repeat header marks the first row for printing. Sum above inserts a fixed total. It will not recalculate. Structural edits need a rectangular table.
+- Under Table tools, open Insert to choose up to 8 × 8 cells. Click a cell before editing. Merge right combines adjacent cells without discarding the text. Split cell creates blank cells beside the original. Repeat header marks the first row for printing. Sum above creates a recalculating total. Structural edits need a rectangular table.
 - Use Graphics to create a labelled shape or an inline text box. Click a picture for width, wrap, rotation and crop. Rotation and cropping replace the embedded pixels. Keep a native backup. Graphics export to Word as pictures and text boxes simplify to ordinary text.
 - Select text within one paragraph and open Review → Comments. You can add a comment, reply, resolve, reopen or delete. Word comments can attach to a shorter range on import. Review → Track changes compares text with a snapshot. Accept or reject one text difference or the whole comparison. Reject all restores the original content. Comparing another file uses its text as the baseline. Word exports contain the accepted or currently visible text and comments. Use the separate review export in version 0.8 for Word text revisions.
 - Language & input selects the document language and body font. Use the character buttons for Meitei Mayek, Bengali, Manipuri in Bengali script, Assamese and Hindi. Selected digits can convert among four scripts. Unicode normalization uses NFC. Windows keyboards are recommended for longer text. English spelling can remember exceptions per project. Indian-language dictionaries, full grammar analysis and automatic transliteration are not included.
@@ -323,7 +341,7 @@ This build focuses on Writer. Import creates a local copy. Keep the original and
 
 Choose Book layout and select Custom to enter trim dimensions from 100 to 450 mm. Click outside a dimension to apply it. Use top-level Heading 1 paragraphs for chapter navigation, reordering and running headers. Preflight checks for low-resolution pictures, missing bleed, long running text and booklet padding. It cannot certify printer readiness.
 
-Crop marks add a 6.35 mm strip around each page. Booklet order adds blank pages to a multiple of four and places two pages on each sheet side in folding order. Print the PDF at actual size on sufficiently large paper. Test the duplex direction on one sheet before printing the full run. Disable booklet order for single pages and for commercial printers handling imposition. Output uses RGB. Supply the PDF to your printer for colour conversion or PDF/X validation where required.
+Crop marks add a 6.35 mm strip around each page. Booklet order adds blank pages to a multiple of four and places two pages on each sheet side in folding order. Print the PDF at actual size on sufficiently large paper. Test the duplex direction on one sheet before printing the full run. Disable booklet order for single pages and for commercial printers handling imposition. RGB is the default. Check converted files against your printer’s specification.
 
 ### File exchange limits
 
@@ -354,7 +372,7 @@ After building, run `node tests/interop.mjs` in the same Linux test environment 
 ## Features introduced in 0.4
 
 - In Writer, open **Review** for the heading outline, automatic contents, footnote sources and offline English spelling. Track changes compares text with a starting snapshot. Accept all keeps the edits, and Reject all restores the starting document. DOCX includes the final text, a contents field and footnote references. Update fields in Word to refresh the contents. Word revision history and bibliography databases are outside this preview.
-- **Book layout** composes a single-column book with facing pages, mirrored margins, master headers, folios and page footnotes. Heading 1 starts a chapter. Choose a trim, bleed and paper colour, then inspect the PDF before printing. The desktop exporter sets TrimBox and BleedBox. This RGB PDF has no PDF/X certification, CMYK conversion or printer-specific output profile. Large unsplittable blocks may require resizing.
+- **Book layout** composes a one- or two-column book with facing pages, mirrored margins, master headers, folios and page footnotes. Heading 1 starts a chapter. Choose a trim, bleed and paper colour, then inspect the PDF before printing. The desktop exporter sets TrimBox and BleedBox. The CMYK and PDF/X presets use a generic profile. Large unsplittable blocks may require resizing.
 - **Sheets** addresses 16,384 columns with a virtualized grid, editable Excel charts and sortable pivot summaries with totals. Try XFD1048576 in the address field. Memory use still depends on the number of stored cells, formulas and media.
 - **Slides** has a basic slide master for a shared background, footer, colour and numbering. Master details become ordinary objects and backgrounds in PPTX. Add an MP4 with Video, then use playback controls in Present. Static exports and Create Video use the poster. Presenter view opens a separate notes window on the other monitor when available. Put the main window on the audience display first. Use the arrows to advance or Escape to end.
 - **Video** supports draggable trim edges. Open Colour & keyframes for brightness, contrast and saturation. Move the playhead inside the scene, add a keyframe and adjust its position and zoom. Choosing another motion preset clears intermediate keyframes. Green screen removes dominant green from an overlay video. Adjust Threshold to control removal.
@@ -380,7 +398,7 @@ This is an early preview with a subset of Office formats. Keep original document
 
 ## Build and test
 
-Use Node.js 24 and npm. Run `npm ci`, then `node prepare.mjs` to fetch and checksum the Windows encoder and generate third-party notices. Run `npm start` for Electron or `npm run win` on Windows to produce an NSIS setup. Building requires network access for dependencies. The installed app works offline. On Linux the desktop runtime uses FFmpeg from PATH.
+Use Node.js 24, npm and 7-Zip. Put 7z on PATH or set SEVENZIP to its executable path. Run `npm ci`, then `node prepare.mjs` to fetch and checksum Ghostscript, the data model runtime and the Windows encoder and generate third-party notices. Run `npm start` for Electron or `npm run win` on Windows to produce an NSIS setup. Building requires network access for dependencies. The installed app works offline. On Linux the desktop runtime uses FFmpeg from PATH.
 
 Run `npm run build` for TypeScript checking and the production renderer. Run `npm test` on Linux with Chromium, ffmpeg and ffprobe installed. The 4K media test needs enough memory for full UHD frames. Set CHROME to override /usr/bin/chromium. The integration test hosts the renderer locally, exercises the editors with Playwright and uses a test dialog adapter to run the desktop encoding handlers. It leaves screenshots and sample exports in a temporary directory. The test does not launch Windows. On Windows, build with npm run win and run node tests/windows.mjs to check startup, forced renderer crash recovery and persistence with a temporary profile. The included manual Windows workflow runs this smoke test on a Windows runner. It has not been run in the Linux build environment.
  

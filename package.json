@@ -1,7 +1,7 @@
 {
   "name": "omega-office",
   "productName": "Omega Office",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "license": "GPL-3.0-or-later",
   "description": "Offline documents, worksheets, slides and movies",
   "author": "Omega Office contributors",
@@ -20,6 +20,7 @@
       "desktop/**"
     ],
     "extraResources": [
+      { "from": "vendor/press", "to": "press" },
       { "from": "vendor/model-reader", "to": "model-reader", "filter": ["**/*"] },
       {
         "from": "vendor/ffmpeg.exe",
