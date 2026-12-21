@@ -1,3 +1,4 @@
+import { preparePreview } from "./previewPackage.mjs";
 import { execFileSync } from "node:child_process";
 import "./office-launch.mjs";
 import "./updates.mjs";
@@ -17,42 +18,56 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 if (process.platform !== "win32") throw Error("Run on a Windows x64 machine");
 const profile = mkdtempSync(path.join(tmpdir(), "omega-test-"));
-const executablePath = path.resolve("release/win-unpacked/Omega Office.exe");
+const preview =
+  process.env.OMEGA_TEST_PREVIEW === "true" ? await preparePreview() : null;
+const executablePath =
+  preview?.executablePath ??
+  path.resolve("release/win-unpacked/Omega Office.exe");
 // A plain fixture with an executable suffix must fail Authenticode validation.
 const unsigned = path.join(profile, "unsigned.exe");
 writeFileSync(unsigned, "test fixture");
 await assert.rejects(verify(unsigned, "v0.42.0"), (e) => e.code === 2);
 console.log("Unsigned update refused by Windows signature checks");
-const signingTest = mkdtempSync(path.join(tmpdir(), "omega-signing-"));
-try {
-  execFileSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-File",
-      "preview-sign.ps1",
-      "-TestDirectory",
-      signingTest,
-    ],
-    {
-      stdio: "inherit",
-      env: Object.fromEntries(
-        Object.entries(process.env).filter(
-          ([key]) => key.toLowerCase() !== "psmodulepath",
-        ),
-      ),
-    },
-  );
+if (preview) {
   await assert.rejects(
-    verify(path.join(signingTest, "OmegaOffice-Setup.exe"), "v0.52.0"),
+    verify(preview.installer, "v" + preview.version),
     (e) => e.code === 2,
   );
   console.log(
-    "Self-signed preview app and installer matched and untrusted update refused",
+    "Self-signed preview rejected by update trust check. Testing extracted installer payload.",
   );
-} finally {
-  rmSync(signingTest, { recursive: true, force: true });
+} else {
+  const signingTest = mkdtempSync(path.join(tmpdir(), "omega-signing-"));
+  try {
+    execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-File",
+        "preview-sign.ps1",
+        "-TestDirectory",
+        signingTest,
+      ],
+      {
+        stdio: "inherit",
+        env: Object.fromEntries(
+          Object.entries(process.env).filter(
+            ([key]) => key.toLowerCase() !== "psmodulepath",
+          ),
+        ),
+      },
+    );
+    await assert.rejects(
+      verify(path.join(signingTest, "OmegaOffice-Setup.exe"), "v0.52.0"),
+      (e) => e.code === 2,
+    );
+    console.log(
+      "Self-signed preview app and installer matched and untrusted update refused",
+    );
+  } finally {
+    rmSync(signingTest, { recursive: true, force: true });
+  }
 }
 const run = async (task) => {
   const app = await electron.launch({

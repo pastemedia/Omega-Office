@@ -1,4 +1,4 @@
-# Omega Office 0.63.0
+# Omega Office 0.64.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,10 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. Verify the file against a separately authenticated SHA-256 digest before installing. Unsigned and self-signed builds can both produce unknown publisher or SmartScreen warnings.
+
+### Tested Windows downloads
+
+Under GitHub Actions, choose **Windows stability → Run workflow** and enable **Build and retain a tested self-signed Windows preview**. The Windows runner extracts the installer and portable ZIP, compares every file to the signed build and runs the desktop suite on the extracted installer payload. Only successful runs offer the preview artifact. Sign in to GitHub to download it within seven days. The ZIP includes the installer, portable ZIP, source, public certificate, build details and SHA-256 hashes. Compare the hashes with the Windows test log. This check does not exercise the installer wizard.
 
 ### Self-signed preview builds
 
