@@ -10,7 +10,7 @@ import { Paper } from "./sheetPrint";
 import { WordTools } from "./wordTools";
 import { Stats, Studio, Rail, Rulers } from "./studio";
 import { rectangle, inside, FormatRange, parseCell } from "./ranges";
-import { Writing } from "./writing";
+import { WriterRibbon } from "./writerRibbon";
 import { decoration } from "./model";
 import { importClip } from "./clips";
 import { recalc } from "./writerPlus";
@@ -84,7 +84,8 @@ const cssString = (s) =>
   Array.from(String(s || ""))
     .map((v) => String.fromCharCode(92) + v.codePointAt(0).toString(16) + " ")
     .join("");
-export function Writer({ data, update, name, notice }) {
+export function Writer({ data, update, name, notice, send, openFile }) {
+  const [mode, show] = useState("References");
   const [zoom, setZoom] = useState(1),
     [focus, setFocus] = useState(false),
     [ruler, setRuler] = useState(true);
@@ -185,122 +186,36 @@ export function Writer({ data, update, name, notice }) {
           close={() => bookMode(false)}
         />
       )}
-      <div className={"tools writerTools" + (focus ? " quiet" : "")}>
-        <select
-          aria-label="Text style"
-          onChange={(e) => cmd("formatBlock", e.target.value)}
-        >
-          {["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"].map(
-            (v, i) => (
-              <option value={v} key={v}>
-                {
-                  [
-                    "Paragraph",
-                    "Heading 1",
-                    "Heading 2",
-                    "Heading 3",
-                    "Heading 4",
-                    "Heading 5",
-                    "Heading 6",
-                    "Quote",
-                  ][i]
-                }
-              </option>
-            ),
-          )}
-        </select>
-        <select
-          aria-label="Font family"
-          onChange={(e) => cmd("fontName", e.target.value)}
-        >
-          {[
-            "Arial",
-            "Georgia",
-            "Calibri",
-            "Times New Roman",
-            "Courier New",
-            ...scripts,
-          ].map((v) => (
-            <option style={{ fontFamily: v }} key={v}>
-              {v}
-            </option>
-          ))}
-        </select>
-        {[
-          Bold,
-          Italic,
-          Underline,
-          AlignLeft,
-          AlignCenter,
-          AlignRight,
-          List,
-          Table,
-        ].map((I, i) => {
-          let key = [
-            "bold",
-            "italic",
-            "underline",
-            "justifyLeft",
-            "justifyCenter",
-            "justifyRight",
-            "insertUnorderedList",
-            "insertHTML",
-          ][i];
-          return (
-            <button
-              key={key}
-              title={i === 7 ? "Insert table" : key}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() =>
-                cmd(
-                  key,
-                  i === 7
-                    ? '<table border="1" width="100%">' +
-                        "<tr><td>Cell</td><td>Cell</td><td>Cell</td></tr>".repeat(
-                          3,
-                        ) +
-                        "</table><p><br></p>"
-                    : undefined,
-                )
-              }
-            >
-              <I />
-            </button>
-          );
-        })}
-        <Writing {...{ el, cmd, sync, range, notice, data }} />
-        <Pick onFiles={async ([f]) => cmd("insertImage", await dataURL(f))}>
-          <ImagePlus />
-          Image
-        </Pick>
-        <div className="grow" />
-        <button
-          className={advanced && panel ? "chosen" : ""}
-          onClick={() => {
-            advancedMode(!advanced || !panel);
-            reviewMode(false);
-            toggle(true);
-          }}
-        >
-          Word tools
-        </button>
-        <button
-          className={review ? "chosen" : ""}
-          onClick={() => {
-            advancedMode(false);
-            reviewMode(!review);
-            toggle(true);
-          }}
-        >
-          Review
-        </button>
-        <button className="chosen" onClick={() => bookMode(true)}>
-          Book layout
-        </button>
-        <button title="Inspector" onClick={() => toggle(!panel)}>
-          <PanelRight />
-        </button>
-      </div>
+      <WriterRibbon
+        {...{
+          el,
+          range,
+          cmd,
+          sync,
+          notice,
+          data,
+          update,
+          focus,
+          setFocus,
+          ruler,
+          setRuler,
+          zoom,
+          setZoom,
+          panel,
+          toggle,
+          advanced,
+          advancedMode,
+          review,
+          reviewMode,
+          bookMode,
+          width,
+          send,
+          openFile,
+          mode,
+          show,
+          Pick,
+        }}
+      />
       {data.warnings?.length > 0 && !focus && (
         <div className="warnings">
           {data.warnings.join(" ")}{" "}
@@ -441,6 +356,8 @@ export function Writer({ data, update, name, notice }) {
         )}
         {!focus && panel && advanced && (
           <WordTools
+            mode={mode}
+            show={show}
             {...{ el, data, update, cmd, range, sync, notice, name }}
             close={() => advancedMode(false)}
           />

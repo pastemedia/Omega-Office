@@ -164,6 +164,8 @@ function personalize(data, source, index) {
   return { ...data, html: root.innerHTML };
 }
 export function WordTools({
+  mode,
+  show,
   el,
   data,
   update,
@@ -174,8 +176,7 @@ export function WordTools({
   name,
   close,
 }) {
-  const [mode, show] = useState("References"),
-    [id, setId] = useState(""),
+  const [id, setId] = useState(""),
     [kind, setKind] = useState("Figure"),
     [description, setDescription] = useState(""),
     [author, by] = useState("Editor"),

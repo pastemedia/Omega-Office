@@ -31,6 +31,32 @@ export async function writerTools(p, dir, native) {
   await p.locator("main>input").setInputFiles(input);
   const first = p.locator(".page p").first();
   await first.click();
+  const ribbon = p.locator(".wrNav nav");
+  const tab = (t) => ribbon.getByText(t, { exact: true }).click();
+  await tab("Insert");
+  await p.locator(".wrStrip").getByText("Bookmark", { exact: true }).click();
+  await field("Bookmark name").waitFor();
+  await tab("Design");
+  await p
+    .locator(".wrStrip")
+    .getByRole("button", { name: "Themes", exact: true })
+    .click();
+  await p
+    .locator("details[open]>summary")
+    .filter({ hasText: "Document theme" })
+    .waitFor();
+  await tab("Mailings");
+  await field("Recipients").waitFor({ state: "attached" });
+  await tab("View");
+  await p.locator(".wrStrip").getByText("Ruler", { exact: true }).click();
+  await p.locator(".wrStrip").getByText("Ruler", { exact: true }).click();
+  await p.getByTitle("Collapse ribbon").click();
+  assert.equal(await p.locator(".wrStrip").count(), 0);
+  await tab("Home");
+  await p.getByTitle("Close Word tools").click();
+  await p.locator(".wrStrip").getByText("Normal", { exact: true }).waitFor();
+  await first.click();
+  console.log("Writer ribbon tabs, panel routing and collapse passed");
   await click("Book layout");
   await click("Edit pages");
   await p.locator(".typeset [contenteditable]").first().fill("Revised heading");

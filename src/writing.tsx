@@ -1,15 +1,7 @@
 import { repaint, themeValues } from "./liveTheme";
 import React, { useState, useEffect } from "react";
-import {
-  Search,
-  ListOrdered,
-  AlignJustify,
-  Link2,
-  FilePlus2,
-  Strikethrough,
-  Highlighter,
-  X,
-} from "lucide-react";
+import { createPortal } from "react-dom";
+import { Search, X } from "lucide-react";
 function results(root, query, exact) {
   if (!query) return [];
   const groups = [],
@@ -45,9 +37,13 @@ function results(root, query, exact) {
     }
   return ranges;
 }
-export function Writing({ el, cmd, sync, range, notice, data }) {
-  const [mode, set] = useState(""),
-    [query, find] = useState(""),
+export function Writing({ el, cmd, sync, range, notice, data, mode, set }) {
+  const [host, mount] = useState<Element | null>(null);
+  React.useLayoutEffect(
+    () => mount(document.querySelector(".dochead .wrSearch")),
+    [],
+  );
+  const [query, find] = useState(""),
     [replacement, edit] = useState(""),
     [exact, toggle] = useState(false),
     [url, link] = useState(""),
@@ -234,34 +230,46 @@ export function Writing({ el, cmd, sync, range, notice, data }) {
   }
   return (
     <>
-      {[
-        [ListOrdered, "Numbered list", "insertOrderedList"],
-        [AlignJustify, "Justify", "justifyFull"],
-        [Strikethrough, "Strikethrough", "strikeThrough"],
-        [Highlighter, "Highlight", "hiliteColor", "#ffed8c"],
-        [
-          FilePlus2,
-          "Page break",
-          "insertHTML",
-          '<hr data-break="1"><p><br></p>',
-        ],
-        [Link2, "Link"],
-        [Search, "Find"],
-      ].map(([Icon, label, key, value]: any) => (
-        <button
-          title={label}
-          key={label}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() =>
-            key ? cmd(key, value) : set(mode === label ? "" : label)
-          }
-        >
-          <Icon />
-        </button>
-      ))}
-      <button onClick={() => set(mode === "Table tools" ? "" : "Table tools")}>
-        Table tools
-      </button>
+      {host &&
+        createPortal(
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              search("Next");
+            }}
+          >
+            <Search />
+            <input
+              aria-label="Search document"
+              placeholder="Search document"
+              value={query}
+              onChange={(e) => {
+                find(e.target.value);
+                step(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  find("");
+                  step(0);
+                  el.current.focus();
+                }
+              }}
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear document search"
+                onClick={() => {
+                  find("");
+                  step(0);
+                }}
+              >
+                <X />
+              </button>
+            )}
+          </form>,
+          host,
+        )}
       {mode && (
         <div className="tools extraTools">
           {mode === "Find" ? (

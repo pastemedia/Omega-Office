@@ -1,4 +1,4 @@
-# Omega Office 0.30.0
+# Omega Office 0.31.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,12 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.31
+
+Writer now has ten ribbon tabs. Use **Home** for text formatting and style previews, **Insert** for pictures and page elements, **Design** for font and line-spacing presets, and **Layout** for page settings. **References**, **Mailings** and **Review** open the relevant editing panels. **View** controls zoom, rulers and focus. **File** provides export and print options, and **Help** lists shortcuts.
+
+Search the document from the title bar with Enter. Use Ctrl+F or Ctrl+H for the full find and replace controls. Collapse the ribbon with the chevron and select a tab to expand it again. The Table tools, Word tools and Book layout shortcuts remain available above the command groups.
 
 ## What's new in 0.30
 

@@ -721,6 +721,7 @@ function App() {
                 {state}
               </small>
               <div className="grow" />
+              {p.type === 0 && <div className="wrSearch" />}
               <button
                 title="Version history"
                 onClick={() => {
@@ -812,6 +813,8 @@ function App() {
             </header>
             <Guard key={p.id}>
               <Editor
+                send={send}
+                openFile={() => file.current?.click()}
                 key={p.id}
                 data={p.data}
                 update={change}
@@ -850,7 +853,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.30 · GPL v3 or later</p>
+            <p>Omega Office 0.31 · GPL v3 or later</p>
             <button onClick={() => show(false)}>Done</button>
           </div>
         </div>
