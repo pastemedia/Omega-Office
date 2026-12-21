@@ -1,4 +1,4 @@
-# Omega Office 0.46.0
+# Omega Office 0.47.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,12 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## Writer table pagination in 0.47
+
+Book layout can start a long text row below a heading and continue the row on the next page. Table headers repeat, and failed split attempts leave the original cells intact. Page break before on a cell's first paragraph starts a new page at the row boundary. Keep with next on a cell's final paragraph links adjacent rows. If a chain is taller than a page, Writer relaxes that preference while preserving vertically merged groups.
+
+These rules apply to simple tables. Splitting inside a row needs text cells without spans or embedded objects. An indivisible row that exceeds the printable area can still require a larger trim size or edits. The desktop test imports a DOCX fixture, verifies page contents and compares the number of pages with PDF output.
 
 ## Transition options in 0.46
 

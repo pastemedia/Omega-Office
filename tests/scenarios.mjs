@@ -33,7 +33,7 @@ export async function scenarios(p, dir, native = false) {
   await checkPages(p, dir, native);
   await sheets27(p, dir, native);
   await writer32(p, dir, native);
-  await writer25(p, dir);
+  await writer25(p, dir, native);
   await writer24(p, dir, native);
   await writer22(p, dir, native);
   await writer21(p, dir, native);

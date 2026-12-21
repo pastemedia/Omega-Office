@@ -14,11 +14,19 @@ const trims = {
 const mm = (v) => v + "mm";
 function hasTwoLines(node: HTMLElement) {
   const range = document.createRange();
-  range.selectNodeContents(node);
-  const rects = Array.from(range.getClientRects()).filter(
-    (r) => r.width > 0 && r.height > 0,
-  );
-  return rects.some((r) => r.top >= rects[0].bottom - 1);
+  // Element rectangles can span the whole paragraph, especially inside
+  // cells. Only measure rendered text fragments when counting lines.
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let bottom: number | undefined;
+  while (walker.nextNode()) {
+    range.selectNodeContents(walker.currentNode);
+    for (const rect of range.getClientRects()) {
+      if (!rect.width || !rect.height) continue;
+      if (bottom === undefined) bottom = rect.bottom;
+      else if (rect.top >= bottom - 1) return true;
+    }
+  }
+  return false;
 }
 function editableRuns(block: Element) {
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
@@ -60,7 +68,7 @@ function divide(node, n) {
   };
   return [part(true), part(false)];
 }
-// Split a text-only row on a fresh leaf. Measure each cell against the
+// Split a text-only row on the current leaf. Measure each cell against the
 // remaining area with stable column widths and preserve the original runs.
 function continueRow(row: HTMLTableRowElement, fits: () => boolean) {
   if (
@@ -69,7 +77,17 @@ function continueRow(row: HTMLTableRowElement, fits: () => boolean) {
   )
     return;
   const cells = Array.from(row.cells);
-  if (cells.some((c) => c.rowSpan !== 1 || c.colSpan !== 1)) return;
+  if (
+    cells.some(
+      (c) =>
+        c.rowSpan !== 1 ||
+        c.colSpan !== 1 ||
+        Array.from(c.children).some(
+          (child: HTMLElement) => child.style.breakInside === "avoid",
+        ),
+    )
+  )
+    return;
   const widths = cells.map((c) => c.getBoundingClientRect().width);
   const tail = row.cloneNode(false) as HTMLTableRowElement;
   const placeholders = cells.map((c, i) => {
@@ -484,27 +502,110 @@ export function Book({ data, update, close, name, notice }) {
                 body.append(block);
                 return block.createTBody();
               }
-              let part = fragment(false);
-              for (let i = first; i < rows.length;) {
-                const end = groupEnd(i, rows.length);
-                const blockRows = rows.slice(i, end);
-                i = end;
-                part.append(...blockRows);
-                if (fits()) continue;
-                for (const row of blockRows) row.remove();
-                const cont = !!part.rows.length;
-                if (!cont) part.parentElement.remove();
+              // A page break on the first paragraph of a cell starts the
+              // whole row. Never put a break inside a vertically merged group.
+              function startsPage(row: HTMLTableRowElement) {
+                return Array.from(row.cells).some(
+                  (cell) =>
+                    (cell.firstElementChild as HTMLElement)?.style
+                      .breakBefore === "page",
+                );
+              }
+              function joinsNext(row: HTMLTableRowElement) {
+                return Array.from(row.cells).some(
+                  (cell) =>
+                    (cell.lastElementChild as HTMLElement)?.style.breakAfter ===
+                    "avoid",
+                );
+              }
+              // A failed trial can mutate cell contents. Work on a clone so
+              // a full row can still move intact when too little space remains.
+              function tryPartial(row: HTMLTableRowElement) {
+                const trial = row.cloneNode(true) as HTMLTableRowElement;
+                row.replaceWith(trial);
+                const next = continueRow(trial, fits);
+                if (next && Array.from(trial.cells).some(hasTwoLines))
+                  return next;
+                trial.replaceWith(row);
                 fits();
-                const moved = !cont && carry();
-                if (!moved && body.childNodes.length) page();
-                part = fragment(cont);
-                part.append(...blockRows);
-                if (moved && !fits()) {
-                  part.parentElement.remove();
-                  fits();
+              }
+              if (startsPage(rows[first]) && body.childNodes.length) page();
+              let part = fragment(false);
+              let ignoreKeepUntil = first;
+              for (let i = first; i < rows.length;) {
+                if (i > first && startsPage(rows[i])) {
                   page();
-                  part = fragment(false);
+                  part = fragment(true);
+                }
+                const boundary = groupEnd(i, rows.length);
+                let end = boundary;
+                if (i >= ignoreKeepUntil) {
+                  while (
+                    end < rows.length &&
+                    joinsNext(rows[end - 1]) &&
+                    !startsPage(rows[end])
+                  )
+                    end = groupEnd(end, rows.length);
+                }
+                let blockRows = rows.slice(i, end);
+                part.append(...blockRows);
+                if (fits()) {
+                  i = end;
+                  continue;
+                }
+                if (end > boundary) {
+                  // Measure the chain with the repeating header on a clean
+                  // leaf. Relax only soft keeps if it cannot fit as a unit.
+                  const saved = Array.from(body.childNodes);
+                  body.replaceChildren();
+                  const probe = fragment(i !== first);
+                  probe.append(...blockRows);
+                  const possible = fits();
+                  body.replaceChildren(...saved);
+                  if (!possible) {
+                    ignoreKeepUntil = end;
+                    end = boundary;
+                    blockRows = rows.slice(i, end);
+                  }
                   part.append(...blockRows);
+                  if (fits()) {
+                    i = end;
+                    continue;
+                  }
+                }
+                i = end;
+                const partial =
+                  blockRows.length === 1 &&
+                  (part.rows.length > 1 || body.childNodes.length > 1) &&
+                  tryPartial(blockRows[0]);
+                if (partial) {
+                  page();
+                  part = fragment(true);
+                  part.append(partial);
+                  blockRows = [partial];
+                } else if (
+                  part.rows.length > blockRows.length ||
+                  body.childNodes.length > 1
+                ) {
+                  for (const row of blockRows) row.remove();
+                  const cont = !!part.rows.length;
+                  if (!cont) part.parentElement.remove();
+                  fits();
+                  const moved = !cont && carry();
+                  if (!moved && body.childNodes.length) page();
+                  part = fragment(cont);
+                  part.append(...blockRows);
+                  if (moved && !fits()) {
+                    const tail =
+                      blockRows.length === 1 && tryPartial(blockRows[0]);
+                    if (!tail) {
+                      part.parentElement.remove();
+                      fits();
+                    } else blockRows = [tail];
+                    page();
+                    part = fragment(!!tail);
+                    part.append(...blockRows);
+                  }
                 }
                 if (blockRows.length === 1 && !fits()) {
                   let current = blockRows[0];
