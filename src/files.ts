@@ -1,3 +1,4 @@
+import { sheetImages } from "./sheetPictures";
 import { parseDrawing, saveDrawings, Drawing } from "./drawingModel";
 import { saveSources, sourceTag } from "./bibliography";
 import { stamp } from "./pageArt";
@@ -403,6 +404,8 @@ export async function openFile(file: File) {
       wb.worksheets.map((ws) => {
         const s: any = { ...sheet(ws.name), ...charts[ws.name] };
         s.formats = {};
+        s.pictures = sheetImages(ws, wb);
+        s.sparklines = normalized.sparks.get(ws.name) || {};
         s.extras = normalized.notes[ws.id] || {};
         s.rowSettings = {};
         const model = ws.model as any;
@@ -453,6 +456,8 @@ export async function openFile(file: File) {
           orientation: ws.pageSetup.orientation,
           paperSize: ws.pageSetup.paperSize,
           margins: ws.pageSetup.margins,
+          showGridLines: ws.pageSetup.showGridLines,
+          showRowColHeaders: ws.pageSetup.showRowColHeaders,
           printArea: ws.pageSetup.printArea,
           fitToPage: ws.pageSetup.fitToPage,
           fitToWidth: ws.pageSetup.fitToWidth,
@@ -1425,6 +1430,16 @@ export async function output(p: any, ext: string, index = 0) {
     wb.calcProperties.fullCalcOnLoad = true;
     d.forEach((s, i) => {
       let ws = wb.addWorksheet(s.name);
+      for (const pic of s.pictures || []) {
+        const id = wb.addImage({
+          base64: pic.src,
+          extension: pic.src.startsWith("data:image/png") ? "png" : "jpeg",
+        });
+        ws.addImage(id, {
+          tl: { col: colNum(pic.key), row: rowNum(pic.key) - 1 },
+          ext: { width: pic.width, height: pic.height },
+        });
+      }
       if (s.printHeader || s.printFooter || s.pageNumbers)
         ws.headerFooter = {
           oddHeader: s.printHeader ? "&C" + s.printHeader : "",

@@ -426,6 +426,40 @@ export function calculator() {
     previous = [],
     result = [];
   return {
+    trace(idx, cell, dependents) {
+      const read = (a) =>
+        dependents ? h.getCellDependents(a) : h.getCellPrecedents(a);
+      const queue = read(address(idx, cell)),
+        seen = new Set(),
+        out = [];
+      const key = (a) => letter(a.col) + (a.row + 1);
+      for (let i = 0; i < queue.length && i < 5000 && out.length < 100; i++) {
+        const item = queue[i],
+          a = item.start || item;
+        if (
+          !previous[a.sheet] ||
+          !Number.isFinite(a.col) ||
+          !Number.isFinite(a.row)
+        )
+          continue;
+        const k = key(a),
+          b = item.end;
+        const ref =
+          b && Number.isFinite(b.col) && Number.isFinite(b.row)
+            ? k + ":" + key(b)
+            : undefined;
+        const id = a.sheet + "!" + (ref || k);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        if (dependents && b) {
+          for (const n of read(item)) {
+            if (queue.length >= 5000) break;
+            queue.push(n);
+          }
+        } else out.push({ i: a.sheet, k, ref });
+      }
+      return out;
+    },
     arrays() {
       const refs = previous.map(() => ({}));
       for (const vertex of h.arrayMapping.arrayMapping.values()) {

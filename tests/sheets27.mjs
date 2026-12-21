@@ -1,3 +1,4 @@
+import JSZip from "jszip";
 import Excel from "exceljs";
 import fs from "node:fs";
 import path from "node:path";
@@ -153,6 +154,59 @@ export async function sheets27(p, dir, native) {
   assert.equal(await label("Formula").inputValue(), "=IF(");
   await label("Formula").press("Escape");
   await tab("Home");
+  await tab("Insert");
+  for (const [i, type] of ["Line", "Column", "Win/Loss"].entries()) {
+    await action(type + " sparkline");
+    await label("Data range").fill("B8:B11");
+    await label("Destination cell").fill("D" + (8 + i));
+    await click("Apply sparkline");
+  }
+  await label("D12").focus();
+  await action("Icons");
+  await p.locator(".wxIcons").getByTitle("Star", { exact: true }).click();
+  const image = p.locator('.sheetGrid td[data-cell="D12"] .sheetPicture');
+  await image.waitFor();
+  await p.getByTitle("Chart type", { exact: true }).selectOption("Bar");
+  const sparks = p.locator(".sheetGrid .miniTrend");
+  assert.equal(await sparks.count(), 3);
+  await p.screenshot({ path: path.join(dir, "Sparklines.png") });
+  await tab("Page Layout");
+  await label("Page margins").selectOption("0.25");
+  await label("Print headings").check();
+  await label("Print gridlines").check();
+  await action("Preview");
+  await p.locator(".paperScroll th").first().waitFor();
+  assert.equal(await p.locator(".paperScroll .miniTrend").count(), 3);
+  await click("Close preview");
+  await tab("Formulas");
+  await label("B12").focus();
+  await action("Trace precedents");
+  await p
+    .locator(".auditPane")
+    .getByText("Analysis!B8:B11", { exact: true })
+    .waitFor();
+  await p.locator(".auditLayer line").first().waitFor({ state: "attached" });
+  await label("B8").focus();
+  await action("Trace dependents");
+  await p
+    .locator(".auditPane")
+    .getByText("Analysis!B12", { exact: true })
+    .waitFor();
+  await action("Remove arrows");
+  await label("B12").focus();
+  await action("Watch window");
+  await click("Watch B12");
+  await label("B8").fill("10");
+  await p
+    .locator(".auditPane strong")
+    .getByText("29", { exact: true })
+    .waitFor();
+  await label("B8").fill("2");
+  await p.getByTitle("Close audit").click();
+  await tab("Home");
+  console.log(
+    "Precedent ranges, dependent formulas and live watch updates passed",
+  );
   const dest = path.join(dir, "Regression.xlsx"),
     download = native ? null : p.waitForEvent("download");
   await click("Export");
@@ -162,6 +216,27 @@ export async function sheets27(p, dir, native) {
   const out = new Excel.Workbook();
   await out.xlsx.readFile(dest);
   const sheet = out.getWorksheet(1);
+  const xml = await (
+    await JSZip.loadAsync(fs.readFileSync(dest))
+  )
+    .file("xl/worksheets/sheet1.xml")
+    .async("string");
+  assert.equal((xml.match(/<x14:sparklineGroup\b/g) || []).length, 3);
+  for (const type of ["line", "column", "stacked"])
+    assert.ok(xml.includes('type="' + type + '"'));
+  assert.ok(sheet.pageSetup.showGridLines && sheet.pageSetup.showRowColHeaders);
+  assert.equal(sheet.pageSetup.margins.left, 0.25);
+  const drawings = await (
+    await JSZip.loadAsync(fs.readFileSync(dest))
+  )
+    .file("xl/drawings/drawing1.xml")
+    .async("string");
+  assert.doesNotMatch(drawings, /<xdr:oneCellAnchor[^>]*editAs/);
+  assert.match(drawings, /<xdr:pic>/);
+  assert.match(drawings, /<c:chart /);
+  assert.equal(sheet.getImages().length, 1);
+  assert.equal(sheet.getImages()[0].range.tl.nativeRow, 11);
+  assert.equal(sheet.getImages()[0].range.tl.nativeCol, 3);
   assert.equal(sheet.getCell("E1").value.ref, "E1:F5");
   assert.equal(sheet.getCell("I1").value.ref, "I1:I5");
   assert.equal(sheet.getCell("I5").value, 2);
@@ -179,6 +254,20 @@ export async function sheets27(p, dir, native) {
   await home();
   await open("Regression.xlsx");
   await check();
+  await image.waitFor();
+  await tab("Insert");
+  assert.equal(
+    await p.getByTitle("Chart type", { exact: true }).inputValue(),
+    "Bar",
+  );
+  console.log("Embedded picture and chart XLSX coexistence passed");
+  assert.equal(await sparks.count(), 3);
+  await tab("Page Layout");
+  assert.ok(await label("Print headings").isChecked());
+  assert.equal(await label("Page margins").inputValue(), "0.25");
+  console.log(
+    "Native XLSX sparklines, print headings, gridlines and margins passed",
+  );
   await home();
   console.log("12 Excel database functions passed XLSX round trip");
   console.log("Excel regression and FREQUENCY round trip passed");

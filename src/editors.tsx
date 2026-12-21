@@ -1,3 +1,6 @@
+import { CellPictures } from "./sheetPictures";
+import { AuditPane } from "./sheetAudit";
+import { Sparkline } from "./sparklines";
 import { SideView } from "./reading";
 import { place } from "./pictureLayout";
 import { numberNotes } from "./noteManager";
@@ -994,6 +997,7 @@ export function Sheets({ data, update, idx, index, notice, send, openFile }) {
     matches
       ? matches.slice(0, n).reduce((h, y) => h + rowHeight(y), 0)
       : yPos(n);
+  const [audit, setAudit] = useState("");
   const [view, setView] = useState({
     grid: true,
     headings: true,
@@ -1035,6 +1039,8 @@ export function Sheets({ data, update, idx, index, notice, send, openFile }) {
         />
       )}
       <SheetRibbon
+        audit={audit}
+        setAudit={setAudit}
         startFunction={(name) => {
           setView({ ...view, bar: true });
           setDraft("=" + name + "(");
@@ -1198,6 +1204,14 @@ export function Sheets({ data, update, idx, index, notice, send, openFile }) {
         </div>
       )}
       <div className="sheetBody">
+        <AuditPane
+          {...{ audit, setAudit, box, engine, idx, data, cell, calculated }}
+          jump={(hit) => {
+            search("");
+            index(hit.i);
+            travel(hit);
+          }}
+        />
         {tool && (
           <Desk
             key={tool + idx}
@@ -1562,6 +1576,14 @@ export function Sheets({ data, update, idx, index, notice, send, openFile }) {
                                   change({ cells });
                                 }}
                               />
+                              {s.sparklines?.[k] &&
+                                (values[y]?.[x] ?? "") === "" && (
+                                  <Sparkline
+                                    model={s.sparklines[k]}
+                                    values={values}
+                                  />
+                                )}
+                              <CellPictures images={s.pictures} k={k} />
                               {k === selected.b && (
                                 <i
                                   className="fillHandle"

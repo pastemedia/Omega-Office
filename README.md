@@ -1,4 +1,4 @@
-# Omega Office 0.36.0
+# Omega Office 0.37.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -17,7 +17,14 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
 
-## What's new in 0.36
+## What's new in 0.37
+
+- In Sheets, select a single row or column of numbers and use **Insert → Sparklines**. Choose line, column or win/loss and a blank destination. Change a source value to update the graphic. Export to XLSX to share native sparklines.
+- Use **Insert → Illustrations** for PNG and JPEG pictures, icons, screenshots, shapes and diagrams. Use **Page Layout → Arrange** to select an image, resize it, move it to the current cell, change order or remove it. Artwork is saved as pictures.
+- Use **Formulas → Trace precedents** or **Trace dependents** for direct references. Click a result to visit the referenced cells. Use **Watch window** to monitor values during editing or **Error checking** to locate formula errors.
+- Choose margins and separate print settings for gridlines and headings in **Page Layout**. See [Sheets coverage](docs/Sheets-coverage.md) for limits.
+
+## Changes in 0.36
 
 Omega Sheets has a nine-tab ribbon, an expandable formula bar with accept and cancel controls, and active row and column highlighting. Select a range to apply fonts, sizes, alignment, number formats and text wrapping. Insert offers chart shortcuts. Formulas includes common functions and a formula display toggle. Review navigates cell notes.
 

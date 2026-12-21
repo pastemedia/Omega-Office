@@ -256,3 +256,136 @@
   background: #dcf1e6;
   font-size: 13px;
 }
+.sparkForm {
+  display: grid;
+  gap: 14px;
+  width: 360px;
+}
+.sparkForm label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sparkForm .row {
+  justify-content: flex-end;
+}
+.sparkForm small {
+  color: #c43842;
+}
+.sheetGrid .miniTrend {
+  position: absolute;
+  left: 4%;
+  top: 10%;
+  width: 92%;
+  height: 80%;
+  pointer-events: none;
+}
+.sheetPaper .miniTrend {
+  display: block;
+  width: 95px;
+  height: 22px;
+}
+.sheetPaper.hidePrintLines td {
+  border-color: transparent;
+}
+.sheetPaper th {
+  background: #edf2f4;
+  padding: 4px 7px;
+  border: 1px solid #ccd5db;
+}
+.auditLayer {
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 8;
+}
+.auditPane.panel {
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  padding: 12px;
+}
+.auditPane .auditLink {
+  display: grid;
+  justify-items: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+  padding: 8px;
+  border: 1px solid var(--line);
+}
+.auditPane .auditLink span {
+  max-width: 100%;
+  color: var(--sub);
+  font-size: 12px;
+}
+.auditPane .auditLink strong {
+  color: #13805b;
+}
+@media print {
+  .auditLayer,
+  .auditPane.panel {
+    display: none;
+  }
+}
+@media screen {
+  .srStrip section[aria-label="Sparklines"] .srAction {
+    width: 68px;
+  }
+  .srStrip section[aria-label="Formula auditing"] .srStack {
+    gap: 0;
+  }
+  .srStrip section[aria-label="Formula auditing"] .srAction {
+    font-size: 11px;
+  }
+  .srStrip section[aria-label="Formula auditing"] .srStack .srAction {
+    min-height: 24px;
+    padding: 2px;
+  }
+}
+.sheetPicture {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  object-fit: contain;
+  max-width: none;
+}
+.sheetGrid td:has(.sheetPicture) {
+  isolation: isolate;
+  z-index: 1;
+}
+.sheetPaper td:has(.sheetPicture) {
+  position: relative;
+}
+.sheetPaper .sheetPicture {
+  position: static;
+  display: block;
+  max-width: 240px;
+  max-height: 170px;
+}
+@media screen {
+  .srStrip section[aria-label="Insert chart from selection"] > div {
+    display: grid;
+    grid-template-rows: repeat(2, 34px);
+    grid-auto-flow: column;
+    gap: 1px;
+  }
+  .srStrip section[aria-label="Insert chart from selection"] .srAction {
+    width: 38px;
+    min-height: 30px;
+    padding: 2px;
+  }
+  .srStrip section[aria-label="Insert chart from selection"] .srAction span {
+    display: none;
+  }
+  .srStrip section[aria-label="Insert chart from selection"] .srAction svg {
+    width: 24px;
+    height: 24px;
+  }
+}

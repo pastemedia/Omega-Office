@@ -1,3 +1,6 @@
+import { PictureInsert, ArrangePictures } from "./sheetPictures";
+import { SparkTools } from "./sparklines";
+import { AuditButtons } from "./sheetAudit";
 import { addChart } from "./sheetDesk";
 import { formulaNames } from "./engine";
 import {
@@ -612,6 +615,9 @@ export function SheetRibbon(p) {
                 )}
                 {action(Sheet, "Worksheets", () => pane("Sheets"))}
               </Block>
+              <Block name="Illustrations">
+                <PictureInsert p={p} action={action} />
+              </Block>
               <Block name="Insert chart from selection">
                 {[
                   [ChartColumn, "Column"],
@@ -639,6 +645,9 @@ export function SheetRibbon(p) {
                     <option key={n}>{n}</option>
                   ))}
                 </select>
+              </Block>
+              <Block name="Sparklines">
+                <SparkTools p={p} action={action} />
               </Block>
               <Block name="Text">
                 {action(MessageSquare, "Cell note", note)}
@@ -704,6 +713,59 @@ export function SheetRibbon(p) {
                     Repeat top row
                   </label>
                 </div>
+              </Block>
+              <Block name="Margins">
+                <select
+                  aria-label="Page margins"
+                  value={pr.margins?.left ?? ""}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    page({
+                      margins: {
+                        top: n,
+                        bottom: n,
+                        left: n,
+                        right: n,
+                        header: Math.min(n, 0.3),
+                        footer: Math.min(n, 0.3),
+                      },
+                    });
+                  }}
+                >
+                  <option value="" disabled>
+                    Margins
+                  </option>
+                  <option value="0.25">Narrow · ¼ in</option>
+                  <option value="0.5">Normal · ½ in</option>
+                  <option value="1">Wide · 1 in</option>
+                </select>
+              </Block>
+              <Block name="Print options">
+                <div className="srStack">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!pr.showGridLines}
+                      onChange={(e) =>
+                        page({ showGridLines: e.target.checked })
+                      }
+                    />
+                    Print gridlines
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!!pr.showRowColHeaders}
+                      onChange={(e) =>
+                        page({ showRowColHeaders: e.target.checked })
+                      }
+                    />
+                    Print headings
+                  </label>
+                </div>
+              </Block>
+              <Block name="Arrange">
+                <ArrangePictures key={idx} p={p} action={action} />
               </Block>
               <Block name="Sheet options">
                 {tick("Gridlines", "grid")}
@@ -776,6 +838,9 @@ export function SheetRibbon(p) {
                 )}
               </Block>
               <Block name="Formula auditing">
+                <AuditButtons
+                  {...{ action, audit: p.audit, setAudit: p.setAudit }}
+                />
                 {action(FileSearch, "Formula audit tools", () =>
                   pane("Formulas", "Formula audit"),
                 )}

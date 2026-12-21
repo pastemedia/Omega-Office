@@ -120,8 +120,15 @@ export function changeStructure(data, idx, action, cell, name = "") {
         throw Error(
           "Remove merges, names, tables, locks and linked pivots before structural edits",
         );
-      if (s.chart || s.visuals?.length)
-        throw Error("Remove linked charts before structural edits");
+      if (
+        s.chart ||
+        s.visuals?.length ||
+        s.pictures?.length ||
+        Object.keys(s.sparklines || {}).length
+      )
+        throw Error(
+          "Remove pictures, linked charts and sparklines before structural edits",
+        );
       if (
         Object.keys(s.cells).some(
           (k) => (row ? rowNum(k) : column(k) + 1) === (row ? 1048576 : 16384),

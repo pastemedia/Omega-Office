@@ -1,3 +1,4 @@
+import { validSpark } from "./sparklines";
 import { props } from "./styleLinks";
 import { rectangle } from "./ranges";
 import {
@@ -174,6 +175,28 @@ export function validate(p) {
           s.styles &&
           ["", "Line", "Bar", "Pie"].includes(s.chart),
       );
+      if (s.pictures)
+        valid(
+          Array.isArray(s.pictures) &&
+            s.pictures.length <= 200 &&
+            s.pictures.every(
+              (p) =>
+                typeof p?.key === "string" &&
+                rectangle(p.key)?.a === p.key &&
+                picture(p.src) &&
+                p.src.length <= 16000000 &&
+                [p.width, p.height].every(
+                  (n) => Number.isFinite(n) && n > 0 && n <= 1600,
+                ),
+            ),
+        );
+      if (s.sparklines)
+        valid(
+          Object.keys(s.sparklines).length <= 5000 &&
+            Object.entries<any>(s.sparklines).every(([k, v]) =>
+              validSpark(k, v),
+            ),
+        );
       for (const list of [s.locked, s.visuals, s.tables])
         if (list)
           valid(

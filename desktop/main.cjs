@@ -335,7 +335,7 @@ ipcMain.handle("writerCapture", async (event) => {
     defaultId: 0,
     message: "Insert a screenshot of this display?",
     detail:
-      "Writer will hide briefly. Everything visible underneath on this display will be included in your document.",
+      "Omega Office will hide briefly. Everything visible underneath on this display will be included in your document.",
   });
   if (response !== 1 || win.isDestroyed()) return;
   const { screen, desktopCapturer } = require("electron");

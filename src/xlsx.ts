@@ -1,3 +1,4 @@
+import { importSparks, exportSparks } from "./sparklines";
 import JSZip from "jszip";
 import { letter, column } from "./coordinates";
 const ns = "http://schemas.openxmlformats.org/";
@@ -120,7 +121,11 @@ export async function workbook(buffer, sheets, values, arrays = []) {
   if (
     !dynamic &&
     !sheets.some(
-      (s) => s.chart || Object.values<any>(s.extras || {}).some((e) => e.note),
+      (s) =>
+        s.pictures?.length ||
+        Object.keys(s.sparklines || {}).length ||
+        s.chart ||
+        Object.values<any>(s.extras || {}).some((e) => e.note),
     )
   )
     return new Blob([buffer]);
@@ -158,6 +163,10 @@ export async function workbook(buffer, sheets, values, arrays = []) {
         ),
       );
     }
+    if (Object.keys(s.sparklines || {}).length) {
+      const path = "xl/worksheets/sheet" + (i + 1) + ".xml";
+      z.file(path, exportSparks(await read(path), s));
+    }
     const notes = "xl/comments" + (i + 1) + ".xml";
     if (z.file(notes)) {
       const doc = new DOMParser().parseFromString(
@@ -186,60 +195,87 @@ export async function workbook(buffer, sheets, values, arrays = []) {
     const n = i + 1,
       part = "xl/worksheets/sheet" + n + ".xml",
       rels = "xl/worksheets/_rels/sheet" + n + ".xml.rels";
-    z.file(
-      part,
-      (await read(part)).replace(
-        /<(?:legacyDrawing|tableParts|extLst)\b|<\/worksheet>/,
-        '<drawing r:id="rIdOmega"/>$&',
-      ),
-    );
     const prefix =
       xml + '<Relationships xmlns="' + ns + 'package/2006/relationships">';
-    z.file(
-      rels,
-      ((await read(rels)) || prefix + "</Relationships>").replace(
-        "</Relationships>",
-        '<Relationship Id="rIdOmega" Type="' +
-          rel +
-          '/drawing" Target="../drawings/drawing' +
-          n +
-          '.xml"/></Relationships>',
-      ),
-    );
-    const shape = "xl/drawings/drawing" + n + ".xml",
+    const links = (await read(rels)) || prefix + "</Relationships>";
+    const existing = links.match(
+      /Target="\.\.\/drawings\/drawing(\d+)\.xml"/,
+    )?.[1];
+    const id =
+      existing ||
+      String(sheets.some((t) => t.pictures?.length) ? sheets.length + n : n);
+    const shape = "xl/drawings/drawing" + id + ".xml",
+      drawingRels = "xl/drawings/_rels/drawing" + id + ".xml.rels",
       graph = "xl/charts/chart" + n + ".xml";
-    z.file(
-      shape,
+    if (!existing) {
+      z.file(
+        part,
+        (await read(part)).replace(
+          /<(?:legacyDrawing|tableParts|extLst)\b|<\/worksheet>/,
+          '<drawing r:id="rIdOmega"/>$&',
+        ),
+      );
+      z.file(
+        rels,
+        links.replace(
+          "</Relationships>",
+          '<Relationship Id="rIdOmega" Type="' +
+            rel +
+            '/drawing" Target="../drawings/drawing' +
+            id +
+            '.xml"/></Relationships>',
+        ),
+      );
+      types = types.replace(
+        "</Types>",
+        '<Override PartName="/' +
+          shape +
+          '" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>',
+      );
+    }
+    const drawing =
+      (await read(shape)) ||
       xml +
         '<xdr:wsDr xmlns:xdr="' +
         ns +
-        'drawingml/2006/spreadsheetDrawing" xmlns:a="' +
-        ns +
-        'drawingml/2006/main"><xdr:oneCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="4572000" cy="2667000"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="' +
-        chart +
-        '"><c:chart xmlns:c="' +
-        chart +
-        '" xmlns:r="' +
-        rel +
-        '" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>',
-    );
+        'drawingml/2006/spreadsheetDrawing"></xdr:wsDr>';
+    const frame =
+      '<xdr:oneCellAnchor xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="4572000" cy="2667000"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="1001" name="Chart"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="' +
+      chart +
+      '"><c:chart xmlns:c="' +
+      chart +
+      '" xmlns:r="' +
+      rel +
+      '" r:id="rIdOmegaChart"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor>';
+    z.file(shape, drawing.replace("</xdr:wsDr>", frame + "</xdr:wsDr>"));
+    const refs = (await read(drawingRels)) || prefix + "</Relationships>";
     z.file(
-      "xl/drawings/_rels/drawing" + n + ".xml.rels",
-      prefix +
-        '<Relationship Id="rId1" Type="' +
-        rel +
-        '/chart" Target="../charts/chart' +
-        n +
-        '.xml"/></Relationships>',
+      drawingRels,
+      refs.replace(
+        "</Relationships>",
+        '<Relationship Id="rIdOmegaChart" Type="' +
+          rel +
+          '/chart" Target="../charts/chart' +
+          n +
+          '.xml"/></Relationships>',
+      ),
     );
     z.file(graph, chartXml(s, values[i]));
     types = types.replace(
       "</Types>",
       '<Override PartName="/' +
-        shape +
-        '" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/' +
         graph +
         '" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>',
+    );
+  }
+  // ExcelJS emits editAs on one-cell anchors. Only two-cell anchors allow it.
+  for (const part of Object.keys(z.files).filter((path) =>
+    /^xl\/drawings\/drawing\d+\.xml$/.test(path),
+  )) {
+    const drawing = await read(part);
+    z.file(
+      part,
+      drawing.replace(/(<xdr:oneCellAnchor\b[^>]*?) editAs="[^"]*"/g, "$1"),
     );
   }
   z.file("[Content_Types].xml", types);
@@ -291,7 +327,8 @@ export async function chartsOf(bytes) {
 // Read classic Excel notes independently of VML layout and part naming.
 export async function normalizeNotes(bytes: ArrayBuffer) {
   const zip = await JSZip.loadAsync(bytes),
-    notes = {};
+    notes = {},
+    sparks = new Map();
   let changed = false;
   const parse = async (path) =>
     new DOMParser().parseFromString(
@@ -309,6 +346,20 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
     if (!ref) continue;
     const name = ref.split("/").pop(),
       path = "xl/worksheets/_rels/" + name + ".rels";
+    const worksheet = zip.file("xl/worksheets/" + name);
+    if (worksheet) {
+      const body = await worksheet.async("string");
+      if (body.includes("sparklineGroup")) {
+        const title = sheet.getAttribute("name");
+        sparks.set(
+          title,
+          importSparks(
+            new DOMParser().parseFromString(body, "application/xml"),
+            title,
+          ),
+        );
+      }
+    }
     if (!zip.file(path)) continue;
     const xml = await parse(path);
     let rewrite = false;
@@ -349,6 +400,7 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
   }
   return {
     notes,
+    sparks,
     embeddedModel: Object.keys(zip.files).some((p) =>
       /^xl\/model\/[^/]+\.data$/i.test(p),
     ),
