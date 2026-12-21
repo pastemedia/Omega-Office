@@ -3,6 +3,7 @@ import { norm, table, report } from "./daxReport";
 export { report };
 import { letter } from "./coordinates";
 import { sheet } from "./model";
+import { protectedSheet, protectedBook } from "./sheetProtection";
 import { calculate } from "./files";
 
 export function Model({ s, data, idx, index, refText, update, close, notice }) {
@@ -73,9 +74,17 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
   }, [data, values, cfg]);
   function commit() {
     if (!preview.rows) return;
+    if (s.modelReport && protectedSheet(s))
+      return notice("Unprotect the report sheet before refreshing.");
+    if (!s.modelReport && protectedBook(data))
+      return notice("Unprotect the workbook structure before adding a report.");
     if (
       s.modelReport &&
-      !confirm("Replace the current report with the refreshed results?")
+      !confirm(
+        "Refresh " +
+          s.name +
+          "? This replaces all sheet contents, including manual edits, with report results.",
+      )
     )
       return;
     let i = 1;
@@ -84,6 +93,15 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
       ...sheet(s.modelReport ? s.name : "Model " + i),
       formats: {},
       modelReport: cfg,
+      ...(s.modelReport
+        ? {
+            widths: s.widths,
+            structure: s.structure,
+            protect: s.protect,
+            state: s.state,
+            printSettings: s.printSettings,
+          }
+        : {}),
     };
     preview.rows.forEach((row, y) =>
       row.forEach((v, x) => {

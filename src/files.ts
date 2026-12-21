@@ -429,6 +429,12 @@ export async function openFile(file: File) {
           s.warning =
             (s.warning ? s.warning + " " : "") +
             "Power Pivot data is omitted from this import and its exports. Use Edit a copy on the original to retain the model.";
+        const config = normalized.reportData.reports.get(ws.name);
+        if (config) s.modelReport = config;
+        if (!i && normalized.reportData.skipped)
+          s.warning =
+            (s.warning ? s.warning + " " : "") +
+            "Some custom workbook data could not be restored. Check report settings before saving.";
         s.names = {};
         for (const { name, ranges } of wb.definedNames.model) {
           if (ranges.length !== 1 || name.startsWith("_xlnm.")) continue;
@@ -1443,7 +1449,12 @@ export async function word(d: any, reviewer = "") {
     drawings,
   );
 }
-export async function output(p: any, ext: string, index = 0) {
+export async function output(
+  p: any,
+  ext: string,
+  index = 0,
+  withReports = false,
+) {
   let d = p.data,
     b: Blob;
   if (ext === "omega") b = new Blob([JSON.stringify(p)]);
@@ -1672,7 +1683,13 @@ export async function output(p: any, ext: string, index = 0) {
         };
       }
     });
-    b = await workbook(await wb.xlsx.writeBuffer(), d, values, arrays);
+    b = await workbook(
+      await wb.xlsx.writeBuffer(),
+      d,
+      values,
+      arrays,
+      withReports,
+    );
   } else if (ext === "png")
     b = await (await fetch(await renderSlide(d[index]))).blob();
   else if (ext === "pptx") {

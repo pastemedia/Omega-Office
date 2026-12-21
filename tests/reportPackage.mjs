@@ -1,0 +1,143 @@
+import JSZip from "jszip";
+import Excel from "exceljs";
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+export async function reportPackage(p, dir, native = false) {
+  const click = (t) => p.getByText(t, { exact: true }).first().click();
+  const label = (t) => p.getByLabel(t, { exact: true });
+  const home = () => p.getByTitle("Home", { exact: true }).click();
+  const open = (name) =>
+    p.locator("main>input").setInputFiles(path.join(dir, name));
+  const save = async (label, name) => {
+    const file = path.join(dir, name + ".xlsx");
+    await p.getByLabel("Project name").fill(name);
+    await click("Export");
+    const dl = native ? null : p.waitForEvent("download");
+    await click(label);
+    if (dl) await (await dl).saveAs(file);
+    for (let n = 0; n < 150 && !fs.existsSync(file); n++) await delay(100);
+    return JSZip.loadAsync(fs.readFileSync(file));
+  };
+  const measures = `Total = SUM(Sales[Amount])
+Clients = CONCATENATEX(VALUES(Sales[Client]),Sales[Client]," & ",Sales[Client],ASC)
+Low = COUNTROWS(FILTER(Sales, Sales[Amount] < 50))`;
+  const modelReport = {
+    source: "Sales",
+    ref: "A1:C4",
+    related: "Teams",
+    relatedRef: "A1:B3",
+    many: 0,
+    one: 0,
+    group: 1,
+    filter: 2,
+    match: '"A"',
+    measures,
+  };
+  const sheet = (name, cells) => ({ name, cells, chart: "", styles: {} });
+  const data = [
+    {
+      ...sheet("Summary", { A1: "Team", B1: "Total", A2: "West", B2: 65 }),
+      modelReport,
+    },
+    sheet("Sales", {
+      A1: "Client",
+      B1: "Amount",
+      C1: "Status",
+      A2: "José",
+      B2: 25,
+      C2: "A",
+      A3: "Zoë",
+      B3: 40,
+      C3: "A",
+      A4: "Zoë",
+      B4: 200,
+      C4: "B",
+    }),
+    sheet("Teams", {
+      A1: "Buyer",
+      B1: "Team",
+      A2: "José",
+      B2: "West",
+      A3: "Zoë",
+      B3: "West",
+    }),
+    {
+      ...sheet("All sales", { A1: "All", B2: 265 }),
+      modelReport: {
+        ...modelReport,
+        filter: -1,
+        split: 2,
+        measures: "All = SUM([Amount])",
+      },
+    },
+  ];
+  fs.writeFileSync(
+    path.join(dir, "Fixture.omega"),
+    JSON.stringify({ name: "Fixture", type: 1, data }),
+  );
+  await open("Fixture.omega");
+  await p.locator(".sheetTabs").getByText("Summary").waitFor();
+  const plain = await save("XLSX", "PlainData");
+  assert.ok(!plain.file("customXml/item1.xml"));
+  const zip = await save("XLSX with Omega reports", "ModelData");
+  const xml = await zip.file("customXml/item1.xml").async("string");
+  assert.match(xml, /&amp;/);
+  assert.match(xml, /&lt;/);
+  assert.ok(!xml.includes("José"));
+  assert.match(
+    await zip.file("xl/_rels/workbook.xml.rels").async("string"),
+    /Target="..\/customXml\/item1.xml"/,
+  );
+  assert.match(
+    await zip.file("[Content_Types].xml").async("string"),
+    /customXmlProperties/,
+  );
+  const wb = new Excel.Workbook();
+  await wb.xlsx.readFile(path.join(dir, "ModelData.xlsx"));
+  assert.equal(wb.getWorksheet("Summary").getCell("B2").value, 65);
+  await home();
+  await open("ModelData.xlsx");
+  await p.locator(".sheetTabs").getByText("Sales", { exact: true }).click();
+  await label("B2").fill("31");
+  await p.locator(".sheetTabs").getByText("Summary").click();
+  await click("Data");
+  await click("Edit data model");
+  assert.equal(await label("DAX measures").inputValue(), measures);
+  assert.equal(await label("Related table").inputValue(), "Teams");
+  assert.equal(await label("Filter value").inputValue(), '"a"');
+  p.once("dialog", (d) => d.accept());
+  await click("Refresh report");
+  await p.waitForFunction(
+    () => document.querySelector('[aria-label="B2"]')?.value === "71",
+  );
+  assert.equal(await label("C2").inputValue(), "José & Zoë");
+  assert.equal(await label("D2").inputValue(), "2");
+  await p.locator(".sheetTabs").getByText("All sales").click();
+  await click("Edit data model");
+  assert.equal(await label("Report columns").inputValue(), "2");
+  await click("Cancel");
+  await home();
+  zip.file(
+    "customXml/item1.xml",
+    xml.replace('"source":"Sales"', '"source":"Missing"'),
+  );
+  fs.writeFileSync(
+    path.join(dir, "Missing.xlsx"),
+    await zip.generateAsync({ type: "nodebuffer" }),
+  );
+  await open("Missing.xlsx");
+  await p.locator(".sheetTabs").getByText("Summary").waitFor();
+  assert.equal(await label("B2").inputValue(), "65");
+  await click("Data");
+  await p.getByText("Data model", { exact: true }).first().waitFor();
+  assert.equal(
+    await p.getByText("Edit data model", { exact: true }).count(),
+    0,
+  );
+  await home();
+  console.log(
+    "XLSX report definitions, plain export, refresh and invalid source fallback passed",
+  );
+}

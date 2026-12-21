@@ -1,3 +1,4 @@
+import { reportPackage } from "./reportPackage.mjs";
 import { pages as checkPages } from "./pages.mjs";
 import { coverage39 } from "./coverage39.mjs";
 import { writer32 } from "./writer32.mjs";
@@ -31,6 +32,7 @@ export async function scenarios(p, dir, native = false) {
   const shot = (name) => p.screenshot({ path: path.join(dir, name + ".png") });
   const home = () => p.getByTitle("Home", { exact: true }).click();
   await checkPages(p, dir, native);
+  await reportPackage(p, dir, native);
   await sheets27(p, dir, native);
   await writer32(p, dir, native);
   await writer25(p, dir, native);

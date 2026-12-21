@@ -458,7 +458,7 @@ function App() {
       notice(String(e));
     }
   };
-  async function send(ext) {
+  async function send(ext, withReports = false) {
     menu(false);
     if (p?.type === 0 && ["docx", "odt", "rtf", "epub"].includes(ext)) {
       const risks = [...(p.data.warnings || [])];
@@ -492,7 +492,7 @@ function App() {
         )
       )
         return;
-      await output(p, ext, idx);
+      await output(p, ext, idx, withReports);
     } catch (e) {
       notice(String(e));
     }
@@ -913,6 +913,14 @@ function App() {
                       {ext === "omega" ? "Omega project" : ext.toUpperCase()}
                     </button>
                   ))}
+                  {p.type === 1 && p.data.some((s) => s.modelReport) && (
+                    <button
+                      title="Include editable Omega measures, filters and source references"
+                      onClick={() => send("xlsx", true)}
+                    >
+                      XLSX with Omega reports
+                    </button>
+                  )}
                   {p.type < 3 && (
                     <button
                       onClick={() => {
@@ -971,7 +979,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.48 · GPL v3 or later</p>
+            <p>Omega Office 0.49 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>

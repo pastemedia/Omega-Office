@@ -395,6 +395,10 @@ export function SheetRibbon(p) {
               <Block name="Workbook">
                 {action(FolderOpen, "Open file", openFile)}
                 {action(FileDown, "Save XLSX", () => send("xlsx"))}
+                {data.some((sheet) => sheet.modelReport) &&
+                  action(FileSpreadsheet, "Save with reports", () =>
+                    send("xlsx", true),
+                  )}
                 {action(FileSpreadsheet, "Save project", () => send("omega"))}
               </Block>
               <Block name="Output">

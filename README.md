@@ -1,4 +1,4 @@
-# Omega Office 0.48.0
+# Omega Office 0.49.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -17,6 +17,14 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
 
+## Editable reports in XLSX in 0.49
+
+For a workbook containing an Omega data model report, choose **Export → XLSX with Omega reports** or **File → Save with reports**. Reopen the XLSX in Omega Sheets, select the report sheet and choose **Data → Edit data model**. Review the preview before refreshing. Refresh replaces the entire report sheet's contents, including manual edits. Protected report sheets must be unprotected first.
+
+This option embeds editable DAX expressions, source and lookup references, groupings and filter values in a custom XML part. Use ordinary **XLSX** export to omit these definitions when sharing. Both exports include the worksheet cells and source sheets. Other applications can display the results and may drop custom XML when resaving. Excel does not treat the Omega definitions as a native Power Pivot model. Keep the Omega project as a backup.
+
+The reader only follows internal workbook relationships to supported custom XML parts. It limits combined XML input to 2 MiB and checks sheet names, ranges and field indexes. If a source sheet is missing, the affected report opens as ordinary cells. Importing report definitions does not refresh or run them automatically.
+
 ## Sheets data model in 0.48
 
 In Data model, define an amount measure and use it to rank distinct buyers. For a source sheet named Sales with Buyer and Revenue columns, try these measures.
@@ -28,7 +36,7 @@ Buyer ranking = VAR names = DISTINCT(Sales[Buyer])
 RETURN CONCATENATEX(names, Sales[Buyer], ", ", [Sales total], DESC, Sales[Buyer], ASC)
 ```
 
-VAR and RETURN bind local names in the current evaluation context. VALUES and DISTINCT accept one source column. Iterating the result lets earlier measures use the matching source rows for each value. CONCATENATEX accepts multiple order expressions. Reports can display text, Boolean and numeric measures. Save as an Omega project to retain editable measures. XLSX export carries the resulting cells. Native Power Pivot model authoring remains unsupported.
+VAR and RETURN bind local names in the current evaluation context. VALUES and DISTINCT accept one source column. Iterating the result lets earlier measures use the matching source rows for each value. CONCATENATEX accepts multiple order expressions. Reports can display text, Boolean and numeric measures. Save as an Omega project to retain editable measures. Standard XLSX export carries the resulting cells. Version 0.49 adds an optional editable export. Native Power Pivot model authoring remains unsupported.
 
 Run `node tests/daxVariables.mjs` for grouped, filtered and matrix examples and invalid inputs.
 

@@ -1,3 +1,4 @@
+import { readReports, saveReports } from "./reportPackage";
 import { importSparks, exportSparks } from "./sparklines";
 import JSZip from "jszip";
 import { letter, column } from "./coordinates";
@@ -116,9 +117,16 @@ function chartXml(s, rows) {
     '</c:plotArea><c:legend><c:legendPos val="b"/></c:legend><c:plotVisOnly val="1"/></c:chart></c:chartSpace>'
   );
 }
-export async function workbook(buffer, sheets, values, arrays = []) {
+export async function workbook(
+  buffer,
+  sheets,
+  values,
+  arrays = [],
+  withReports = false,
+) {
   const dynamic = arrays.some((a) => Object.keys(a).length);
   if (
+    !withReports &&
     !dynamic &&
     !sheets.some(
       (s) =>
@@ -152,6 +160,7 @@ export async function workbook(buffer, sheets, values, arrays = []) {
     );
   }
   let types = await read("[Content_Types].xml");
+  if (withReports) types = await saveReports(z, sheets, types);
   if (dynamic) {
     z.file(
       "xl/metadata.xml",
@@ -487,6 +496,7 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
     structure,
     protections,
     descriptions,
+    reportData: await readReports(zip, rels, sheets),
     embeddedModel: Object.keys(zip.files).some((p) =>
       /^xl\/model\/[^/]+\.data$/i.test(p),
     ),
