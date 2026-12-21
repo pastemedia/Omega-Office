@@ -140,7 +140,23 @@ try {
     "Wheel",
   );
   await p.getByTitle("Home", { exact: true }).click();
-  const entrances = ["Fade", "Rise", "Glide", "Arc", "Reveal", "Scale", "Spin"];
+  const entrances = [
+    "Fade",
+    "Rise",
+    "Glide",
+    "Arc",
+    "Reveal",
+    "Scale",
+    "Spin",
+    "Wipe up",
+    "Wipe left",
+    "Wipe down",
+    "Split",
+    "Split vertical",
+    "Box",
+    "Diamond",
+    "Shape",
+  ];
   const follow = [
     "Line path",
     "Arc path",
@@ -152,7 +168,7 @@ try {
   ];
   const items = entrances.map((enter, i) => ({
     enter,
-    after: follow[i],
+    after: follow[i % follow.length],
     cue: Math.floor(i / 3),
     delay: 0.25,
     duration: 0.8,
@@ -160,13 +176,13 @@ try {
     afterDuration: 0.6,
     pathX: -120,
     pathY: 90,
-    x: 60,
-    y: 20 + i * 70,
+    x: 30 + Math.floor(i / 5) * 310,
+    y: 20 + (i % 5) * 100,
     w: 240,
     h: 55,
     size: 24,
     color: "#183050",
-    text: "Effect " + i,
+    text: enter,
   }));
   await p.locator("main>input").setInputFiles({
     name: "Sequence.omega",
@@ -204,7 +220,7 @@ try {
     }
   }
   console.log(
-    "Seven entrances and seven after-effects round-tripped through PPTX",
+    "Fifteen entrances and seven after-effects round-tripped through PPTX",
   );
   console.log("Slides ribbon layout, sorter and PPTX formatting passed");
 } finally {

@@ -183,7 +183,19 @@ export async function coverage39(p, dir, native) {
   await ribbonTool("Animation pane");
   await p.locator(".prTimeline button").first().click();
   await label("Click group").selectOption("1");
-  await ribbonTool("Fade");
+  for (const name of [
+    "Wipe up",
+    "Wipe left",
+    "Wipe down",
+    "Split",
+    "Split vertical",
+    "Box",
+    "Diamond",
+    "Shape",
+  ]) {
+    await ribbonTool(name);
+    assert.equal(await label("Entrance").inputValue(), name);
+  }
   await label("After entrance").selectOption("Arc path");
   await label("Move X (px)").fill("96");
   await p
@@ -208,6 +220,10 @@ export async function coverage39(p, dir, native) {
         .find((f) => f.length === 25),
     );
     assert.equal(frames.length, 25);
+    assert.equal(
+      await moving.evaluate((el) => getComputedStyle(el).animationName),
+      "ellipseEntrance",
+    );
     assert.match(frames.at(-1).translate, /10cqw/);
   }
   await p.keyboard.press("Escape");
@@ -283,7 +299,7 @@ export async function coverage39(p, dir, native) {
   console.log("PPTX duration, click settings and keyboard navigation passed");
   await p.locator(".slides .item").first().click();
   assert.equal(await label("Click group").inputValue(), "1");
-  assert.equal(await label("Entrance").inputValue(), "Fade");
+  assert.equal(await label("Entrance").inputValue(), "Shape");
   assert.equal(await label("After entrance").inputValue(), "Arc path");
   assert.equal(await label("Move X (px)").inputValue(), "96");
   console.log(

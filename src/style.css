@@ -1076,6 +1076,27 @@ article:hover .actions,
     transform: scale(0.75);
   }
 }
+.present [data-enter="Wipe up"] { --entrance-edge: inset(100% 0 0 0); animation-name: maskEntrance; }
+.present [data-enter="Wipe down"] { --entrance-edge: inset(0 0 100% 0); animation-name: maskEntrance; }
+.present [data-enter="Wipe left"] { --entrance-edge: inset(0 0 0 100%); animation-name: maskEntrance; }
+.present [data-enter="Split"] { --entrance-edge: inset(50% 0); animation-name: maskEntrance; }
+.present [data-enter="Split vertical"] { --entrance-edge: inset(0 50%); animation-name: maskEntrance; }
+.present [data-enter="Box"] { --entrance-edge: inset(50%); animation-name: maskEntrance; }
+
+@keyframes maskEntrance {
+  from { clip-path: var(--entrance-edge); }
+  to { clip-path: inset(0); }
+}
+.present [data-enter="Shape"] { animation-name: ellipseEntrance; }
+@keyframes ellipseEntrance {
+  from { clip-path: ellipse(0% 0%); }
+  to { clip-path: ellipse(71% 71%); }
+}
+.present [data-enter="Diamond"] { animation-name: diamondEntrance; }
+@keyframes diamondEntrance {
+  from { clip-path: polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%); }
+  to { clip-path: polygon(50% -50%, 150% 50%, 50% 150%, -50% 50%); }
+}
 @keyframes reveal {
   from {
     clip-path: inset(0 100% 0 0);

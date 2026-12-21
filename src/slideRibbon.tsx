@@ -1,3 +1,4 @@
+import { entrances } from "./entrances";
 import { Recorder } from "./recorder";
 import React, { useState } from "react";
 import {
@@ -84,16 +85,6 @@ const themes = [
 ];
 import { transitions, optionFor, effectOptions } from "./transitions";
 export { transitions };
-const entrances = [
-  "None",
-  "Fade",
-  "Rise",
-  "Glide",
-  "Scale",
-  "Reveal",
-  "Arc",
-  "Spin",
-];
 const layouts = {
   Title: [
     textBox("Presentation title", 72, 184, 60),

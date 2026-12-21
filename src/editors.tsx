@@ -1,3 +1,4 @@
+import { entrances } from "./entrances";
 import { revealTiles, optionFor, transitionStyle } from "./transitions";
 import { CellPictures } from "./sheetPictures";
 import { AuditPane } from "./sheetAudit";
@@ -2494,16 +2495,7 @@ export function Slides({
                     value={item.enter ?? "None"}
                     onChange={(e) => edit(n, { enter: e.target.value })}
                   >
-                    {[
-                      "None",
-                      "Fade",
-                      "Rise",
-                      "Glide",
-                      "Scale",
-                      "Reveal",
-                      "Arc",
-                      "Spin",
-                    ].map((v) => (
+                    {entrances.map((v) => (
                       <option key={v}>{v}</option>
                     ))}
                   </select>

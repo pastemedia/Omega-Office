@@ -1,3 +1,4 @@
+import { masks } from "./entrances";
 // PresentationML timing. Times are milliseconds, path coordinates are fractions
 // of slide width and height. The editor represents one entrance and one follow-up.
 const pml = "http://schemas.openxmlformats.org/presentationml/2006/main";
@@ -129,38 +130,39 @@ export function addSlideTiming(xml: string, items: any[], offset: number) {
     if (cue || delay || (it.enter && it.enter !== "None")) {
       let main = "",
         preset = 1;
-      switch (it.enter) {
-        case "Fade":
-          preset = 10;
-          main = fade(true, duration);
-          break;
-        case "Reveal":
-          preset = 22;
-          main = fade(true, duration, "wipe(right)");
-          break;
-        case "Rise":
-        case "Glide":
-        case "Arc":
-          preset = 2;
-          main = motion(
-            duration,
-            it.enter === "Rise"
-              ? "M 0 0.2 L 0 0 E"
-              : it.enter === "Glide"
-                ? "M -0.2 0 L 0 0 E"
-                : "M -0.2 0.2 C -0.15 -0.1 -0.08 -0.1 0 0 E",
-          );
-          break;
-        case "Scale":
-          preset = 23;
-          main = scale(duration, 1000, 100000);
-          break;
-        case "Spin":
-          preset = 19;
-          main =
-            '<p:animRot by="21600000">' + behavior(duration) + "</p:animRot>";
-          break;
-      }
+      const mask = masks.find((m) => m.name === it.enter);
+      if (mask) {
+        preset = mask.preset;
+        main = fade(true, duration, mask.filter);
+      } else
+        switch (it.enter) {
+          case "Fade":
+            preset = 10;
+            main = fade(true, duration);
+            break;
+          case "Rise":
+          case "Glide":
+          case "Arc":
+            preset = 2;
+            main = motion(
+              duration,
+              it.enter === "Rise"
+                ? "M 0 0.2 L 0 0 E"
+                : it.enter === "Glide"
+                  ? "M -0.2 0 L 0 0 E"
+                  : "M -0.2 0.2 C -0.15 -0.1 -0.08 -0.1 0 0 E",
+            );
+            break;
+          case "Scale":
+            preset = 23;
+            main = scale(duration, 1000, 100000);
+            break;
+          case "Spin":
+            preset = 19;
+            main =
+              '<p:animRot by="21600000">' + behavior(duration) + "</p:animRot>";
+            break;
+        }
       add("entr", preset, delay, visible(true) + main);
     }
     const at = delay + duration + ms(it.hold, 1);
@@ -288,13 +290,14 @@ export function readSlideTiming(doc: XMLDocument, targets: Map<string, any>) {
             ? "Scale"
             : spin
               ? "Spin"
-              : filter?.startsWith("wipe")
-                ? "Reveal"
-                : filter === "fade" || preset === 10
+              : (masks.find(
+                  (m) => m.filter.toLowerCase() === filter?.toLowerCase(),
+                )?.name ??
+                (filter === "fade" || preset === 10
                   ? "Fade"
                   : preset === 2
                     ? "Rise"
-                    : "None";
+                    : "None"));
         item.delay = delay / 1000;
         item.duration = duration > 0.001 ? duration : 0.65;
         item.cue = cue;
