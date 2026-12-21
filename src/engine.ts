@@ -1,3 +1,4 @@
+import { TableReferences } from "./tableReferences";
 import { DynamicReferences } from "./indirect";
 import "./sheetLookup";
 import "./sheetInformation";
@@ -427,6 +428,7 @@ export function populate(
   dynamic?: DynamicReferences,
 ) {
   const write = (addr, value) => {
+    if (dynamic) value = dynamic.tables.expand(value, addr);
     dynamic?.track(addr, value);
     h.setCellContents(addr, value);
   };
@@ -538,7 +540,9 @@ export function calculator() {
       result = [];
     },
     run(sheets) {
+      const tables = new TableReferences(sheets);
       if (
+        tables.signature !== dynamic.tables.signature ||
         !h ||
         previous.length !== sheets.length ||
         previous.some(
@@ -546,6 +550,7 @@ export function calculator() {
         )
       ) {
         this.dispose();
+        dynamic = new DynamicReferences(tables);
         h = createEngine(sheets);
         result = sheets.map(() => [[]]);
       }

@@ -1,3 +1,4 @@
+import { TableReferences } from "./tableReferences";
 import { column, letter } from "./coordinates";
 import type { HyperFormula, SimpleCellAddress } from "hyperformula";
 
@@ -82,6 +83,7 @@ function bind(
   h: HyperFormula,
   origin: SimpleCellAddress,
   sheets,
+  tables: TableReferences,
 ) {
   const stack: { pos: number; open: number; name: string; commas: number[] }[] =
     [];
@@ -129,7 +131,9 @@ function bind(
             typeof value === "string" &&
             (typeof flag === "boolean" || typeof flag === "number")
           )
-            replacement = resolve(value, !!flag, origin, sheets);
+            replacement =
+              (flag ? tables.indirect(value, origin) : undefined) ??
+              resolve(value, !!flag, origin, sheets);
           else if (
             value &&
             typeof value === "object" &&
@@ -152,6 +156,7 @@ function bind(
 }
 
 export class DynamicReferences {
+  constructor(readonly tables = new TableReferences([])) {}
   private entries = new Map<
     string,
     { address: SimpleCellAddress; source: string; bound: string }
@@ -173,7 +178,7 @@ export class DynamicReferences {
     for (let pass = 0; pass <= 16 && this.entries.size; pass++) {
       const pending = [];
       for (const cell of this.entries.values()) {
-        const next = bind(cell.source, h, cell.address, sheets);
+        const next = bind(cell.source, h, cell.address, sheets, this.tables);
         if (next !== cell.bound)
           pending.push({ cell, next: pass === 16 ? "=#REF!" : next });
       }

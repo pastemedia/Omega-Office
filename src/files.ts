@@ -40,6 +40,16 @@ import { themeWriter } from "./themeExport";
 import { arrayFormula, calculator } from "./engine";
 export const addr = (x: number, y: number) => letter(x) + (y + 1);
 function excelFormula(text: string, writing: boolean) {
+  // Excel writes the long form of a table's current-row selector to OOXML.
+  if (writing && text.includes("[@"))
+    text = text.replace(
+      /"(?:""|[^"])*"|'(?:''|[^'])*'|\[@(?:\[([^\[\]]+)\]|([^\[\]]+))\]/g,
+      (token, quoted, simple) =>
+        token.startsWith("[@")
+          ? "[[#This Row],[" + (quoted ?? simple) + "]]"
+          : token,
+    );
+
   return text.replace(
     /"(?:""|[^"])*"|\b(?:_xlfn\.(?:_xlws\.)?)?(?:SEQUENCE|PERCENTOF|UNIQUE|SORT|SORTBY|VALUETOTEXT|ARRAYTOTEXT|FILTER|TEXTJOIN|XLOOKUP|CONCAT|XMATCH|TEXTAFTER|TEXTBEFORE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL|PERMUTATIONA|BINOM\.DIST\.RANGE|NUMBERVALUE|PERCENTRANK\.INC|PERCENTRANK\.EXC|PERCENTILE\.INC|PERCENTILE\.EXC|QUARTILE\.INC|QUARTILE\.EXC|MODE\.SNGL|MODE\.MULT|RANK\.EQ|RANK\.AVG|FORECAST\.LINEAR|LET|IFS|SWITCH|MAXIFS|MINIFS)(?=\()/gi,
     (token) => {

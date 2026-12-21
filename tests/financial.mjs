@@ -389,6 +389,62 @@ try {
   console.log(
     "INDIRECT passed 24 address cases and 7 selector, target, undo and replacement checks",
   );
+  const orders = {
+    name: "West's sales",
+    tables: [{ name: "Orders", ref: "A1:C3" }],
+    cells: {
+      A1: "Qty",
+      B1: "Unit price",
+      C1: "Amount",
+      A2: 5,
+      B2: 10,
+      A3: 7,
+      B3: 20,
+      C2: "=[@Qty]*[@[Unit price]]",
+      C3: "=Orders[[#This Row],[Qty]]*Orders[[#This Row],[Unit price]]",
+      D1: "=SUM(Orders)",
+      D2: "=SUM(Orders[[#Data],[Qty]:[Unit price]])",
+      D3: "=SUM(Orders[Amount])",
+      E1: "=Orders[[#Headers],[Unit price]]",
+      E2: "=Orders[@Qty]",
+      E3: "=SUM(orders[qty])",
+      F1: '="Orders[Amount]"',
+      F2: "=Orders[Missing]",
+      F3: '=SUM(INDIRECT("Orders[Amount]"))',
+    },
+  };
+  const report = {
+    name: "Summary",
+    cells: {
+      A1: "=SUM(Orders[Amount])",
+      A2: "=ROWS(Orders[#All])",
+      A3: "=COUNT(Orders[#Data])",
+    },
+  };
+  const readOrders = (s) => calc.run([s, report]);
+  const [lines, summary] = readOrders(orders);
+  assert.deepEqual(
+    lines.map((a) => a.slice(3)),
+    [
+      [232, "Unit price", "Orders[Amount]"],
+      [42, 5, "#REF!"],
+      [190, 12, 190],
+    ],
+  );
+  assert.deepEqual(summary, [[190], [3], [6]]);
+  assert.equal(readOrders(edit(orders, "B2", 30))[1][0][0], 290);
+  assert.equal(readOrders(edit(orders, "C1", "Total"))[1][0][0], "#REF!");
+  assert.equal(
+    readOrders({
+      ...orders,
+      tables: [{ name: "Orders", ref: "A1:C2" }],
+    })[1][0][0],
+    50,
+  );
+  assert.equal(readOrders(orders)[1][0][0], 190);
+  console.log(
+    "Table columns, current rows, headers, recalculation, resize and cross-sheet summaries passed",
+  );
   calc.dispose();
 } finally {
   await server.close();

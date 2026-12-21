@@ -33,6 +33,24 @@ export async function sheets27(p, dir, native) {
   s.getCell("N1").value = -1000;
   s.getCell("N2").value = 0;
   s.getCell("N3").value = 1210;
+  s.addTable({
+    name: "Orders",
+    ref: "Q1",
+    headerRow: true,
+    totalsRow: false,
+    columns: [{ name: "Qty" }, { name: "Unit price" }, { name: "Amount" }],
+    rows: [
+      [5, 10, { formula: "[@Qty]*[@[Unit price]]", result: 0 }],
+      [
+        7,
+        20,
+        {
+          formula: "Orders[[#This Row],[Qty]]*Orders[[#This Row],[Unit price]]",
+          result: 0,
+        },
+      ],
+    ],
+  });
   const bondDates = "DATE(2008,2,15),DATE(2017,11,15)";
   const firstCoupon =
     "DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0785,";
@@ -43,6 +61,10 @@ export async function sheets27(p, dir, native) {
     G14: "_xlfn.XLOOKUP(2,B1:C1,B2:C4)",
     H14: '_xlfn.XMATCH("nor*",A8:A11,2,-1)',
     E16: "_xlfn._xlws.SORT(B8:C10,2,-1,TRUE)",
+    O8: "SUM(Orders[Amount])",
+    O9: "SUM(Orders[[#Data],[Qty]:[Unit price]])",
+    O10: 'SUM(INDIRECT("Orders[Amount]"))',
+    O11: "ROWS(Orders[#All])",
     O5: 'SUM(INDIRECT("A1:A4"))',
     O6: 'INDIRECT("R[-2]C2",FALSE)',
     O7: 'INDIRECT("B"&A3)',
@@ -146,6 +168,10 @@ export async function sheets27(p, dir, native) {
       N10: 2,
       N11: 1,
       N12: 0.9,
+      O8: 190,
+      O9: 42,
+      O10: 190,
+      O11: 3,
       O5: 10,
       O6: 16,
       O7: 8,
@@ -478,10 +504,22 @@ export async function sheets27(p, dir, native) {
     assert.equal(sheet.getCell(k).formula, s.getCell(k).formula);
     assert.ok(Math.abs(sheet.getCell(k).result - value) < 1e-9);
   }
-  for (const [k,value] of Object.entries({ O5: 10, O6: 16, O7: 8 })) {
+  for (const [k, value] of Object.entries({ O5: 10, O6: 16, O7: 8 })) {
     assert.equal(sheet.getCell(k).formula, s.getCell(k).formula);
     assert.equal(sheet.getCell(k).result, value);
   }
+  assert.ok(sheet.getTable("Orders"));
+  assert.equal(
+    sheet.getCell("S2").formula,
+    "[[#This Row],[Qty]]*[[#This Row],[Unit price]]",
+  );
+  for (const [k, v] of Object.entries({ O8: 190, O9: 42, O10: 190, O11: 3 })) {
+    assert.equal(sheet.getCell(k).formula, s.getCell(k).formula);
+    assert.equal(sheet.getCell(k).result, v);
+  }
+  console.log(
+    "Structured table references, calculated rows and native XLSX table passed",
+  );
   console.log("INDIRECT source formulas and XLSX cached values passed");
   console.log(
     "LOOKUP, CONVERT and GESTEP formulas and cached XLSX results passed",

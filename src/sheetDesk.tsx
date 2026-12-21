@@ -5,7 +5,7 @@ import { Query } from "./query";
 import { hiddenSheet } from "./sheetProtection";
 import React, { useState, useEffect, useRef } from "react";
 import { FileSpreadsheet, X } from "lucide-react";
-import { rectangle, inside } from "./ranges";
+import { rectangle, inside, intersects } from "./ranges";
 import { plans, business } from "./business";
 import {
   keyAt,
@@ -21,7 +21,7 @@ import { chartTypes } from "./visuals";
 import { formulaNames } from "./engine";
 import { column, letter, rowNum } from "./coordinates";
 import { display } from "./analysis";
-import { uid } from "./model";
+
 export function addChart(s, r, kind, name, change) {
   checkRange(r);
   if (r.x === r.right || r.y === r.bottom || r.right - r.x > 8)
@@ -87,6 +87,7 @@ export function Desk({
   useEffect(() => {
     setRef(selected.ref);
   }, [selected.ref, tool, idx]);
+  const [tableName, setTableName] = useState("");
   const [name, rename] = useState(""),
     [kind, chart] = useState("Column"),
     [func, fn] = useState(""),
@@ -310,6 +311,7 @@ export function Desk({
               fontWeight: y === r.y ? "bold" : "normal",
             })),
           )}
+          {input("Excel table name", tableName, setTableName)}
           {button("Format as Excel table", () => {
             editing(s, r);
             if (r.bottom === r.y) throw Error("Include a header and data rows");
@@ -334,15 +336,48 @@ export function Desk({
                     y === r.y ? colour : (y - r.y) % 2 ? "#ebf6f2" : "#ffffff",
                 }),
             );
+            const tables = s.tables ?? [];
+            if (tables.some((t) => intersects(r, rectangle(t.ref))))
+              throw Error("Select cells outside existing tables");
+            const used = new Set(
+              data
+                .flatMap((a) => [
+                  ...(a.tables ?? []).map((t) => t.name),
+                  ...Object.keys(a.names ?? {}),
+                ])
+                .map((x) => x.toLowerCase()),
+            );
+            let proposed = tableName.trim();
+            if (!proposed) {
+              let i = 1;
+              while (used.has("table" + i)) i++;
+              proposed = "Table" + i;
+            }
+            if (
+              !/^[A-Za-z_][A-Za-z0-9_.]{0,254}$/.test(proposed) ||
+              /^(?:[rc]|r[0-9]*c[0-9]*|true|false)$/i.test(proposed) ||
+              rectangle(proposed) ||
+              used.has(proposed.toLowerCase())
+            )
+              throw Error(
+                "Choose a unique table name beginning with a letter or underscore, outside cell addresses",
+              );
+            setTableName("");
             change({
-              tables: [
-                { ref: r.ref, name: "Omega_" + uid().replaceAll("-", "") },
-              ],
+              tables: [...tables, { ref: r.ref, name: proposed }],
               styles,
             });
           })}
-          {s.tables?.length > 0 &&
-            button("Remove table definition", () => change({ tables: [] }))}
+          {(s.tables ?? []).map((t) => (
+            <div key={t.name}>
+              <small>
+                {t.name} · {t.ref}
+              </small>
+              {button("Remove table definition", () =>
+                change({ tables: s.tables.filter((a) => a !== t) }),
+              )}
+            </div>
+          ))}
           {button("All borders", () =>
             style(() => ({ border: "1px solid " + colour })),
           )}
