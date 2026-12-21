@@ -28,7 +28,7 @@ Section
   CreateShortcut "$SMPROGRAMS\Omega Office.lnk" "$INSTDIR\Omega Office.exe"
   CreateShortcut "$DESKTOP\Omega Office.lnk" "$INSTDIR\Omega Office.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Omega Office"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.53.0"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.54.0"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Omega Office.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd

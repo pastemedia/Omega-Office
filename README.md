@@ -1,4 +1,4 @@
-# Omega Office 0.53.0
+# Omega Office 0.54.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -22,6 +22,22 @@ For the portable version, extract the complete ZIP and run **Omega Office.exe**.
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Sheets buyer comparisons in 0.54
+
+In Data → Data model, compare two periods in each report group. This example counts buyers who appear in both periods and sums their current sales.
+
+```text
+Returning buyers =
+VAR earlier = CALCULATETABLE(VALUES(Sales[Buyer]), FILTER(Sales, [Period] = 1))
+VAR current = CALCULATETABLE(VALUES(Sales[Buyer]), FILTER(Sales, [Period] = 2))
+RETURN COUNTROWS(INTERSECT(current, earlier))
+Returning sales =
+VAR earlier = CALCULATETABLE(VALUES(Sales[Buyer]), FILTER(Sales, [Period] = 1))
+RETURN CALCULATE(SUM([Revenue]), FILTER(Sales, [Period] = 2), earlier)
+```
+
+Use EXCEPT(current, earlier) for new buyers and reverse the arguments for lost buyers. UNION keeps duplicates up to 100,000 output rows, DISTINCT(table) removes them and CONTAINSROW tests membership. EXCEPT and INTERSECT preserve duplicates from their first argument. Comparisons support full rows from one source or projections of the same source column. Text comparisons ignore case and surrounding spaces. Filters use the report's current group unless explicitly reset. Empty COUNTROWS returns zero. Arbitrary joins, mixed table schemas, DAX queries and native Power Pivot model authoring remain unsupported.
 
 ## Sheets irregular coupons in 0.53
 

@@ -979,7 +979,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.53 · GPL v3 or later</p>
+            <p>Omega Office 0.54 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>

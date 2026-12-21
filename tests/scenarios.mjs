@@ -593,7 +593,11 @@ Names = VAR clients = VALUES(Sales[Customer])
 RETURN CONCATENATEX(clients, Sales[Customer], ", ", Sales[Customer], ASC)
 Highest buyer = VAR clients = DISTINCT(Sales[Customer]) RETURN MAXX(clients,[Revenue])
 Literal = "=2+2"
-Single buyer = HASONEVALUE([Customer])`,
+Single buyer = HASONEVALUE([Customer])
+Small buyers = VAR smallList = CALCULATETABLE(VALUES([Customer]),FILTER(Sales,[Budget]<200))
+RETURN COUNTROWS(INTERSECT(VALUES([Customer]), smallList))
+Other sales = VAR smallList = CALCULATETABLE(VALUES([Customer]),FILTER(Sales,[Budget]<200))
+RETURN CALCULATE([Revenue], EXCEPT(VALUES([Customer]),smallList))`,
   );
   await p.getByText("Grand total", { exact: true }).waitFor();
   await shot("Measures");
@@ -611,6 +615,8 @@ Single buyer = HASONEVALUE([Customer])`,
     E4: "A, B, C",
     F4: "800",
     G4: "=2+2",
+    I4: "1",
+    J4: "500",
   })) {
     const actual = await label(k).inputValue();
     assert.ok(
@@ -629,6 +635,9 @@ Single buyer = HASONEVALUE([Customer])`,
     () => document.querySelector('[aria-label="B4"]')?.value === "1400",
   );
   assert.equal(await label("F4").inputValue(), "900");
+  assert.equal(await label("I4").inputValue(), "0");
+  assert.equal(await label("J4").inputValue(), "1400");
+  console.log("DAX customer sets refreshed after a source edit");
   assert.equal((await label("H2").inputValue()).toUpperCase(), "TRUE");
   assert.equal((await label("H4").inputValue()).toUpperCase(), "FALSE");
   console.log("DAX variables, buyer lists, text, booleans and refresh passed");

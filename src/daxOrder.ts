@@ -30,7 +30,8 @@ export function orderedTable(
         ? "Use TOPN(n, table, expression, order)"
         : "Use RANKX(table, expression, value, order, ties)",
     );
-  const source = params[top ? 1 : 0](resolve)?.rows;
+  const input = params[top ? 1 : 0](resolve);
+  const source = input?.rows;
   if (!Array.isArray(source)) throw Error(fn + " expects a table");
   const direction = (arg) => {
     if (!arg || arg.variable === "desc") return -1;
@@ -64,7 +65,7 @@ export function orderedTable(
   const n = join ? source.length : params[0](resolve);
   if (!Number.isSafeInteger(n))
     throw Error("TOPN requires an integer row count");
-  if (n <= 0) return { rows: [] };
+  if (n <= 0) return { projection: input.projection, rows: [] };
   const orders = [];
   const start = join ? 3 : 2;
   for (let i = start; i < params.length; i += 2)
@@ -91,5 +92,8 @@ export function orderedTable(
   let end = Math.min(n, entries.length);
   while (end < entries.length && byKey(entries[end - 1], entries[end]) === 0)
     end++;
-  return { rows: entries.slice(0, end).map((e) => e.item) };
+  return {
+    projection: input.projection,
+    rows: entries.slice(0, end).map((e) => e.item),
+  };
 }

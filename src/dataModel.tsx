@@ -286,15 +286,18 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           COUNTROWS, AVERAGE, DISTINCTCOUNT or DIVIDE. Reference earlier
           measures in brackets. For row calculations, use SUMX, AVERAGEX,
           COUNTX, MINX, MAXX, RELATED and IF. Use FILTER inside CALCULATE to
-          narrow the current group. Combine comparisons with {"&&"} or ||. Use
-          TOPN for leading rows, ISEMPTY for empty tables and RANKX with an
-          explicit target value for ranking. ALL(Source) restores every source
-          row. Use RELATED with either lookup, SELECTEDVALUE, SWITCH, PRODUCT or
-          MEDIAN. Statistical measures include VAR.P, VAR.S, STDEV.P, STDEV.S,
-          PERCENTILE.INC and PERCENTILE.EXC. Use their X variants for row
-          expressions, such as VARX.P(Sales, Sales[Amount] * 2). PV, FV and PMT
-          accept a periodic rate, period count, cash flows and an optional
-          payment timing (0 for end or 1 for beginning).
+          narrow the current group. CALCULATETABLE filters table expressions.
+          Compare lists from the same column with INTERSECT or EXCEPT. UNION
+          keeps duplicates. DISTINCT removes them. CONTAINSROW tests membership.
+          Combine comparisons with {"&&"} or ||. Use TOPN for leading rows,
+          ISEMPTY for empty tables and RANKX with an explicit target value for
+          ranking. ALL(Source) restores every source row. Use RELATED with
+          either lookup, SELECTEDVALUE, SWITCH, PRODUCT or MEDIAN. Statistical
+          measures include VAR.P, VAR.S, STDEV.P, STDEV.S, PERCENTILE.INC and
+          PERCENTILE.EXC. Use their X variants for row expressions, such as
+          VARX.P(Sales, Sales[Amount] * 2). PV, FV and PMT accept a periodic
+          rate, period count, cash flows and an optional payment timing (0 for
+          end or 1 for beginning).
         </small>
         <textarea
           style={{

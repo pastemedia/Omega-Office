@@ -23,6 +23,91 @@ try {
       measures,
       ...cfg,
     });
+  const periods = [
+    ["Area", "Buyer", "Period", "Net"],
+    ["West", "Alex", 1, 60],
+    ["West", "Sam", 1, 70],
+    ["West", "alex", 2, 120],
+    ["West", "Lin", 2, 50],
+    ["West", "Alex", 2, 120],
+    ["East", "Lin", 1, 80],
+    ["East", "Pat", 2, 90],
+  ];
+  const compare = (measures, cfg = {}) =>
+    report([{ name: "Sales" }], [periods], {
+      source: "Sales",
+      ref: "A1:D8",
+      group: 0,
+      measures,
+      ...cfg,
+    });
+  const earlier = "CALCULATETABLE(VALUES([Buyer]),FILTER(Sales,[Period]=1))";
+  const now = "CALCULATETABLE(VALUES([Buyer]),FILTER(Sales,[Period]=2))";
+  const vars =
+    "VAR oldList = " + earlier + " VAR newList = " + now + " RETURN ";
+  const summary = compare(`Repeat = ${vars}COUNTROWS(INTERSECT(newList,oldList))
+New = ${vars}COUNTROWS(EXCEPT(newList,oldList))
+Lost = ${vars}COUNTROWS(EXCEPT(oldList,newList))
+Both = ${vars}COUNTROWS(UNION(newList,oldList))
+Unique = ${vars}COUNTROWS(DISTINCT(UNION(newList,oldList)))
+Revenue = ${vars}CALCULATE(SUM([Net]),FILTER(Sales,[Period]=2),oldList)
+Repeat names = ${vars}CONCATENATEX(INTERSECT(oldList,newList),[Buyer],", ",[Buyer],ASC)
+Has Alex = ${vars}CONTAINSROW(oldList,"aLex")
+Matching = ${vars}SUMX(FILTER(Sales,CONTAINSROW(oldList,[Buyer]) && [Period]=2),[Net])`);
+  assert.deepEqual(summary.slice(1), [
+    ["West", 1, 1, 1, 4, 3, 240, "Alex", true, 240],
+    ["East", 0, 1, 1, 2, 2, null, null, false, null],
+    ["Grand total", 2, 1, 1, 6, 4, 290, "Alex, Lin", true, 290],
+  ]);
+  assert.deepEqual(
+    compare(`All rows = COUNTROWS(UNION(Sales,Sales,Sales))
+Distinct rows = COUNTROWS(DISTINCT(Sales))
+Kept = COUNTROWS(INTERSECT(Sales,DISTINCT(Sales)))
+Reverse = COUNTROWS(INTERSECT(DISTINCT(Sales),Sales))
+Removed = COUNTROWS(EXCEPT(Sales,FILTER(Sales,[Net]=120)))
+Contains = CONTAINSROW(Sales,"West","Alex",2,120)
+Strict = CONTAINSROW(Sales,"West","Alex","2",120)
+No rows = COUNTROWS(EXCEPT(TOPN(0,VALUES([Buyer]),[Buyer]),VALUES([Buyer])))`).at(
+      -1,
+    ),
+    ["Grand total", 21, 6, 7, 6, 5, true, false, 0],
+  );
+  assert.equal(
+    compare("V = " + vars + "COUNTROWS(INTERSECT(newList,oldList))", {
+      filter: 0,
+      match: '"west"',
+    }).at(-1)[1],
+    1,
+  );
+  assert.equal(
+    compare("V = " + vars + "COUNTROWS(EXCEPT(newList,oldList))", { split: 2 })
+      .at(-1)
+      .at(-1),
+    1,
+  );
+  assert.throws(
+    () => model("V = INTERSECT(VALUES([Buyer]),VALUES([Net]))"),
+    /same projected/,
+  );
+  assert.throws(() => model("V = EXCEPT(Sales,Sales,Sales)"), /two tables/);
+  assert.throws(() => model("V = UNION(Sales)"), /two tables/);
+  assert.throws(() => model("V = CONTAINSROW(Sales,1)"), /scalar/);
+  assert.throws(() => model("V = CALCULATETABLE(1,Sales)"), /table expression/);
+  assert.throws(
+    () =>
+      model(
+        "V = VAR x = UNION(Sales,Sales) VAR y = UNION(x,x,x,x,x,x,x,x,x,x) VAR z = UNION(y,y,y,y,y,y,y,y,y,y) VAR a = UNION(z,z,z,z,z,z,z,z,z,z) VAR b = UNION(a,a,a,a,a,a,a,a,a,a) VAR c = UNION(b,b,b,b,b,b,b,b,b,b) RETURN COUNTROWS(UNION(c,c,c,c))",
+      ),
+    /limit/,
+  );
+  console.log(
+    "DAX set operations, buyer comparisons, duplicates and filter scope passed",
+  );
+  assert.equal(
+    model("V = CALCULATE(SUM([Net]), UNION(Sales,Sales))").at(-1)[1],
+    670,
+  );
+  assert.equal(model("V = SUMX(UNION(Sales,Sales),[Net])").at(-1)[1], 1340);
   const blankRows = [[...rows, ["West", null, 50]]];
   const blanks = report([{ name: "Sales" }], blankRows, {
     source: "Sales",

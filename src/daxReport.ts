@@ -1,3 +1,4 @@
+import { setOperation } from "./daxSets";
 import { orderedTable } from "./daxOrder";
 import { compileExpression } from "./expressions";
 import { rectangle } from "./ranges";
@@ -210,8 +211,27 @@ export function report(data, values, cfg) {
           }
           if (!params && locals.has(token.toLowerCase()))
             return locals.get(token.toLowerCase());
+          if (
+            params &&
+            ["EXCEPT", "INTERSECT", "UNION", "CONTAINSROW"].includes(fn)
+          ) {
+            return setOperation(
+              fn,
+              params.map((p) => p(resolve)),
+              fact.fields.length,
+              norm,
+              spend,
+            );
+          }
           if (params && (fn === "VALUES" || fn === "DISTINCT")) {
-            const col = params[0]?.(resolve)?.col;
+            const arg = params[0]?.(resolve);
+            if (
+              fn === "DISTINCT" &&
+              params.length === 1 &&
+              Array.isArray(arg?.rows)
+            )
+              return setOperation(fn, [arg], fact.fields.length, norm, spend);
+            const col = arg?.col;
             if (row || params.length !== 1 || !Number.isInteger(col))
               throw Error(fn + " expects a source column");
             const groups = new Map();
@@ -222,6 +242,7 @@ export function report(data, values, cfg) {
               groups.get(k).push(item);
             }
             return {
+              projection: col,
               rows: Array.from(groups.values(), (members) => {
                 const item = [];
                 item[col] = members[0][col];
@@ -397,10 +418,12 @@ export function report(data, values, cfg) {
             return source.length === 0;
           }
           if (params && fn === "FILTER") {
-            const source = params[0]?.(resolve)?.rows;
+            const input = params[0]?.(resolve);
+            const source = input?.rows;
             if (row || params.length !== 2 || !Array.isArray(source))
               throw Error("Use FILTER(Source, condition)");
             return {
+              projection: input.projection,
               rows: source.filter((item) => {
                 if (--budget < 0) throw Error("Report limit reached");
                 const pass = params[1](forRow(item));
@@ -410,29 +433,36 @@ export function report(data, values, cfg) {
               }),
             };
           }
-          if (params && fn === "CALCULATE") {
+          if (params && (fn === "CALCULATE" || fn === "CALCULATETABLE")) {
             if (row || params.length < 2)
               throw Error(
-                "Use CALCULATE(expression, FILTER(Source, condition))",
+                "Use " + fn + "(expression, FILTER(Source, condition))",
               );
             let subset = scope;
             for (const filter of params.slice(1)) {
               const result = filter(forScope(subset));
               if (!Array.isArray(result?.rows))
                 throw Error("Use FILTER as the CALCULATE filter");
-              subset = result.rows;
-              if (subset.length && projections.has(subset[0])) {
-                const items = new Set();
-                for (const item of subset) {
-                  const group = projections.get(item);
-                  spend(group.members.length);
-                  for (const r of group.members) items.add(r);
-                }
-                spend(scope.length);
-                subset = scope.filter((r) => items.has(r));
+              if (result.projection !== undefined) {
+                // A projected filter applies its keys to the current scope.
+                // The projection may have been created in a different period.
+                const col = result.projection;
+                spend(result.rows.length + subset.length);
+                const keys = new Set(
+                  result.rows.map((item) => norm(item[col])),
+                );
+                subset = subset.filter((r) => keys.has(norm(r[col])));
+              } else {
+                // A filter selects each source record at most once, even when
+                // UNION or an iterator returned the same row more than once.
+                spend(result.rows.length);
+                subset = Array.from(new Set(result.rows));
               }
             }
-            return params[0](forScope(subset));
+            const answer = params[0](forScope(subset));
+            if (fn === "CALCULATETABLE" && !Array.isArray(answer?.rows))
+              throw Error("CALCULATETABLE expects a table expression");
+            return answer;
           }
           if (params && fn === "IF" && [2, 3].includes(params.length))
             return params[0](resolve)
