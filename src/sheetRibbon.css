@@ -1,0 +1,258 @@
+@media screen {
+  .workspace:has(.sheetBody) .dochead {
+    background: var(--side);
+    border: none;
+    padding: 5px 14px;
+  }
+  .srShell {
+    background: var(--side);
+    padding: 0 7px 5px;
+    flex-shrink: 0;
+    min-width: 0;
+    font-size: 13px;
+  }
+  .srTabs,
+  .srTabs nav,
+  .srShortcuts,
+  .srStrip,
+  .srStrip section > div,
+  .srStack > div,
+  .srStrip label {
+    display: flex;
+    align-items: center;
+  }
+  .srTabs {
+    gap: 5px;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .srTabs nav {
+    gap: 6px;
+    margin-right: auto;
+  }
+  .srTabs nav button {
+    border-radius: 0;
+    padding: 7px 9px;
+    border-bottom: 3px solid transparent;
+    font-size: 14px;
+  }
+  .srTabs nav button[aria-pressed="true"] {
+    border-color: #158052;
+    font-weight: 600;
+  }
+  .srShortcuts button {
+    font-size: 12px;
+    padding: 5px;
+    color: var(--sub);
+  }
+  .srShortcuts button[aria-pressed="true"],
+  .srStrip button[aria-pressed="true"] {
+    background: var(--sel);
+    color: var(--fg);
+  }
+  .srStrip {
+    overflow-x: auto;
+    align-items: stretch;
+    background: var(--panel);
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    padding: 6px 0 4px;
+    box-shadow: 0 2px 4px #192a4110;
+  }
+  .srStrip section {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    justify-content: space-between;
+    align-items: center;
+    border-right: 1px solid var(--line);
+    padding: 0 10px;
+    gap: 3px;
+  }
+  .srStrip section > div {
+    gap: 4px;
+    min-height: 76px;
+  }
+  .srStrip small {
+    color: var(--sub);
+    font-size: 11px;
+  }
+  .srStack {
+    display: grid;
+    gap: 4px;
+  }
+  .srStack > div {
+    gap: 3px;
+  }
+  .srStrip .srAction {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    font-size: 12px;
+    gap: 5px;
+    padding: 5px 3px;
+    width: 68px;
+    min-height: 70px;
+    line-height: 15px;
+    white-space: normal;
+    text-align: center;
+  }
+  .srStrip .srAction svg {
+    width: 28px;
+    height: 28px;
+    stroke-width: 1.55;
+    color: #178058;
+  }
+  .srStrip section:nth-child(2n) .srAction svg {
+    color: #3674ab;
+  }
+  .srStrip section:nth-child(3n) .srAction svg {
+    color: #ab6b25;
+  }
+  .srStrip .srSmall {
+    padding: 3px;
+  }
+  .srStrip .srSmall svg {
+    width: 17px;
+    height: 17px;
+  }
+  .srStrip label {
+    gap: 6px;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+  .srStrip input[type="color"] {
+    width: 23px;
+    height: 23px;
+    border: none;
+    background: transparent;
+    padding: 0;
+  }
+  .srStrip select,
+  .srStrip input[placeholder],
+  .srTabs select,
+  .srFormula select {
+    font-size: 12px;
+    padding: 4px;
+    max-width: 119px;
+    border-radius: 5px;
+  }
+  .srStrip input[placeholder] {
+    width: 115px;
+  }
+  .srStack .srAction {
+    flex-direction: row;
+    min-height: 28px;
+    align-items: center;
+    width: auto;
+    white-space: nowrap;
+  }
+  .srStack .srAction svg {
+    width: 18px;
+    height: 18px;
+  }
+  .srFormula.tools {
+    background: var(--side);
+    padding: 2px 10px 6px;
+    overflow: visible;
+    gap: 3px;
+    position: relative;
+  }
+  .srFormula.tools > button {
+    padding: 5px;
+    font-size: 17px;
+  }
+  .srFormula textarea {
+    height: 32px;
+    min-height: 32px;
+    max-height: 140px;
+    resize: vertical;
+    font:
+      14px/20px "Segoe UI",
+      sans-serif;
+    padding: 5px 8px;
+    min-width: 110px;
+    border-radius: 5px;
+    background: var(--panel);
+    color: var(--fg);
+    border: 1px solid var(--line);
+  }
+  .srFormula .formulaSuggest {
+    top: 100%;
+    margin-top: 0;
+    left: 190px;
+  }
+  .grid.sheetGrid th {
+    background: #f3f5f6;
+    color: #404b53;
+  }
+  .grid.sheetGrid th.srCurrent {
+    background: #dcebe4;
+    color: #116c43;
+    font-weight: 600;
+  }
+  .sheetGrid thead th.srCurrent {
+    box-shadow: inset 0 -2px #178052;
+  }
+  .sheetGrid tbody th.srCurrent {
+    box-shadow: inset -2px 0 #178052;
+  }
+  .gridwrap.srNoGrid .sheetGrid td {
+    border-color: transparent;
+  }
+  .gridwrap.srNoHead th {
+    visibility: hidden;
+  }
+  .sheetTabs small {
+    white-space: nowrap;
+  }
+  @media (max-width: 1500px) {
+    .srStrip section {
+      padding: 0 6px;
+    }
+    .srStrip .srAction:not(.srStack *) {
+      width: 60px;
+    }
+    .srStrip section > div {
+      gap: 2px;
+    }
+    .srTabs nav {
+      gap: 1px;
+    }
+  }
+}
+@media print {
+  .srShell,
+  .srFormula {
+    display: none !important;
+  }
+}
+.srStrip label.srCategory {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.srCategory svg {
+  color: #158052;
+}
+.sheetGrid textarea {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  color: inherit;
+  padding: 4px 6px;
+  resize: none;
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sheetGrid textarea:focus {
+  outline: 2px solid #00af78;
+  outline-offset: -2px;
+}
+.srFormula .chosen {
+  color: #116c43;
+  background: #dcf1e6;
+  font-size: 13px;
+}

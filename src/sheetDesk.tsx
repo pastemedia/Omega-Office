@@ -3,23 +3,7 @@ import { Model } from "./dataModel";
 import { GoalSeek, PasteSpecial } from "./sheetActions";
 import { Query } from "./query";
 import React, { useState, useEffect, useRef } from "react";
-import {
-  BarChart3,
-  Table2,
-  FileSpreadsheet,
-  Briefcase,
-  Printer,
-  Globe2,
-  Scan,
-  SlidersHorizontal,
-  X,
-  FunctionSquare,
-  PanelRight,
-  Database,
-  ChevronDown,
-  Lock,
-  Unlock,
-} from "lucide-react";
+import { FileSpreadsheet, X } from "lucide-react";
 import { rectangle, inside } from "./ranges";
 import { plans, business } from "./business";
 import {
@@ -37,74 +21,27 @@ import { formulaNames } from "./engine";
 import { column, letter, rowNum } from "./coordinates";
 import { display } from "./analysis";
 import { uid } from "./model";
-const tools = [
-  [Table2, "Cells"],
-  [FileSpreadsheet, "Sheets"],
-  [FunctionSquare, "Formulas"],
-  [Database, "Data"],
-  [BarChart3, "Charts"],
-  [Briefcase, "Business"],
-  [Globe2, "Language"],
-  [Printer, "Print"],
-];
-export function Ribbon({
-  tool,
-  setTool,
-  zoom,
-  magnify,
-  focusMode,
-  quiet,
-  selected,
-  values,
-}) {
-  const nums = [];
-  if (selected?.size <= 20000)
-    each(selected, (_, x, y) => {
-      if (typeof values[y]?.[x] === "number") nums.push(values[y][x]);
-    });
-  return (
-    <div className="sheetRibbon tools">
-      {!focusMode &&
-        tools.map(([Icon, name]: any) => (
-          <button
-            className={tool === name ? "chosen" : ""}
-            key={name}
-            onClick={() => setTool(name === tool ? "" : name)}
-          >
-            <Icon />
-            {name}
-          </button>
-        ))}
-      <div className="grow" />
-      {nums.length > 1 && (
-        <small>
-          {nums.length} values · Sum{" "}
-          {nums.reduce((a, b) => a + b, 0).toLocaleString("en-IN")}
-        </small>
-      )}
-      <select
-        aria-label="Sheet zoom"
-        value={zoom}
-        onChange={(e) => magnify(+e.target.value)}
-      >
-        {[0.7, 0.85, 1, 1.15, 1.25, 1.5, 2].map((z) => (
-          <option key={z} value={z}>
-            {Math.round(z * 100)}%
-          </option>
-        ))}
-      </select>
-      <button
-        title="Sheet focus mode"
-        onClick={() => {
-          setTool("");
-          quiet(!focusMode);
-        }}
-      >
-        <Scan />
-        {focusMode ? "Exit focus" : ""}
-      </button>
-    </div>
-  );
+export function addChart(s, r, kind, name, change) {
+  checkRange(r);
+  if (r.x === r.right || r.y === r.bottom || r.right - r.x > 8)
+    throw Error("Select headings, labels and one to eight series");
+  const i = s.visuals?.length || 0;
+  change({
+    visuals: [
+      ...(s.visuals || []),
+      {
+        ref: r.ref,
+        title: name || kind,
+        kind,
+        legend: true,
+        secondary: kind === "Combo",
+        left: Math.max(12, innerWidth - 525 - (i % 6) * 32),
+        top: 24 + (i % 6) * 32,
+        w: 475,
+        h: 325,
+      },
+    ],
+  });
 }
 const scripts = [
   [
@@ -638,26 +575,7 @@ export function Desk({
           {button(
             "Add chart",
             () => {
-              checkRange(r);
-              if (r.x === r.right || r.y === r.bottom || r.right - r.x > 8)
-                throw Error("Select headings, labels and one to eight series");
-              const i = s.visuals?.length || 0;
-              change({
-                visuals: [
-                  ...(s.visuals || []),
-                  {
-                    ref: r.ref,
-                    title: name || kind,
-                    kind,
-                    legend: true,
-                    secondary: kind === "Combo",
-                    left: Math.max(12, innerWidth - 525 - (i % 6) * 32),
-                    top: 24 + (i % 6) * 32,
-                    w: 475,
-                    h: 325,
-                  },
-                ],
-              });
+              addChart(s, r, kind, name, change);
               close();
             },
             "chosen",

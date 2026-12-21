@@ -105,6 +105,54 @@ export async function sheets27(p, dir, native) {
   }
   await open("Forecast.xlsx");
   await check();
+  const tab = (t) =>
+    p.locator(".srTabs nav").getByText(t, { exact: true }).click();
+  const action = (t) =>
+    p.locator(".srStrip").getByTitle(t, { exact: true }).click();
+  const label = (t) => p.getByLabel(t, { exact: true });
+  const address = async (ref) => {
+    await label("Go to cell").fill(ref);
+    await label("Go to cell").press("Enter");
+    await p.waitForFunction(
+      (ref) =>
+        document.querySelector('[aria-label="Go to cell"]').value === ref &&
+        document.querySelector(".sheetGrid td.activeCell").dataset.cell ===
+          ref.split(":")[0],
+      ref,
+    );
+  };
+  for (const t of ["File", "Insert", "Page Layout", "Review", "Help", "View"])
+    await tab(t);
+  await label("Gridlines").uncheck();
+  await p.locator(".gridwrap.srNoGrid").waitFor();
+  await action("Normal");
+  await tab("Home");
+  await address("B8:B11");
+  await p.waitForFunction(
+    () => document.querySelectorAll(".sheetGrid .inRange").length === 4,
+  );
+  await label("Cell font").selectOption("Georgia");
+  await label("Cell font size").selectOption("14");
+  await action("Wrap Text");
+  await action("AutoSum");
+  await p.waitForFunction(
+    () => document.querySelector('[aria-label="B12"]').value === "=SUM(B8:B11)",
+  );
+  await label("Formula").fill("99");
+  await p.getByTitle("Cancel entry").click();
+  assert.equal(await label("Formula").inputValue(), "=SUM(B8:B11)");
+  await label("Formula").fill("=SUM(B8:B11)+1");
+  await p.getByTitle("Accept entry").click();
+  await label("A12").focus();
+  assert.equal(await label("B12").inputValue(), "21");
+  await tab("Formulas");
+  await label("Show formulas").check();
+  assert.equal(await label("B12").inputValue(), "=SUM(B8:B11)+1");
+  await label("Show formulas").uncheck();
+  await label("Logical functions").selectOption("IF");
+  assert.equal(await label("Formula").inputValue(), "=IF(");
+  await label("Formula").press("Escape");
+  await tab("Home");
   const dest = path.join(dir, "Regression.xlsx"),
     download = native ? null : p.waitForEvent("download");
   await click("Export");
@@ -117,6 +165,15 @@ export async function sheets27(p, dir, native) {
   assert.equal(sheet.getCell("E1").value.ref, "E1:F5");
   assert.equal(sheet.getCell("I1").value.ref, "I1:I5");
   assert.equal(sheet.getCell("I5").value, 2);
+  for (const k of ["B8", "B9", "B10", "B11"]) {
+    assert.equal(sheet.getCell(k).font.name, "Georgia");
+    assert.equal(sheet.getCell(k).font.size, 14);
+    assert.ok(sheet.getCell(k).alignment.wrapText);
+  }
+  assert.equal(sheet.getCell("B12").result, 21);
+  console.log(
+    "Sheets ribbon, formula accept and cancel, AutoSum and XLSX range formatting passed",
+  );
   assert.equal(sheet.getCell("K1").formula, 'DSUM(A7:C11,"Qty",A13:C15)');
   assert.equal(sheet.getCell("K1").result, 12);
   await home();

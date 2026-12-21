@@ -248,11 +248,19 @@ export function Inspector({
     </div>
   );
 }
-export function InputCell({ value, onWrite, rule, notice, ...props }: any) {
+export function InputCell({
+  value,
+  onWrite,
+  rule,
+  notice,
+  wrapped,
+  ...props
+}: any) {
+  const Field = wrapped ? "textarea" : "input";
   const [draft, set] = useState<string | null>(null);
   const invalid = draft !== null && !accepts(rule, draft);
   return (
-    <input
+    <Field
       {...props}
       aria-invalid={invalid}
       value={draft ?? value}

@@ -1,4 +1,4 @@
-# Omega Office 0.35.0
+# Omega Office 0.36.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -17,7 +17,13 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
 
-## What's new in 0.35
+## What's new in 0.36
+
+Omega Sheets has a nine-tab ribbon, an expandable formula bar with accept and cancel controls, and active row and column highlighting. Select a range to apply fonts, sizes, alignment, number formats and text wrapping. Insert offers chart shortcuts. Formulas includes common functions and a formula display toggle. Review navigates cell notes.
+
+See [Sheets commands and limitations](docs/Sheets-coverage.md) for details.
+
+## Changes in 0.35
 
 - **Insert → Shapes** offers 12 thumbnail choices. Select the picture and use **Layout → Edit drawing** to add text, switch shapes or change the fill, outline and text colors.
 - **Insert → Diagram gallery** previews process, cycle, hierarchy, timeline and matrix layouts. Enter two to eight labels, one per line. The first label is the parent in a hierarchy.

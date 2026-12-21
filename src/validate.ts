@@ -274,6 +274,12 @@ export function validate(p) {
               (k) =>
                 (k === "border" &&
                   /^(none|1px solid #[a-f0-9]{6})$/i.test(st[k])) ||
+                (k === "fontFamily" &&
+                  typeof st[k] === "string" &&
+                  st[k].length <= 255) ||
+                (k === "fontSize" && /^\d+(\.\d+)?pt$/.test(st[k])) ||
+                (k === "whiteSpace" &&
+                  ["pre-wrap", "normal"].includes(st[k])) ||
                 k === "fontStyle" ||
                 k === "textAlign" ||
                 k === "textDecoration" ||

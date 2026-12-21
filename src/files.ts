@@ -566,6 +566,9 @@ export async function openFile(file: File) {
                 ? c.alignment.horizontal
                 : undefined,
               textDecoration: c.font?.underline ? "underline" : undefined,
+              ...(c.font?.name ? { fontFamily: c.font.name } : {}),
+              ...(c.font?.size ? { fontSize: c.font.size + "pt" } : {}),
+              ...(c.alignment?.wrapText ? { whiteSpace: "pre-wrap" } : {}),
               fontStyle: c.font?.italic ? "italic" : "normal",
               color: c.font?.color?.argb
                 ? "#" + c.font.color.argb.slice(-6)
@@ -1501,9 +1504,12 @@ export async function output(p: any, ext: string, index = 0) {
                 );
         if (extra.note) c.note = extra.note;
         if (extra.fill) c.fill = extra.fill;
-        if (extra.alignment || style?.textAlign)
+        if (extra.alignment || style?.textAlign || style?.whiteSpace)
           c.alignment = {
             ...extra.alignment,
+            ...(style?.whiteSpace
+              ? { wrapText: style.whiteSpace === "pre-wrap" }
+              : {}),
             ...(style?.textAlign ? { horizontal: style.textAlign } : {}),
           };
         c.value =
@@ -1545,6 +1551,8 @@ export async function output(p: any, ext: string, index = 0) {
         if (style)
           c.font = {
             ...extra.font,
+            ...(style.fontFamily ? { name: style.fontFamily } : {}),
+            ...(style.fontSize ? { size: parseFloat(style.fontSize) } : {}),
             underline:
               style.textDecoration === "underline"
                 ? extra.font?.underline || true

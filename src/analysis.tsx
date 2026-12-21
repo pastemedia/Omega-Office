@@ -1,5 +1,5 @@
 import { Slicers } from "./query";
-import { formats } from "./ranges";
+
 import {
   letter,
   prefix,
@@ -225,19 +225,6 @@ export function Analysis({
         </option>
         {Object.keys(functions).map((k) => (
           <option key={k}>{k}</option>
-        ))}
-      </select>
-      <select
-        aria-label="Number format"
-        value={s.formats?.[cell] ?? "General"}
-        onChange={(e) =>
-          change({ formats: { ...s.formats, [cell]: e.target.value } })
-        }
-      >
-        {formats.map(([v, label]) => (
-          <option value={v} key={v}>
-            {label}
-          </option>
         ))}
       </select>
       {s.pivot ? (

@@ -9,7 +9,8 @@ import { WorkbookFind } from "./checks";
 import { Search as FindCells } from "lucide-react";
 import { calculator, formulaNames } from "./engine";
 import { region, extend, each, editing, keyAt } from "./workbookTools";
-import { Ribbon, Desk } from "./sheetDesk";
+import { SheetRibbon } from "./sheetRibbon";
+import { Desk } from "./sheetDesk";
 import { Visual } from "./visuals";
 import { Paper } from "./sheetPrint";
 import { WordTools } from "./wordTools";
@@ -642,7 +643,7 @@ export function Writer({
     </>
   );
 }
-export function Sheets({ data, update, idx, index, notice }) {
+export function Sheets({ data, update, idx, index, notice, send, openFile }) {
   const s = data[idx],
     [cell, focus] = useState("A1"),
     [filter, search] = useState(""),
@@ -913,9 +914,6 @@ export function Sheets({ data, update, idx, index, notice }) {
       },
     });
   }
-  function style(o) {
-    change({ styles: { ...s.styles, [cell]: { ...s.styles[cell], ...o } } });
-  }
   function sort(dir) {
     if (locks.length) return notice("Unlock ranges before sorting");
     if (merges.some((r) => r.bottom > 0))
@@ -996,7 +994,20 @@ export function Sheets({ data, update, idx, index, notice }) {
     matches
       ? matches.slice(0, n).reduce((h, y) => h + rowHeight(y), 0)
       : yPos(n);
-  const query = String(s.cells[cell] || "")
+  const [view, setView] = useState({
+    grid: true,
+    headings: true,
+    bar: true,
+    formulas: false,
+  });
+  const [draft, setDraft] = useState<string | null>(null);
+  const formula = useRef<HTMLTextAreaElement>(null);
+  function finishFormula(commit) {
+    showSuggestions(false);
+    if (commit && draft !== null) write(cell, draft);
+    setDraft(null);
+  }
+  const query = String(draft ?? s.cells[cell] ?? "")
     .match(/^=([A-Za-z]+)$/)?.[1]
     ?.toUpperCase();
 
@@ -1023,7 +1034,12 @@ export function Sheets({ data, update, idx, index, notice }) {
           }}
         />
       )}
-      <Ribbon
+      <SheetRibbon
+        startFunction={(name) => {
+          setView({ ...view, bar: true });
+          setDraft("=" + name + "(");
+          requestAnimationFrame(() => formula.current?.focus());
+        }}
         {...{
           tool,
           setTool,
@@ -1033,6 +1049,25 @@ export function Sheets({ data, update, idx, index, notice }) {
           quiet,
           selected,
           values,
+          view,
+          setView,
+          cell,
+          change,
+          data,
+          s,
+          idx,
+          notice,
+          write,
+          go,
+          inspect,
+          sort,
+          search,
+          filter,
+          find,
+          printPreview,
+          send,
+          openFile,
+          box,
         }}
       />
       {s.warning && (
@@ -1041,61 +1076,6 @@ export function Sheets({ data, update, idx, index, notice }) {
           <button onClick={() => change({ warning: null })}>Dismiss</button>
         </div>
       )}
-      <div className={"tools sheetCommands" + (focusMode ? " quietSheet" : "")}>
-        <button title="Find in workbook (Ctrl+F)" onClick={() => find("find")}>
-          <FindCells />
-        </button>
-        <button onClick={() => inspect(mode === "Format" ? "" : "Format")}>
-          Format range
-        </button>
-        <button
-          title="Bold"
-          onClick={() =>
-            style({
-              fontWeight:
-                s.styles[cell]?.fontWeight === "bold" ? "normal" : "bold",
-            })
-          }
-        >
-          <Bold />
-        </button>
-        Fill
-        <input
-          title="Cell background"
-          type="color"
-          value={s.styles[cell]?.background || "#ffffff"}
-          onChange={(e) => style({ background: e.target.value })}
-        />
-        <button title="Sort ascending, keep header" onClick={() => sort(1)}>
-          <ArrowDownAZ />
-        </button>
-        <button title="Sort descending, keep header" onClick={() => sort(-1)}>
-          <ArrowUpAZ />
-        </button>
-        <input
-          placeholder="Filter rows"
-          value={filter}
-          onChange={(e) => search(e.target.value)}
-        />
-        <select
-          title="Chart type"
-          value={s.chart}
-          onChange={(e) => change({ chart: e.target.value })}
-        >
-          <option value="">No chart</option>
-          {["Bar", "Line", "Pie"].map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
-        <button onClick={() => go("XFD" + rowNum(cell))} title="Last column">
-          XFD →
-        </button>
-        <button onClick={() => inspect(mode === "Note" ? "" : "Note")}>
-          Cell note
-        </button>
-        <button onClick={() => inspect("Rules")}>Rules</button>
-        <button onClick={() => inspect("Dashboard")}>Dashboard</button>
-      </div>
       {mode === "Note" ? (
         <div className="tools rangeTools">
           <b>{cell}</b>
@@ -1142,52 +1122,81 @@ export function Sheets({ data, update, idx, index, notice }) {
           />
         )
       )}
-      <div className="tools">
-        <input
-          aria-label="Go to cell"
-          title="Enter an address and press Enter"
-          style={{ width: 98 }}
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") go(address);
-          }}
-        />
-        <i>ƒx</i>
-        <input
-          className="grow"
-          aria-label="Formula"
-          onFocus={() => showSuggestions(true)}
-          onBlur={() => showSuggestions(false)}
-          value={String(s.cells[cell] ?? "")}
-          onChange={(e) => write(cell, e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
-          }}
-        />
-        {suggest && query && (
-          <div className="formulaSuggest">
-            {formulaNames
-              .filter((n) => n.startsWith(query))
-              .slice(0, 7)
-              .map((n) => (
-                <button
-                  key={n}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    write(cell, "=" + n + "(");
-                  }}
-                >
-                  {n}
-                </button>
-              ))}
-          </div>
-        )}
-        <Analysis
-          {...{ s, cell, write, change, data, idx, index, update, notice }}
-        />
-        <span>{values[rowNum(cell) - 1]?.[colNum(cell)]}</span>
-      </div>
+      {view.bar && (
+        <div className="tools srFormula">
+          <input
+            aria-label="Go to cell"
+            title="Enter an address and press Enter"
+            style={{ width: 98 }}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") go(address);
+            }}
+          />
+          <button
+            title="Cancel entry"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => finishFormula(false)}
+          >
+            <X />
+          </button>
+          <button
+            title="Accept entry"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => finishFormula(true)}
+          >
+            ✓
+          </button>
+          <button title="Function browser" onClick={() => setTool("Formulas")}>
+            <i>ƒx</i>
+          </button>
+          <textarea
+            ref={formula}
+            rows={1}
+            className="grow"
+            aria-label="Formula"
+            onFocus={() => showSuggestions(true)}
+            onBlur={() => finishFormula(true)}
+            value={draft ?? String(s.cells[cell] ?? "")}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              showSuggestions(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                finishFormula(false);
+              }
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                e.currentTarget.blur();
+              }
+            }}
+          />
+          {suggest && query && (
+            <div className="formulaSuggest">
+              {formulaNames
+                .filter((n) => n.startsWith(query))
+                .slice(0, 7)
+                .map((n) => (
+                  <button
+                    key={n}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setDraft("=" + n + "(");
+                    }}
+                  >
+                    {n}
+                  </button>
+                ))}
+            </div>
+          )}
+          <Analysis
+            {...{ s, cell, write, change, data, idx, index, update, notice }}
+          />
+        </div>
+      )}
       <div className="sheetBody">
         {tool && (
           <Desk
@@ -1213,7 +1222,11 @@ export function Sheets({ data, update, idx, index, notice }) {
           />
         )}
         <div
-          className="gridwrap"
+          className={
+            "gridwrap" +
+            (view.grid ? "" : " srNoGrid") +
+            (view.headings ? "" : " srNoHead")
+          }
           style={{ zoom }}
           ref={box}
           onScroll={(e) => {
@@ -1260,6 +1273,11 @@ export function Sheets({ data, update, idx, index, notice }) {
                   <React.Fragment key={c}>
                     {c === headers[0] && before}
                     <th
+                      className={
+                        colNum(c) >= selected.x && colNum(c) <= selected.right
+                          ? "srCurrent"
+                          : ""
+                      }
                       style={{
                         width: width(colNum(c)),
                         minWidth: width(colNum(c)),
@@ -1316,7 +1334,13 @@ export function Sheets({ data, update, idx, index, notice }) {
                         } as React.CSSProperties
                       }
                     >
-                      <th>
+                      <th
+                        className={
+                          y >= selected.y && y <= selected.bottom
+                            ? "srCurrent"
+                            : ""
+                        }
+                      >
                         {y + 1}
                         <i
                           title={"Resize row " + (y + 1)}
@@ -1388,6 +1412,10 @@ export function Sheets({ data, update, idx, index, notice }) {
                               }}
                             >
                               <InputCell
+                                wrapped={
+                                  s.styles[secondary ? merged.a : k]
+                                    ?.whiteSpace === "pre-wrap"
+                                }
                                 readOnly={!!secondary || locked(k) || spill(k)}
                                 title={
                                   secondary
@@ -1489,7 +1517,10 @@ export function Sheets({ data, update, idx, index, notice }) {
                                   }
                                 }}
                                 value={
-                                  cell === k && !spill(k)
+                                  (cell === k ||
+                                    (view.formulas &&
+                                      String(s.cells[k]).startsWith("="))) &&
+                                  !spill(k)
                                     ? String(s.cells[k] ?? "")
                                     : display(values[y]?.[x], s.formats?.[k])
                                 }
@@ -1631,6 +1662,25 @@ export function Sheets({ data, update, idx, index, notice }) {
         >
           <Plus />
         </button>
+        <div className="grow" />
+        {selected.size > 1 &&
+          selected.size <= 20000 &&
+          (() => {
+            let sum = 0,
+              count = 0;
+            each(selected, (_, x, y) => {
+              const v = values[y]?.[x];
+              if (typeof v === "number") {
+                sum += v;
+                count++;
+              }
+            });
+            return (
+              <small>
+                {count} values · Sum {sum.toLocaleString("en-IN")}
+              </small>
+            );
+          })()}
       </div>
     </>
   );
