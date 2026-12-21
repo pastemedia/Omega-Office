@@ -15,7 +15,7 @@ export async function scenarios(p, dir, native = false) {
     p.locator("main>input").setInputFiles(path.join(dir, name));
   const shot = (name) => p.screenshot({ path: path.join(dir, name + ".png") });
   const home = () => p.getByTitle("Home", { exact: true }).click();
-  await writer22(p, dir);
+  await writer22(p, dir, native);
   await writer21(p, dir, native);
   await writerTools(p, dir, native);
   const doc = new Document({

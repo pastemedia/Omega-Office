@@ -1,3 +1,4 @@
+import { refreshLinks, resolved } from "./styleLinks";
 import { rectangle } from "./ranges";
 import { richWord, hex } from "./wordImport";
 import { decoration } from "./model";
@@ -577,6 +578,7 @@ export async function word(d: any, reviewer = "") {
   const used = new Set<string>();
   const D = await import("docx"),
     el = manuscript(d);
+  if (d.namedStyles?.length) refreshLinks(el, d.namedStyles);
   const footnotes = {};
   const comments = [];
   let number = 0;
@@ -596,7 +598,11 @@ export async function word(d: any, reviewer = "") {
         new D.Paragraph({
           ...options,
           spacing: {
-            line: options.line ?? Math.round((d.spacing ?? 1.55) * 240),
+            line:
+              options.line ??
+              (options.style
+                ? undefined
+                : Math.round((d.spacing ?? 1.55) * 240)),
             lineRule: options.lineRule,
             before: options.before,
             after: options.after,
@@ -827,14 +833,27 @@ export async function word(d: any, reviewer = "") {
     }
     const old = options;
     let mark = 0;
+    const linked = n.dataset?.namedStyle
+      ? resolved(d.namedStyles || [], n.dataset.namedStyle)
+      : {};
+    const override = (key, expected) =>
+      n.style[key]
+        ? n.style[key] === expected
+        : n.dataset.styleOverrides?.split(" ").includes(key)
+          ? false
+          : undefined;
     if (block) {
       flush();
       options = {
         style: n.dataset.namedStyle || undefined,
-        keepNext: n.style.breakAfter === "avoid" || undefined,
-        keepLines: n.style.breakInside === "avoid" || undefined,
-        pageBreakBefore: n.style.breakBefore === "page" || undefined,
-        widowControl: n.style.widows ? +n.style.widows >= 2 : !!d.widows,
+        keepNext: override("breakAfter", "avoid"),
+        keepLines: override("breakInside", "avoid"),
+        pageBreakBefore: override("breakBefore", "page"),
+        widowControl: n.style.widows
+          ? +n.style.widows >= 2
+          : linked.widows
+            ? undefined
+            : !!d.widows,
         before: twips(n.style.marginTop),
         after: twips(n.style.marginBottom),
         line: /(?:pt|px)$/.test(n.style.lineHeight)
@@ -978,30 +997,40 @@ export async function word(d: any, reviewer = "") {
             : n.style.fontWeight === "700" ||
               n.style.fontWeight === "bold" ||
               style.bold ||
-              /^(STRONG|B|H[1-6])$/.test(t),
+              /^(STRONG|B|H[1-6])$/.test(t) ||
+              undefined,
         italics:
           n.style.fontStyle === "normal"
             ? false
             : n.style.fontStyle === "italic" ||
               style.italics ||
-              /^(I|EM)$/.test(t),
+              /^(I|EM)$/.test(t) ||
+              undefined,
         size: n.style.fontSize?.endsWith("pt")
           ? Math.round(parseFloat(n.style.fontSize) * 2)
           : n.style.fontSize?.endsWith("px")
             ? Math.round(parseFloat(n.style.fontSize) * 1.5)
-            : /^H[1-6]$/.test(t)
-              ? [0, 44, 36, 30, 26, 24, 22][+t[1]]
-              : t === "FONT" && n.size
-                ? [0, 15, 20, 24, 27, 36, 48, 72][+n.size]
-                : style.size,
-        font: n.face || n.style.fontFamily?.replace(/["']/g, "") || style.font,
+            : linked.fontSize
+              ? undefined
+              : /^H[1-6]$/.test(t)
+                ? [0, 44, 36, 30, 26, 24, 22][+t[1]]
+                : t === "FONT" && n.size
+                  ? [0, 15, 20, 24, 27, 36, 48, 72][+n.size]
+                  : style.size,
+        font:
+          n.face ||
+          n.style.fontFamily?.replace(/["']/g, "") ||
+          (linked.fontFamily ? undefined : style.font),
         strike: style.strike || ["S", "STRIKE", "DEL"].includes(t),
         subScript: t === "SUB" || style.subScript,
         superScript: t === "SUP" || style.superScript,
         shading: hex(n.style.backgroundColor)
           ? { type: D.ShadingType.CLEAR, fill: hex(n.style.backgroundColor) }
           : style.shading,
-        color: hex(n.style.color) || hex(n.color) || style.color,
+        color:
+          hex(n.style.color) ||
+          hex(n.color) ||
+          (linked.color ? undefined : style.color),
         underline: t === "U" ? {} : style.underline,
       });
     if (mark) runs.push(new D.BookmarkEnd(mark));
@@ -1032,6 +1061,13 @@ export async function word(d: any, reviewer = "") {
                 basedOn: st.parent || undefined,
                 run: {
                   font: v.fontFamily || undefined,
+                  smallCaps: v.fontVariant === "small-caps" || undefined,
+                  shading: hex(v.backgroundColor || "")
+                    ? {
+                        type: D.ShadingType.CLEAR,
+                        fill: hex(v.backgroundColor),
+                      }
+                    : undefined,
                   size: v.fontSize
                     ? Math.round(
                         parseFloat(v.fontSize) *
@@ -1049,8 +1085,35 @@ export async function word(d: any, reviewer = "") {
                       paragraph: {
                         alignment:
                           v.textAlign === "justify" ? "both" : v.textAlign,
-                        spacing: { after: twips(v.marginBottom) },
-                        indent: { firstLine: twips(v.textIndent) },
+                        keepNext: v.breakAfter
+                          ? v.breakAfter === "avoid"
+                          : undefined,
+                        keepLines: v.breakInside
+                          ? v.breakInside === "avoid"
+                          : undefined,
+                        pageBreakBefore: v.breakBefore
+                          ? v.breakBefore === "page"
+                          : undefined,
+                        widowControl: v.widows ? +v.widows >= 2 : undefined,
+                        spacing: {
+                          before: twips(v.marginTop),
+                          after: twips(v.marginBottom),
+                          line: /px$|pt$/.test(v.lineHeight)
+                            ? twips(v.lineHeight)
+                            : +v.lineHeight > 0
+                              ? Math.round(+v.lineHeight * 240)
+                              : undefined,
+                          lineRule: /px$|pt$/.test(v.lineHeight)
+                            ? "exact"
+                            : undefined,
+                        },
+                        indent: {
+                          left: twips(v.marginLeft),
+                          right: twips(v.marginRight),
+                          ...((twips(v.textIndent) || 0) < 0
+                            ? { hanging: -twips(v.textIndent) }
+                            : { firstLine: twips(v.textIndent) }),
+                        },
                       },
                     }
                   : {}),

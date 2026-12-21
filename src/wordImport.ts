@@ -263,13 +263,10 @@ export async function richWord(zip, xml, m, layout) {
     r.append(t);
     f.replaceWith(r);
   }
-  const resolve = await wordStyles(zip);
-  for (const p of all(xml, "p")) {
-    const resolved = resolve(p),
-      pp = resolved.paragraph;
+  function paragraphCss(pp) {
     const indent = all(pp, "ind")[0],
       spacing = all(pp, "spacing")[0],
-      paragraph = {};
+      paragraph: any = {};
     const widow = all(pp, "widowControl")[0];
     if (widow) {
       const lines = ["0", "off", "false"].includes(widow.getAttribute("w:val"))
@@ -277,9 +274,6 @@ export async function richWord(zip, xml, m, layout) {
         : "2";
       Object.assign(paragraph, { widows: lines, orphans: lines });
     }
-    const bookmark = all(p, "bookmarkStart")
-      .map((b) => b.getAttribute("w:name"))
-      .find((n) => /^[a-z][a-z0-9_]{0,39}$/i.test(n || ""));
     for (const [tag, style, val] of [
       ["keepNext", "breakAfter", "avoid"],
       ["keepLines", "breakInside", "avoid"],
@@ -291,6 +285,7 @@ export async function richWord(zip, xml, m, layout) {
         )
       )
         paragraph[style] = val;
+      else if (all(pp, tag).length) paragraph[style] = "";
     }
     for (const [node, attr, k] of [
       [indent, "firstLine", "textIndent"],
@@ -319,45 +314,76 @@ export async function richWord(zip, xml, m, layout) {
       right: "right",
       left: "left",
     }[value(pp, "jc")];
+
+    if (align) paragraph.textAlign = align;
+    return paragraph;
+  }
+  function runCss(props) {
+    const face = all(props, "rFonts")[0]?.getAttribute("w:ascii");
+    const size = +value(props, "sz") / 2;
+    const color = rgb(value(props, "color"));
+    return {
+      fontVariant:
+        all(props, "smallCaps").length &&
+        !["0", "false", "off"].includes(value(props, "smallCaps"))
+          ? "small-caps"
+          : undefined,
+      fontWeight:
+        all(props, "b").length &&
+        !["0", "off", "false"].includes(value(props, "b"))
+          ? "bold"
+          : all(props, "b").length
+            ? "normal"
+            : undefined,
+      fontStyle:
+        all(props, "i").length &&
+        !["0", "off", "false"].includes(value(props, "i"))
+          ? "italic"
+          : all(props, "i").length
+            ? "normal"
+            : undefined,
+      fontFamily: face && /^[\w .-]+$/.test(face) ? face : undefined,
+      fontSize: size >= 4 && size <= 300 ? size + "pt" : undefined,
+      color,
+      backgroundColor: rgb(all(props, "shd")[0]?.getAttribute("w:fill")),
+    };
+  }
+  const resolve = await wordStyles(zip, layout, paragraphCss, runCss);
+  for (const p of all(xml, "p")) {
+    const resolved = resolve(p),
+      pp = resolved.paragraph;
+    const bookmark = all(p, "bookmarkStart")
+      .map((b) => b.getAttribute("w:name"))
+      .find((n) => /^[a-z][a-z0-9_]{0,39}$/i.test(n || ""));
+    const paragraph = paragraphCss(pp),
+      align = paragraph.textAlign;
     for (const r of Array.from<Element>(p.children)
       .filter((c) => c.localName === "r" || c.localName === "hyperlink")
       .flatMap((c) => (c.localName === "r" ? [c] : all(c, "r")))) {
       const props = resolved.run(r);
-      const face = all(props, "rFonts")[0]?.getAttribute("w:ascii");
-      const size = +value(props, "sz") / 2;
-      const color = rgb(value(props, "color"));
-      const style = {
-        fontVariant:
-          value(props, "smallCaps") === "1" ? "small-caps" : undefined,
-        fontWeight:
-          value(props, "b") === "1"
-            ? "bold"
-            : value(props, "b") === "0"
-              ? "normal"
-              : undefined,
-        fontStyle:
-          value(props, "i") === "1"
-            ? "italic"
-            : value(props, "i") === "0"
-              ? "normal"
-              : undefined,
-        fontFamily: face && /^[\w .-]+$/.test(face) ? face : undefined,
-        fontSize: size >= 4 && size <= 300 ? size + "pt" : undefined,
-        color,
-        backgroundColor: rgb(all(props, "shd")[0]?.getAttribute("w:fill")),
-      };
+      const style = runCss(props),
+        characterId = resolved.runId(r);
+      const direct = runCss(
+        Array.from(r.children).find((c) => c.localName === "rPr"),
+      );
       for (const node of Array.from<Element>(r.children)) {
         if (
           node.localName === "t" &&
           node.textContent &&
           !node.textContent.startsWith(token) &&
           (bookmark ||
+            resolved.paragraphId ||
+            characterId ||
             align ||
             Object.keys(paragraph).length ||
             annotations.has(node) ||
             Object.values(style).some(Boolean))
         ) {
           node.textContent = mark({
+            paragraphId: resolved.paragraphId,
+            characterId,
+            directParagraph: Object.keys(resolved.direct),
+            directRun: Object.keys(direct).filter((k) => direct[k]),
             text: node.textContent,
             align,
             style,
@@ -468,6 +494,14 @@ export async function richWord(zip, xml, m, layout) {
         }
         if (p && item.align) p.style.textAlign = item.align;
         const span = document.createElement("span");
+        if (p && item.paragraphId) {
+          p.dataset.namedStyle = item.paragraphId;
+          if (item.directParagraph.length)
+            p.dataset.styleOverrides = item.directParagraph.join(" ");
+        }
+        if (item.characterId) span.dataset.namedStyle = item.characterId;
+        if ((item.characterId || item.paragraphId) && item.directRun?.length)
+          span.dataset.styleOverrides = item.directRun.join(" ");
         span.textContent = item.text;
         if (p && item.bookmark) p.dataset.bookmark = item.bookmark;
         if (item.field) {

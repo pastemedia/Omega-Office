@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import JSZip from "jszip";
 import { Document, Paragraph, Packer } from "docx";
 
-export async function writer22(p, dir) {
+export async function writer22(p, dir, native) {
   const source = await Packer.toBuffer(
     new Document({ sections: [{ children: [new Paragraph("Replace")] }] }),
   );
@@ -90,6 +90,61 @@ export async function writer22(p, dir) {
     .filter({ hasText: "Revised style" })
     .last();
   assert.equal(await revised.evaluate((el) => el.style.fontSize), "15pt");
+  const click = (t) => p.getByText(t, { exact: true }).first().click();
+  const field = (t) => p.getByLabel(t, { exact: true });
+  await click("Typography & styles");
+  await click("Linked styles");
+  const select = (name) =>
+    field("Edit definition").selectOption({ label: name });
+  await select("Child · paragraph");
+  assert.equal(
+    await field("Parent style").locator("option:checked").innerText(),
+    "Parent",
+  );
+  await select("Parent · paragraph");
+  await field("Style Size (pt)").fill("19");
+  await click("Update definition");
+  assert.deepEqual(
+    await revised.evaluate((el) => [el.style.fontSize, el.style.color]),
+    ["19pt", "rgb(18, 52, 86)"],
+  );
+  await click("Typography & styles");
+  const dest = path.join(dir, "Linked.docx");
+  const result = native ? null : p.waitForEvent("download");
+  await click("Export");
+  await click("DOCX");
+  if (!native) await (await result).saveAs(dest);
+  for (let i = 0; i < 100 && !fs.existsSync(dest); i++)
+    await new Promise((r) => setTimeout(r, 100));
+  const linked = await JSZip.loadAsync(fs.readFileSync(dest));
+  const definitions = await linked.file("word/styles.xml").async("string");
+  const document = await linked.file("word/document.xml").async("string");
+  assert.match(definitions, /w:name w:val="Parent".*?w:sz w:val="38"/s);
+  assert.match(document, /w:pStyle w:val="Omega/);
+  assert.match(document, /w:rStyle w:val="Omega/);
+  await p.getByTitle("Home", { exact: true }).click();
+  await p.locator("main>input").setInputFiles(dest);
+  await revised.waitFor();
+  assert.deepEqual(
+    await revised.evaluate((el) => [el.style.fontSize, el.style.color]),
+    ["19pt", "rgb(18, 52, 86)"],
+  );
+  await click("Typography & styles");
+  await click("Linked styles");
+  assert.deepEqual(
+    await revised.evaluate((el) => [el.style.fontWeight, el.style.fontStyle]),
+    ["bold", "italic"],
+  );
+  await select("Feature · character");
+  assert.equal(
+    await field("Parent style").locator("option:checked").innerText(),
+    "Emphasis Base",
+  );
+  await select("Parent · paragraph");
+  await field("Style Size (pt)").fill("17");
+  await click("Update definition");
+  assert.equal(await revised.evaluate((el) => el.style.fontSize), "17pt");
+  console.log("Editable style hierarchy and DOCX reimport passed");
   await p.getByTitle("Home", { exact: true }).click();
   console.log(
     "Inherited DOCX styles, direct overrides, blank pages and long text passed",

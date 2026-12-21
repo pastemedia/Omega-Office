@@ -131,7 +131,12 @@ await run(async (p, app) => {
   });
   await app.evaluate(({ dialog }, dir) => {
     dialog.showSaveDialog = async (_, options) => ({
-      filePath: dir + "\\" + options.defaultPath,
+      filePath:
+        dir +
+        "\\" +
+        (options.defaultPath === "Inherited.docx"
+          ? "Linked.docx"
+          : options.defaultPath),
     });
   }, profile);
   await scenarios(p, profile, true);

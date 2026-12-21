@@ -1,4 +1,4 @@
-# Omega Office 0.22.0
+# Omega Office 0.23.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,12 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.23
+
+In Writer, open a DOCX and select **Typography & styles → Linked styles → Edit definition**. Choose a referenced paragraph or character style. Change its parent, typeface, point size, color, weight or slant. Paragraph styles also support alignment and pagination controls. Choose **Update definition** to refresh linked text and derived styles. Clearing a value restores inheritance. Explicit run formatting can take priority.
+
+Save an Omega project to continue editing locally or use DOCX export to write supported definitions, parent links and text references. Writer assigns internal identifiers and imports the ancestors of explicitly referenced styles. The conversion does not preserve every unused style, theme, table style, language variant or Word toggle interaction. Use the original-layout copy for supported text-only changes when retaining other Word parts is important.
 
 ## What's new in 0.22
 

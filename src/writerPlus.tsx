@@ -1,3 +1,4 @@
+import { resolved, props, runProps, refreshLinks } from "./styleLinks";
 import React, { useState } from "react";
 import { parse } from "./review";
 import { download } from "./model";
@@ -36,34 +37,11 @@ export function recalc(root: HTMLElement) {
     if (c.textContent !== String(v)) c.textContent = String(v);
   }
 }
-const props = [
-  "fontFamily",
-  "fontWeight",
-  "fontStyle",
-  "fontSize",
-  "color",
-  "textAlign",
-  "marginBottom",
-  "lineHeight",
-  "textIndent",
-];
-function resolved(list, id) {
-  const seen = new Set(),
-    chain = [];
-  while (id) {
-    if (seen.has(id)) throw Error("Styles cannot inherit from themselves.");
-    seen.add(id);
-    const found = list.find((d) => d.id === id);
-    if (!found) break;
-    chain.unshift(found.values);
-    id = found.parent;
-  }
-  return Object.assign({}, ...chain);
-}
 function apply(node, list, id) {
   const values = resolved(list, id);
   for (const k of props)
     if (k in values || node.dataset.namedStyle) node.style[k] = values[k] || "";
+  delete node.dataset.styleOverrides;
   node.dataset.namedStyle = id;
 }
 export function NamedStyles({ data, update, range, el, notice, paragraph }) {
@@ -71,6 +49,17 @@ export function NamedStyles({ data, update, range, el, notice, paragraph }) {
   const [name, label] = useState(""),
     [parent, base] = useState(""),
     [kind, mode] = useState("paragraph");
+  const [draft, setDraft] = useState<any>(null);
+  function save(next) {
+    try {
+      for (const d of next) resolved(next, d.id);
+      refreshLinks(el.current, list, next);
+      update({ ...data, namedStyles: next, html: el.current.innerHTML });
+      setDraft(null);
+    } catch (err) {
+      notice(err.message);
+    }
+  }
   function capture() {
     const r = range.current;
     const node = kind === "paragraph" ? paragraph() : r?.startContainer;
@@ -79,7 +68,7 @@ export function NamedStyles({ data, update, range, el, notice, paragraph }) {
       return notice("Select styled text first.");
     const values = {};
     const inherited = resolved(list, parent);
-    for (const k of props.slice(0, kind === "paragraph" ? 9 : 5)) {
+    for (const k of kind === "paragraph" ? props : runProps) {
       if (target.style[k] && target.style[k] !== inherited[k])
         values[k] = target.style[k];
     }
@@ -90,14 +79,7 @@ export function NamedStyles({ data, update, range, el, notice, paragraph }) {
       ...list.filter((d) => d.id !== id),
       { id, name: name.trim(), kind, parent, values },
     ];
-    try {
-      resolved(next, id);
-    } catch (e) {
-      return notice(e.message);
-    }
-    for (const n of el.current.querySelectorAll("[data-named-style]"))
-      apply(n, next, n.dataset.namedStyle);
-    update({ ...data, namedStyles: next, html: el.current.innerHTML });
+    save(next);
   }
   function use(d) {
     const r = range.current;
@@ -165,6 +147,122 @@ export function NamedStyles({ data, update, range, el, notice, paragraph }) {
       <button disabled={!name.trim()} onClick={capture}>
         Save linked style
       </button>
+      {list.length > 0 && (
+        <label>
+          Edit definition
+          <select
+            aria-label="Edit definition"
+            value={draft?.id || ""}
+            onChange={(e) =>
+              setDraft(list.find((d) => d.id === e.target.value))
+            }
+          >
+            <option value="">Choose style</option>
+            {list.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name} · {d.kind}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {draft && (
+        <fieldset>
+          <legend>{draft.name}</legend>
+          <label>
+            Parent style
+            <select
+              aria-label="Parent style"
+              value={draft.parent}
+              onChange={(e) => setDraft({ ...draft, parent: e.target.value })}
+            >
+              <option value="">None</option>
+              {list
+                .filter((d) => d.kind === draft.kind && d.id !== draft.id)
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <small>Leave a value empty to inherit it.</small>
+          {Object.entries({
+            fontFamily: "Typeface",
+            fontSize: "Size (pt)",
+            color: "Text color",
+            fontWeight: "Weight",
+            fontStyle: "Slant",
+            ...(draft.kind === "paragraph"
+              ? {
+                  textAlign: "Alignment",
+                  breakBefore: "Page break before",
+                  breakAfter: "Keep with next",
+                  breakInside: "Keep together",
+                }
+              : {}),
+          }).map(([k, title]) => {
+            const options = {
+              fontWeight: ["normal", "bold"],
+              fontStyle: ["normal", "italic"],
+              textAlign: ["left", "right", "center", "justify"],
+              breakBefore: ["page", "auto"],
+              breakAfter: ["avoid", "auto"],
+              breakInside: ["avoid", "auto"],
+            }[k];
+            function change(value) {
+              const values = { ...draft.values };
+              if (!value) delete values[k];
+              else values[k] = k === "fontSize" ? value + "pt" : value;
+              setDraft({ ...draft, values });
+            }
+            const value = draft.values[k] || "";
+            return (
+              <label key={k}>
+                {title}
+                {options ? (
+                  <select
+                    aria-label={"Style " + title}
+                    value={value}
+                    onChange={(e) => change(e.target.value)}
+                  >
+                    <option value="">Inherit</option>
+                    {options.map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    aria-label={"Style " + title}
+                    type={k === "fontSize" ? "number" : "text"}
+                    value={
+                      k === "fontSize" && value
+                        ? parseFloat(value) * (value.endsWith("px") ? 0.75 : 1)
+                        : value
+                    }
+                    onChange={(e) => change(e.target.value)}
+                  />
+                )}
+              </label>
+            );
+          })}
+          <button
+            onClick={() => {
+              const v = draft.values;
+              if (
+                v.fontSize &&
+                !(parseFloat(v.fontSize) >= 4 && parseFloat(v.fontSize) <= 300)
+              )
+                return notice("Choose 4 to 300 pt.");
+              if (v.color && !/^(#[0-9a-f]{6}|rgb\([0-9, ]+\))$/i.test(v.color))
+                return notice("Enter a six-digit hex color such as #1468A0.");
+              save(list.map((d) => (d.id === draft.id ? draft : d)));
+            }}
+          >
+            Update definition
+          </button>
+        </fieldset>
+      )}
       {list.map((d) => (
         <button key={d.id} onClick={() => use(d)}>
           Apply {d.name} · {d.kind}

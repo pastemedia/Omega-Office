@@ -19,7 +19,7 @@ const paragraph = [
   "widowControl",
 ];
 const run = ["rFonts", "sz", "color", "shd", "smallCaps", "b", "i"];
-export async function wordStyles(zip) {
+export async function wordStyles(zip, layout, paragraphCss, runCss) {
   const raw = await zip.file("word/styles.xml")?.async("string");
   const root =
     raw && !/<!DOCTYPE/i.test(raw)
@@ -96,11 +96,53 @@ export async function wordStyles(zip) {
     }
     return props;
   }
+
+  // Assign stable internal IDs in document order so the two review snapshots
+  // and the original-layout comparison agree even after separate imports.
+  const ids = new Map<Element, string>();
+  let serial = 0;
+  for (const [id, style] of styles) {
+    serial++;
+    let generated = "Omega" + serial.toString(16).padStart(32, "0");
+    while (styles.has(generated))
+      generated = "Omega" + (++serial).toString(16).padStart(32, "0");
+    ids.set(style, /^Omega[a-f0-9]{32}$/.test(id) ? id : generated);
+  }
+  const linked = new Map<string, any>();
+  layout.namedStyles = [];
+  function link(kind: string, key: string) {
+    if (!key) return;
+    const path = chain(kind, key);
+    let parent = "";
+    for (const s of path) {
+      const id = ids.get(s);
+      if (!linked.has(id)) {
+        const name = attr(child(s, "name"), "val") || attr(s, "styleId");
+        const props = kind === "paragraph" ? paragraphCss(child(s, "pPr")) : {};
+        const values = { ...props, ...runCss(child(s, "rPr")) };
+        for (const k of Object.keys(values)) {
+          if (k.startsWith("break") && values[k] === "") values[k] = "auto";
+          if (!values[k] || k === "--word-line-rule") delete values[k];
+        }
+        const entry = { id, name, kind, parent, values };
+        linked.set(id, entry);
+        layout.namedStyles.push(entry);
+      }
+      parent = id;
+    }
+    return parent;
+  }
   return (p: Element) => {
     const pp = child(p, "pPr"),
       levels = chain("paragraph", attr(child(pp, "pStyle"), "val"));
     return {
       paragraph: resolve("pPr", levels, pp),
+      paragraphId: link("paragraph", attr(child(pp, "pStyle"), "val")),
+      direct: paragraphCss(pp),
+      runId(r: Element) {
+        return link("character", attr(child(child(r, "rPr"), "rStyle"), "val"));
+      },
+
       run(r: Element) {
         const rp = child(r, "rPr");
         return resolve(

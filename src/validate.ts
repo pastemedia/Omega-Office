@@ -1,3 +1,4 @@
+import { props } from "./styleLinks";
 import { rectangle } from "./ranges";
 import {
   letter,
@@ -88,18 +89,7 @@ export function validate(p) {
               typeof st.parent === "string" &&
               st.values &&
               Object.entries(st.values).every(
-                ([k, v]) =>
-                  [
-                    "fontFamily",
-                    "fontWeight",
-                    "fontStyle",
-                    "fontSize",
-                    "color",
-                    "textAlign",
-                    "marginBottom",
-                    "lineHeight",
-                    "textIndent",
-                  ].includes(k) && typeof v === "string",
+                ([k, v]) => props.includes(k) && typeof v === "string",
               ),
           ),
       );
