@@ -1,4 +1,4 @@
-# Omega Office 0.72.0
+# Omega Office 0.73.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,14 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Statistics and cell information in Sheets 0.73
+
+In **Formulas → Math**, use `MODE.MULT(A1:A10)` to list every tied mode vertically. Leave room below the formula for up to half the number of input cells. The XLSX exporter trims unused rows from the saved array. MODE, MODE.SNGL and MODE.MULT accept multiple ranges and individual numbers. With no repeated numbers they return #N/A.
+
+Use `PROB(A1:A4,B1:B4,1,3)` to add probabilities for outcomes from 1 through 3 inclusive. Omit the final argument for a single outcome. Supply matching numeric lists and positive probabilities totaling one. Probability and mode calculations accept up to 100,000 input positions per list or combined mode arguments.
+
+**Formulas → Information** includes N, TYPE and ERROR.TYPE. For example, `N(TRUE())` returns 1, `TYPE("23")` returns 2 for text and `ERROR.TYPE(1/0)` returns 2 for division by zero. Error reporting covers the engine's supported Excel errors. External data types, #NULL! and #GETTING_DATA are outside this subset.
 
 ## Custom column widths in Writer 0.71
 

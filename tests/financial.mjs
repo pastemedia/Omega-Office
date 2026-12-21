@@ -18,12 +18,63 @@ try {
     C1: 45000,
     C2: 45365,
   };
+  Object.assign(cells, {
+    D1: 0,
+    D2: 1,
+    D3: 2,
+    D4: 3,
+    E1: 0.2,
+    E2: 0.3,
+    E3: 0.1,
+    E4: 0.4,
+    H1: 8,
+    H2: 3,
+    H3: 8,
+    H4: 3,
+    H5: "skip",
+    H6: true,
+    I1: "=MODE.MULT(H1:H6)",
+    I5: "=MODE.MULT(3,4,4,3)",
+    J1: "=1/0",
+  });
   const cases = [];
   function test(formula, value) {
     const key = "F" + (cases.length + 1);
     cells[key] = "=" + formula;
     cases.push([formula, value]);
   }
+  for (const [expr, want] of [
+    ["PROB(D1:D4,E1:E4,2)", 0.1],
+    ["PROB(D1:D4,E1:E4,1,3)", 0.8],
+    ["PROB(D1:D4,E1:E4,1.5,2.5)", 0.1],
+    ["PROB(D1:D4,E1:E4,5)", 0],
+    ["PROB(D1:D3,E1:E3,1)", "#NUM!"],
+    ["PROB(D1:D3,E1:E4,1)", "#N/A"],
+    ["PROB(D1:D4,D1:D4,1)", "#NUM!"],
+    ["PROB(D1:D4,J1:J4,1)", "#DIV/0!"],
+    ["MODE(H1:H2,H3:H6)", 8],
+    ["MODE.SNGL(H1:H6,3)", 3],
+    ["MODE(1,2,2,3)", 2],
+    ["MODE.SNGL(H1:H2)", "#N/A"],
+    ["MODE.SNGL(H1:H4,J1)", "#DIV/0!"],
+    ["N(TRUE())", 1],
+    ["N(FALSE())", 0],
+    ['N("7")', 0],
+    ["N(DATE(2024,1,1))", 45292],
+    ["N(J1)", "#DIV/0!"],
+    ["TYPE(TRUE())", 4],
+    ['TYPE("123")', 2],
+    ["TYPE(1/0)", 16],
+    ["TYPE(D1:D4)", 64],
+    ["TYPE(123)", 1],
+    ["TYPE(J2)", 1],
+    ["ERROR.TYPE(J1)", 2],
+    ['ERROR.TYPE(VALUE("oops"))', 3],
+    ["ERROR.TYPE(SQRT(-1))", 6],
+    ["ERROR.TYPE(NA())", 7],
+    ["ERROR.TYPE(D2)", "#N/A"],
+  ])
+    test(expr, want);
   test("IRR(A1:A3,0.09)", 0.1);
   test("IRR(A1:A3,0.25)", 0.2);
   test("IRR(B1:B2)", -0.99);
@@ -174,6 +225,12 @@ try {
   test('NUMBERVALUE("1.23",","," ")', "#VALUE!");
   test("PERMUT(10,7)", 604800);
   const values = calc.run([{ name: "Finance", cells }])[0];
+  assert.deepEqual(
+    [0, 1, 4, 5].map((i) => values[i][8]),
+    [8, 3, 3, 4],
+  );
+  assert.equal(calc.arrays()[0].I1, "I1:I2");
+  assert.equal(calc.arrays()[0].I5, "I5:I6");
   for (const [i, [formula, expected]] of cases.entries()) {
     const actual = values[i]?.[5];
     if (typeof expected === "number")
@@ -184,6 +241,15 @@ try {
       );
     else assert.equal(actual, expected, formula);
   }
+  const changed = calc.run([
+    { name: "Finance", cells: { ...cells, H3: 3 } },
+  ])[0];
+  assert.equal(changed[0][8], 3);
+  assert.equal(changed[1][8], undefined);
+  assert.equal(calc.arrays()[0].I1, "I1:I1");
+  assert.equal(values[1][8], 3);
+  const restored = calc.run([{ name: "Finance", cells }])[0];
+  assert.deepEqual([restored[0][8], restored[1][8]], [8, 3]);
   console.log(
     cases.length +
       " financial checks passed across " +

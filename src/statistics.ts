@@ -91,7 +91,24 @@ class Statistics extends FunctionPlugin {
       r,
       { ...n, defaultValue: 0 },
     ]),
-    ...methods(["MODE", "MODE.SNGL"], "stat", [r]),
+    PROB: {
+      method: "probability",
+      parameters: [r, r, n, { ...n, optionalArg: true }],
+    },
+    ...Object.fromEntries(
+      ["MODE", "MODE.SNGL", "MODE.MULT"].map((name) => [
+        name,
+        {
+          method: "modes",
+          parameters: [{ argumentType: A.ANY }],
+          repeatLastArgs: 1,
+          vectorizationForbidden: true,
+          ...(name === "MODE.MULT"
+            ? { sizeOfResultArrayMethod: "modeSize" }
+            : {}),
+        },
+      ]),
+    ),
     ...methods(["FORECAST", "FORECAST.LINEAR"], "stat", [n, r, r]),
     ...methods(["INTERCEPT"], "stat", [r, r]),
     IRR: { method: "stat", parameters: [r, { ...n, defaultValue: 0.1 }] },
@@ -120,6 +137,88 @@ class Statistics extends FunctionPlugin {
       ]),
     ),
   };
+  modeSize(ast, state) {
+    let count = 0;
+    for (const arg of ast.args) {
+      const { width, height } = this.arraySizeForAst(arg, state);
+      count += width * height;
+      if (count > 100000) return ArraySize.error();
+    }
+    // Every tied mode must occur at least twice.
+    return new ArraySize(1, Math.max(1, Math.floor(count / 2)));
+  }
+  modes(ast, state) {
+    const name = ast.procedureName;
+    return this.runFunction(ast.args, state, this.metadata(name), (...args) => {
+      const counts = new Map<number, number>();
+      let best = 1,
+        total = 0;
+      for (const [i, arg] of args.entries()) {
+        const range = arg instanceof SimpleRangeValue;
+        total += range ? arg.width() * arg.height() : 1;
+        if (total > 100000) return fail();
+        for (const item of range ? arg.valuesFromTopLeftCorner() : [arg]) {
+          if (item instanceof CellError) return item;
+          let x = typeof item === "object" ? item.val : item;
+          if (typeof x !== "number") {
+            if (
+              range ||
+              ast.args[i].type === "CELL_REFERENCE" ||
+              item === EmptyValue
+            )
+              continue;
+            x = this.coerceScalarToNumberOrError(item);
+            if (x instanceof CellError) return x;
+            if (typeof x === "object") x = x.val;
+          }
+          const count = (counts.get(x) ?? 0) + 1;
+          counts.set(x, count);
+          best = Math.max(best, count);
+        }
+      }
+      if (best < 2) return fail(ErrorType.NA);
+      const result = [];
+      for (const [x, count] of counts)
+        if (count === best) {
+          if (name !== "MODE.MULT") return x;
+          result.push([x]);
+        }
+      return SimpleRangeValue.onlyValues(result);
+    });
+  }
+  probability(ast, state) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata("PROB"),
+      (xs, ps, low, high = low) => {
+        const count = xs.width() * xs.height();
+        if (count !== ps.width() * ps.height()) return fail(ErrorType.NA);
+        if (count > 100000) return fail();
+        const x = xs.valuesFromTopLeftCorner(),
+          p = ps.valuesFromTopLeftCorner();
+        let sum = 0,
+          correction = 0,
+          result = 0;
+        for (let i = 0; i < count; i++) {
+          if (x[i] instanceof CellError) return x[i];
+          if (p[i] instanceof CellError) return p[i];
+          const value = x[i]?.val ?? x[i],
+            weight = p[i]?.val ?? p[i];
+          if (!Number.isFinite(value) || !Number.isFinite(weight))
+            return fail();
+          if (weight <= 0 || weight > 1) return fail(ErrorType.NUM);
+          // Compensate the sum before checking the distribution's unit mass.
+          const adjusted = weight - correction,
+            next = sum + adjusted;
+          correction = next - sum - adjusted;
+          sum = next;
+          if (value >= low && value <= high) result += weight;
+        }
+        return Math.abs(sum - 1) > 1e-12 ? fail(ErrorType.NUM) : result;
+      },
+    );
+  }
   dimensions(ast, state) {
     if (!ast.args.length) return ArraySize.error();
     const size = this.arraySizeForAst(ast.args[0], state),
@@ -547,19 +646,6 @@ class Statistics extends FunctionPlugin {
                 items.filter((x) => (c ? x < a : x > a)).length +
                 (name === "RANK.AVG" ? (ties - 1) / 2 : 0)
             : fail(ErrorType.NA);
-        }
-        if (name.startsWith("MODE")) {
-          const counts = new Map();
-          for (const x of read(a).filter(Number.isFinite))
-            counts.set(x, (counts.get(x) || 0) + 1);
-          let best = 1,
-            result: any = fail(ErrorType.NA);
-          for (const [v, k] of counts)
-            if (k > best) {
-              best = k;
-              result = v;
-            }
-          return result;
         }
         if (name === "IRR") {
           const values = read(a).filter(Number.isFinite);

@@ -1,3 +1,4 @@
+import "./sheetInformation";
 import "./database";
 import "./regression";
 import "./statistics";
@@ -453,7 +454,7 @@ export function populate(h, sheets, previous = []) {
   );
 }
 export const arrayFormula =
-  /^=(XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
+  /^=(MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
 export function calculator() {
   let h,
     previous = [],
@@ -503,8 +504,16 @@ export function calculator() {
         if (
           arrayFormula.test(previous[a.sheet]?.cells[key] || "") &&
           (b.row - a.row + 1) * (b.col - a.col + 1) <= 100000
-        )
-          refs[a.sheet][key] = key + ":" + letter(b.col) + (b.row + 1);
+        ) {
+          let last = b.row;
+          // MODE.MULT reserves the maximum possible output while calculating.
+          // Save only the actual numeric modes, including a final zero.
+          if (/^=MODE\.MULT\(/i.test(previous[a.sheet].cells[key])) {
+            while (last > a.row && result[a.sheet][last]?.[a.col] == null)
+              last--;
+          }
+          refs[a.sheet][key] = key + ":" + letter(b.col) + (last + 1);
+        }
       }
       return refs;
     },
@@ -529,8 +538,32 @@ export function calculator() {
       const changes = populate(h, sheets, previous);
       const next = result.slice(),
         modified = new Set();
-      for (const { address: a, newValue: v } of changes) {
-        if (!a || a.sheet < 0) continue;
+      // HyperFormula reports only the new output when an array shrinks.
+      // Clear the previous contiguous mode results before applying the batch.
+      if (previous.length && h.arrayMapping.arrayMapping.size) {
+        for (const { address: a } of changes) {
+          if (!a || a.sheet < 0 || result[a.sheet][a.row]?.[a.col] == null)
+            continue;
+          const range = h.arrayMapping.getArrayByCorner(a)?.getRangeOrUndef();
+          if (
+            !range ||
+            !/^=MODE\.MULT\(/i.test(
+              previous[a.sheet].cells[letter(a.col) + (a.row + 1)],
+            )
+          )
+            continue;
+          for (
+            let row = a.row + 1;
+            row <= range.end.row && result[a.sheet][row]?.[a.col] != null;
+            row++
+          ) {
+            update({ sheet: a.sheet, row, col: a.col }, null);
+          }
+        }
+      }
+      for (const { address, newValue } of changes) update(address, newValue);
+      function update(a, v) {
+        if (!a || a.sheet < 0) return;
         if (next[a.sheet] === result[a.sheet])
           next[a.sheet] = Object.assign([], next[a.sheet]);
         const id = a.sheet + ":" + a.row;

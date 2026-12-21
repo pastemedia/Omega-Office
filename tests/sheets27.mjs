@@ -43,6 +43,15 @@ export async function sheets27(p, dir, native) {
     G14: "_xlfn.XLOOKUP(2,B1:C1,B2:C4)",
     H14: '_xlfn.XMATCH("nor*",A8:A11,2,-1)',
     E16: "_xlfn._xlws.SORT(B8:C10,2,-1,TRUE)",
+    N7: "_xlfn.MODE.MULT(C1:C4)",
+    N9: "ERROR.TYPE(1/0)",
+    N10: "TYPE(A8)",
+    N11: "N(TRUE())",
+    N12: "PROB(A1:A4,N13:N16,2,4)",
+    N13: "1/10",
+    N14: "2/10",
+    N15: "3/10",
+    N16: "4/10",
     N4: 'VALUE("1,234.50")',
     N5: "PERMUT(10,B8)",
     N6: "_xlfn.BINOM.DIST.RANGE(60,0.75,48,50)",
@@ -124,6 +133,12 @@ export async function sheets27(p, dir, native) {
       F16: 2,
       E18: 15,
       F18: 6,
+      N7: 1,
+      N8: 0,
+      N9: 2,
+      N10: 2,
+      N11: 1,
+      N12: 0.9,
       N4: 1234.5,
       N5: 90,
       N6: 0.18639015219557564,
@@ -446,6 +461,12 @@ export async function sheets27(p, dir, native) {
     "_xlfn.BINOM.DIST.RANGE(60,0.75,48,50)",
   );
   assert.equal(sheet.getCell("N5").result, 90);
+  assert.equal(sheet.getCell("N7").value.ref, "N7:N8");
+  for (const k of ["N7", "N9", "N10", "N11", "N12"])
+    assert.equal(sheet.getCell(k).formula, s.getCell(k).formula);
+  console.log(
+    "MODE.MULT spill, PROB, ERROR.TYPE, TYPE and N survived XLSX export",
+  );
   await home();
   await open("Regression.xlsx");
   await check();
