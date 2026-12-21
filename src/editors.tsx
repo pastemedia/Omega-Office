@@ -1,3 +1,4 @@
+import { SideView } from "./reading";
 import { place } from "./pictureLayout";
 import { numberNotes } from "./noteManager";
 import { LineGutter } from "./lineGutter";
@@ -88,7 +89,15 @@ const cssString = (s) =>
   Array.from(String(s || ""))
     .map((v) => String.fromCharCode(92) + v.codePointAt(0).toString(16) + " ")
     .join("");
-export function Writer({ data, update, name, notice, send, openFile }) {
+export function Writer({
+  data,
+  update,
+  name,
+  notice,
+  send,
+  openFile,
+  docs = [],
+}) {
   const [mode, show] = useState("References");
   const [view, setView] = useState("Print"),
     [grid, setGrid] = useState(false),
@@ -184,12 +193,22 @@ export function Writer({ data, update, name, notice, send, openFile }) {
     if (s?.rangeCount && el.current!.contains(s.anchorNode))
       range.current = s.getRangeAt(0).cloneRange();
   }
+  const pasteMode = useRef("");
   function cmd(key, value?) {
     el.current!.focus();
     if (range.current && el.current!.contains(range.current.startContainer)) {
       let s = getSelection()!;
       s.removeAllRanges();
       s.addRange(range.current);
+    }
+    if (key === "writerPaste") {
+      pasteMode.current = value;
+      window.office.writerPaste().finally(() =>
+        setTimeout(() => {
+          pasteMode.current = "";
+        }, 500),
+      );
+      return;
     }
     document.execCommand(key, false, value);
     remember();
@@ -357,7 +376,36 @@ export function Writer({ data, update, name, notice, send, openFile }) {
             suppressContentEditableWarning
             onPaste={(e) => {
               e.preventDefault();
-              let h = e.clipboardData.getData("text/html");
+              const mode = pasteMode.current;
+              pasteMode.current = "";
+              let h =
+                mode === "Text" ? "" : e.clipboardData.getData("text/html");
+              if (h && mode === "Merge") {
+                const t = document.createElement("template");
+                t.innerHTML = clean(h);
+                t.content.querySelectorAll("*").forEach((n) => {
+                  for (const a of [
+                    "class",
+                    "style",
+                    "face",
+                    "color",
+                    "size",
+                    "bgcolor",
+                  ])
+                    n.removeAttribute(a);
+                });
+                h = t.innerHTML;
+              }
+              if (
+                !h &&
+                mode !== "Text" &&
+                e.clipboardData.files[0]?.type.startsWith("image/")
+              ) {
+                dataURL(e.clipboardData.files[0]).then((src) =>
+                  cmd("insertImage", src),
+                );
+                return;
+              }
               cmd(
                 h ? "insertHTML" : "insertText",
                 h ? clean(h) : e.clipboardData.getData("text/plain"),
@@ -388,15 +436,7 @@ export function Writer({ data, update, name, notice, send, openFile }) {
             />
           )}
         </div>
-        {split && !focus && (
-          <section className="stage wrSplit" aria-label="Second document view">
-            <div
-              className="page"
-              style={{ ...layout, ...pageArt(data), zoom: 0.65 }}
-              dangerouslySetInnerHTML={{ __html: data.html }}
-            />
-          </section>
-        )}
+        {split && !focus && <SideView {...{ docs, data, el }} />}
         {!focus && panel && review && (
           <Review {...{ data, update, el, cmd, notice, range }} />
         )}

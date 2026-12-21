@@ -1,3 +1,4 @@
+import { Reader } from "./reading";
 import { ImportModel } from "./modelImport";
 import { Preserve } from "./preserve";
 import { Versions } from "./versions";
@@ -815,6 +816,7 @@ function App() {
               <Editor
                 send={send}
                 openFile={() => file.current?.click()}
+                docs={docs.filter((d) => d.type === 0 && d.id !== active)}
                 key={p.id}
                 data={p.data}
                 update={change}
@@ -853,7 +855,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.33 · GPL v3 or later</p>
+            <p>Omega Office 0.34 · GPL v3 or later</p>
             <button onClick={() => show(false)}>Done</button>
           </div>
         </div>
@@ -904,5 +906,11 @@ function Notes() {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  location.search === "?presenter=1" ? <Notes /> : <App />,
+  location.search === "?reader=1" ? (
+    <Reader />
+  ) : location.search === "?presenter=1" ? (
+    <Notes />
+  ) : (
+    <App />
+  ),
 );

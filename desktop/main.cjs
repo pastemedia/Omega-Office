@@ -21,6 +21,7 @@ app.whenReady().then(() => {
     },
   });
   let lastCrash = 0;
+  win.webContents.on("render-process-gone", () => reader?.close());
   win.webContents.on("render-process-gone", () => presenter?.close());
   win.webContents.on("render-process-gone", async (_, details) => {
     if (win.isDestroyed() || details.reason === "clean-exit") return;
@@ -48,6 +49,7 @@ app.whenReady().then(() => {
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.loadFile(path.join(__dirname, "../dist/index.html"));
   win.on("closed", () => {
+    reader?.close();
     job?.proc.kill();
     presenter?.close();
   });
@@ -55,7 +57,11 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => app.quit());
 async function choose(name) {
   const ext = name.split(".").pop().toLowerCase();
-  if (!/^(docx|docm|xlsm|odt|rtf|epub|ods|xlsx|pptx|pdf|txt|png|csv|omega|zip|mp4)$/.test(ext))
+  if (
+    !/^(docx|docm|xlsm|odt|rtf|epub|ods|xlsx|pptx|pdf|txt|png|csv|omega|zip|mp4)$/.test(
+      ext,
+    )
+  )
     throw Error("Invalid format");
   const { filePath } = await dialog.showSaveDialog(win, {
     defaultPath: name.replace(/[<>:"/\\|?*]/g, "_"),
@@ -280,17 +286,114 @@ ipcMain.on("advance", (e, key) => {
 app.on("before-quit", () => presenter?.close());
 
 ipcMain.handle("officeOriginal", async (event) => {
-  if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame)
+  if (
+    !win ||
+    event.sender !== win.webContents ||
+    event.senderFrame !== win.webContents.mainFrame
+  )
     throw Error("Main window required");
   return require("./office.cjs").openOriginal(win, dialog);
 });
 ipcMain.handle("importModel", async (event) => {
-  if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame)
+  if (
+    !win ||
+    event.sender !== win.webContents ||
+    event.senderFrame !== win.webContents.mainFrame
+  )
     throw Error("Main window required");
-  return require("./model-reader.cjs").importModel(win,dialog);
+  return require("./model-reader.cjs").importModel(win, dialog);
 });
 
-ipcMain.handle("pressPDF",async(event,bytes,mode)=>{
- if(event.sender!==win.webContents || event.senderFrame!==win.webContents.mainFrame)throw Error("Main window required");
- return require("./press.cjs").convert(bytes,mode);
+ipcMain.handle("pressPDF", async (event, bytes, mode) => {
+  if (
+    event.sender !== win.webContents ||
+    event.senderFrame !== win.webContents.mainFrame
+  )
+    throw Error("Main window required");
+  return require("./press.cjs").convert(bytes, mode);
+});
+
+let reader;
+function writerCaller(event) {
+  if (
+    win.isDestroyed() ||
+    event.sender !== win.webContents ||
+    event.senderFrame !== win.webContents.mainFrame
+  )
+    throw Error("Main window required");
+}
+ipcMain.handle("writerPaste", (event) => {
+  writerCaller(event);
+  if (win.isFocused()) win.webContents.paste();
+});
+ipcMain.handle("writerCapture", async (event) => {
+  writerCaller(event);
+  const { response } = await dialog.showMessageBox(win, {
+    type: "question",
+    buttons: ["Cancel", "Capture screen"],
+    cancelId: 0,
+    defaultId: 0,
+    message: "Insert a screenshot of this display?",
+    detail:
+      "Writer will hide briefly. Everything visible underneath on this display will be included in your document.",
+  });
+  if (response !== 1 || win.isDestroyed()) return;
+  const { screen, desktopCapturer } = require("electron");
+  const display = screen.getDisplayMatching(win.getBounds());
+  win.hide();
+  try {
+    await new Promise((done) => setTimeout(done, 450));
+    const sources = await desktopCapturer.getSources({
+      types: ["screen"],
+      thumbnailSize: { width: 2560, height: 2560 },
+    });
+    const source =
+      sources.find((s) => s.display_id === String(display.id)) ||
+      (sources.length === 1 && sources[0]);
+    if (!source || source.thumbnail.isEmpty())
+      throw Error("Capture unavailable");
+    return source.thumbnail.toDataURL();
+  } finally {
+    if (!win.isDestroyed()) win.show();
+  }
+});
+ipcMain.handle("writerView", async (event, action, state) => {
+  writerCaller(event);
+  if (action === "close") return reader?.close();
+  if (action === "arrange" && reader) {
+    const { x, y, width, height } =
+      require("electron").screen.getDisplayMatching(win.getBounds()).workArea;
+    if (width < 1460) return false;
+    for (const w of [win, reader]) if (w.isMaximized()) w.unmaximize();
+    const left = Math.max(1000, Math.floor(width / 2));
+    win.setBounds({ x, y, width: left, height });
+    reader.setBounds({ x: x + left, y, width: width - left, height });
+    reader.show();
+    return true;
+  }
+  if (action === "open" && !reader) {
+    const view = (reader = new BrowserWindow({
+      width: 810,
+      height: 810,
+      minWidth: 420,
+      autoHideMenuBar: true,
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        preload: path.join(__dirname, "reader.cjs"),
+      },
+    }));
+    view.webContents.on("will-navigate", (e) => e.preventDefault());
+    view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    view.on("closed", () => {
+      reader = null;
+      if (!win.isDestroyed()) win.webContents.send("readerClosed");
+    });
+    await view.loadFile(path.join(__dirname, "../dist/index.html"), {
+      query: { reader: "1" },
+    });
+  }
+  if (action === "open") reader?.show();
+  if (state) reader?.webContents.send("readerData", state);
 });

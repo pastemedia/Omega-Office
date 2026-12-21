@@ -1,3 +1,5 @@
+import { ReadingTools } from "./reading";
+import { Illustrations } from "./illustrations";
 import { Arrange } from "./pictureLayout";
 import { NoteManager } from "./noteManager";
 import { WriterExtras } from "./writerExtras";
@@ -282,6 +284,8 @@ export function WriterRibbon(props) {
               <Group name="Clipboard">
                 {button(Clipboard, "Paste", async () => {
                   try {
+                    if (window.office?.writerPaste)
+                      return cmd("writerPaste", "Keep");
                     const text = await navigator.clipboard.readText();
                     if (text) cmd("insertText", text);
                   } catch {
@@ -289,6 +293,21 @@ export function WriterRibbon(props) {
                   }
                 })}
                 <div className="wrStack">
+                  {window.office?.writerPaste && (
+                    <select
+                      aria-label="Paste options"
+                      style={{ width: 64 }}
+                      value=""
+                      onChange={(e) => cmd("writerPaste", e.target.value)}
+                    >
+                      <option disabled value="">
+                        Paste…
+                      </option>
+                      <option value="Keep">Keep formatting</option>
+                      <option value="Merge">Merge formatting</option>
+                      <option value="Text">Text only</option>
+                    </select>
+                  )}
                   {icon(Scissors, "Cut", "cut")}
                   {icon(Copy, "Copy", "copy")}
                 </div>
@@ -454,6 +473,7 @@ export function WriterRibbon(props) {
                   <ImagePlus />
                   Pictures
                 </Pick>
+                <Illustrations {...{ button, cmd, notice }} />
                 {button(Shapes, "Graphics", () => inspect("", "Graphics"))}
               </Group>
               {actions("Links", [
@@ -689,6 +709,7 @@ export function WriterRibbon(props) {
               </Group>
             </>
           )}
+          <ReadingTools {...props} tab={tab} button={button} />
           <WriterExtras {...props} tab={tab} button={button} />
         </div>
       )}

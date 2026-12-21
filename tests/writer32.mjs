@@ -37,6 +37,52 @@ export async function writer32(p, dir, native) {
   await action("Split view");
   await p.locator(".wrSplit").waitFor();
   await action("Split view");
+  const before = await page.innerHTML();
+  await action("Immersive reader");
+  const reader = p.locator(".readingSurface");
+  assert.match(await reader.locator("article").innerText(), /Northwind Studio/);
+  await reader.getByLabel("Reading theme").selectOption("Sepia");
+  await reader.getByText("Text spacing").click();
+  await reader.getByText("Exit reader").click();
+  assert.equal(await page.innerHTML(), before);
+  await action("Side by side");
+  const compare = p.getByLabel("Compare document");
+  const option = await compare
+    .locator("option")
+    .evaluateAll(
+      (nodes) => nodes.find((n) => n.textContent === "Field Notes")?.value,
+    );
+  assert.ok(option);
+  await compare.selectOption(option);
+  assert.match(await p.locator(".wrSplit .page").innerText(), /Field Notes/);
+  await compare.selectOption("");
+  await p.getByTitle("Synchronous scrolling").click();
+  const panes = p.locator(".manuscriptStage,.wrSplit .stage");
+  await panes.evaluateAll((nodes) =>
+    nodes.forEach(
+      (node) => (node.firstElementChild.style.minHeight = "2400px"),
+    ),
+  );
+  for (const i of [0, 1]) {
+    await panes
+      .nth(i)
+      .evaluate((n, value) => (n.scrollTop = value), (i + 1) * 300);
+    await p.waitForFunction(
+      ({ i }) =>
+        document.querySelectorAll(".manuscriptStage,.wrSplit .stage")[1 - i]
+          .scrollTop >
+        100 + i * 300,
+      { i },
+    );
+  }
+  await p.getByTitle("Reset window position").click();
+  await panes.evaluateAll((nodes) =>
+    nodes.forEach((node) => (node.firstElementChild.style.minHeight = "")),
+  );
+  await action("Side by side");
+  console.log(
+    "Reading preferences and synchronized side-by-side documents passed",
+  );
   await action("Read mode");
   assert.equal(await page.getAttribute("contenteditable"), "false");
   await action("Print mode");
@@ -102,6 +148,12 @@ export async function writer32(p, dir, native) {
   await p.getByLabel("Picture anchor", { exact: true }).selectOption("margin");
   await p.getByLabel("Text wrap", { exact: true }).selectOption("behind");
   await action("Send to back");
+  await tab("Insert");
+  await page.press("Control+End");
+  await action("Icons");
+  await dialog.getByPlaceholder("Search icons").fill("Star");
+  await dialog.getByTitle("Star", { exact: true }).click();
+  await page.locator('img[alt="Star"]').waitFor();
   const dest = path.join(dir, "Letterhead.docx"),
     download = native ? null : p.waitForEvent("download");
   await p.locator(".dochead").getByText("Export", { exact: true }).click();
@@ -163,6 +215,7 @@ export async function writer32(p, dir, native) {
     "Private annotation",
   );
   assert.match(await page.locator("[data-cite]").innerText(), /2026/);
+  assert.equal(await page.locator("img").count(), 2);
   const picture = page.locator("img").first();
   assert.equal(await picture.getAttribute("data-align"), "right");
   assert.equal(await picture.getAttribute("data-flow"), "behind");

@@ -1,4 +1,4 @@
-# Omega Office 0.33.0
+# Omega Office 0.34.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -17,7 +17,14 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
 
-## What's new in 0.33
+## What's new in 0.34
+
+- Choose **Insert → Icons** to search 47 bundled icons, select a size and color, and insert a PNG. On Windows, **Screenshot** asks before hiding Writer and capturing the current display. Check what is visible behind the app first.
+- Use **View → Side by side** to pick a second Writer project from your local library. Sync links relative scroll positions. Reset returns both panes to the top.
+- **Immersive reader** reflows text with independent size, spacing, line width and color settings. On Windows, **New window** opens a second, read-only view that follows edits. **Arrange all** tiles the editor and reader on displays at least 1460 logical pixels wide.
+- In the Windows app, Home offers paste choices for keeping formatting, merging with the destination and pasting plain text.
+
+## Changes in 0.33
 
 - Use **References → Insert endnote** and **Show notes** to navigate, edit, convert or remove notes. DOCX export uses separate footnote and endnote parts. Book layout places endnotes after the manuscript.
 - **Manage sources** links book records to new citations. Edit a source or change the citation style to refresh linked text and generated bibliographies. Use **Update lists** after changing marked entries. Book layout adds page locators to new figure, index and authority lists.

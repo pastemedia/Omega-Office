@@ -610,3 +610,112 @@ sup[data-endnote] {
 .wxPicture[data-active="true"] {
   background: var(--sel);
 }
+@media screen {
+  .wrSplit {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .wrSplit > .row {
+    padding: 6px;
+    background: var(--panel);
+  }
+  .wrSplit select {
+    flex: 1;
+    min-width: 0;
+  }
+  .wrSplit .page {
+    width: calc(100% - 30px);
+    margin: 15px;
+    padding: 7%;
+    min-height: 95%;
+    overflow-wrap: anywhere;
+  }
+  .wrSplit [aria-pressed="true"],
+  .readingBar [aria-pressed="true"] {
+    background: #175bad;
+    color: white;
+  }
+  .wxIcons {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 5px;
+  }
+  .wxIcons button {
+    height: 52px;
+    border: 1px solid var(--line);
+  }
+  .wxIcons button:hover {
+    background: var(--sel);
+  }
+  .wxIcons:empty:before {
+    content: "No icons found";
+    grid-column: span 6;
+  }
+  .readingSurface {
+    position: fixed;
+    inset: 0;
+    z-index: 1500;
+    overflow: auto;
+    background: #fff;
+    color: #142238;
+  }
+  .readingSurface[data-tone="Night"] {
+    background: #182434;
+    color: #e3edf8;
+  }
+  .readingSurface[data-tone="Sepia"] {
+    background: #f6ecd4;
+    color: #463423;
+  }
+  .readingSurface article {
+    margin: 42px auto;
+    padding: 0 22px 40vh;
+    line-height: 1.8;
+    font-family: Georgia, serif;
+    overflow-wrap: anywhere;
+  }
+  .readingSurface article * {
+    color: inherit !important;
+    background: none !important;
+    font-size: inherit !important;
+    font-family: inherit !important;
+    letter-spacing: inherit !important;
+    line-height: inherit !important;
+    position: static !important;
+    float: none !important;
+    max-width: 100% !important;
+  }
+  .readingSurface article :is(h1, h2, h3) {
+    font-size: 1.35em !important;
+  }
+  .readingSurface article table {
+    table-layout: fixed;
+    width: 100%;
+  }
+  .readingBar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 10px;
+    background: var(--panel);
+    color: var(--fg);
+    position: sticky;
+    top: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .readingBar b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 22ch;
+    white-space: nowrap;
+  }
+}
+@media print {
+  .readingSurface {
+    display: none;
+  }
+}

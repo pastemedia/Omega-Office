@@ -143,6 +143,51 @@ await run(async (p, app) => {
               : options.defaultPath),
     });
   }, profile);
+  await p.getByText("Field Notes", { exact: true }).first().click();
+  const tab = (t) =>
+    p.locator(".wrNav nav").getByText(t, { exact: true }).click();
+  const page = p.locator(".manuscriptStage .page");
+  await page.press("Control+End");
+  await app.evaluate(({ clipboard, dialog }) => {
+    clipboard.write({ html: "<b>Rich sample</b>", text: "Plain sample" });
+    dialog.showMessageBox = async () => ({ response: 0 });
+  });
+  await p.getByLabel("Paste options").selectOption("Text");
+  await page
+    .getByText(/Plain sample/)
+    .first()
+    .waitFor({ timeout: 5000 })
+    .catch(async () => assert.match(await page.innerText(), /Plain sample/));
+  await tab("Insert");
+  const count = await page.locator("img").count();
+  await p.getByTitle("Screenshot", { exact: true }).click();
+  assert.equal(await page.locator("img").count(), count);
+  await tab("View");
+  const ready = app.waitForEvent("window");
+  await p.getByTitle("New window", { exact: true }).click();
+  const reader = await ready;
+  await reader
+    .locator("article")
+    .getByText(/Plain sample/)
+    .first()
+    .waitFor({ timeout: 5000 })
+    .catch(async () =>
+      assert.match(await reader.locator("article").innerText(), /Plain sample/),
+    );
+  await p.bringToFront();
+  await page.press("Control+End");
+  await p.keyboard.insertText("Live refresh");
+  await reader.waitForFunction(() =>
+    document.querySelector("article").innerText.includes("Live refresh"),
+  );
+  await reader.getByText("Exit reader").click();
+  await p
+    .getByTitle("Arrange all", { exact: true })
+    .waitFor({ state: "detached" });
+  await p.getByTitle("Home", { exact: true }).click();
+  console.log(
+    "Native paste, capture cancellation and live reading window passed",
+  );
   await scenarios(p, profile, true);
   // Test-only download. The packaged reader has no dependency on the network.
   const sample = await fetch(

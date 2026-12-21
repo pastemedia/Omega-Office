@@ -4,6 +4,9 @@ contextBridge.exposeInMainWorld(
   Object.fromEntries(
     [
       "officeOriginal",
+      "writerCapture",
+      "writerView",
+      "writerPaste",
       "importModel",
       "presenter",
       "printBytes",
@@ -17,4 +20,7 @@ contextBridge.exposeInMainWorld(
 );
 ipcRenderer.on("advance", (_, key) =>
   window.dispatchEvent(new KeyboardEvent("keydown", { key })),
+);
+ipcRenderer.on("readerClosed", () =>
+  window.dispatchEvent(new Event("readerClosed")),
 );
