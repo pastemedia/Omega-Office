@@ -1,4 +1,4 @@
-# Omega Office 0.54.0
+# Omega Office 0.55.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -22,6 +22,12 @@ For the portable version, extract the complete ZIP and run **Omega Office.exe**.
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Writer illustrated table pagination in 0.55
+
+Open a DOCX and select Book layout. Tall rows can now continue across pages with horizontally merged cells, inline pictures, manual line breaks, superscripts and footnote markers. Repeated table headings retain their position relative to the mirrored margins. The page preview uses copies of the cells and leaves the editable table intact.
+
+Pictures stay whole. Vertically merged groups, nested tables, protected rows and objects taller than the printable area still need enough space to fit. Check the PDF before printing, particularly with floating images or custom fonts.
 
 ## Sheets buyer comparisons in 0.54
 
@@ -265,7 +271,7 @@ An explicit Latin font now overrides an inherited theme font when exported.
 
 - Open **Typography & styles → Document theme**. Change the two Latin typefaces and palette, then choose Apply theme. Select text and use Link selected text to follow the chosen font and accent. This affects linked text and fills. Direct formatting, borders and unlinked objects can retain separate colors.
 - Choose **Table tools → Theme table** for an accent header and alternating body fills. Imported conditional fills can follow row and column changes. Cell fill overrides the rule for one cell. Reset cell fill restores inheritance. DOCX export generates a theme and native table style definitions for supported fills. Custom effects, script-specific font schemes, table border rules and all original style names are not preserved.
-- Book layout can continue oversized text rows on new pages with repeated headers. **Keep row together** toggles Word's row splitting restriction. Merged groups, nested tables and rows with embedded items may still need manual layout changes.
+- Book layout can continue oversized text and illustrated rows on new pages with repeated headers. **Keep row together** toggles Word's row splitting restriction. Merged groups, nested tables and rows with embedded items may still need manual layout changes.
 
 ## What's new in 0.24
 

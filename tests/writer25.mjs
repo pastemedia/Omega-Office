@@ -4,6 +4,8 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import {
   Document,
+  ImageRun,
+  FootnoteReferenceRun,
   Paragraph,
   Packer,
   Table,
@@ -61,6 +63,140 @@ export async function writer25(p, dir, native = false) {
   await p.getByText("← Editor", { exact: true }).click();
   await p.getByTitle("Home", { exact: true }).click();
   console.log("Tall row continuation and repeated headers passed");
+  const picture = () =>
+    new ImageRun({
+      type: "png",
+      data: fs.readFileSync("public/icons/Writer128.png"),
+      transformation: { width: 68, height: 68 },
+    });
+  const tokens = Array.from(
+    { length: 420 },
+    (_, i) => "item" + String(i + 1).padStart(3, "0"),
+  );
+  const body = Array.from(
+    { length: 14 },
+    (_, i) =>
+      new Paragraph({
+        children: [
+          ...(i === 3 || i === 9 ? [picture()] : []),
+          new TextRun({
+            text: tokens.slice(i * 30, i * 30 + 15).join(" "),
+            bold: true,
+          }),
+          ...(i === 5 ? [new FootnoteReferenceRun(1)] : []),
+          new TextRun({
+            text: tokens.slice(i * 30 + 15, i * 30 + 30).join(" "),
+            break: 1,
+          }),
+        ],
+      }),
+  );
+  const mixed = path.join(dir, "Illustrated.docx");
+  fs.writeFileSync(
+    mixed,
+    await Packer.toBuffer(
+      new Document({
+        footnotes: {
+          1: { children: [new Paragraph("Illustration source note")] },
+        },
+        sections: [
+          {
+            children: [
+              new Table({
+                rows: [
+                  new TableRow({
+                    tableHeader: true,
+                    children: [cell("Catalogue"), cell("Description")],
+                  }),
+                  new TableRow({
+                    children: [
+                      new TableCell({ columnSpan: 2, children: body }),
+                    ],
+                  }),
+                  new TableRow({ children: [cell("End"), cell("Checked")] }),
+                ],
+              }),
+            ],
+          },
+        ],
+      }),
+    ),
+  );
+  await p.locator("main>input").setInputFiles(mixed);
+  await p.locator(".page td").first().click();
+  const editor = p.locator(".page table").first();
+  assert.equal(await editor.locator("img").count(), 2);
+  assert.equal(await editor.locator("td[colspan='2']").count(), 1);
+  const breaks = await editor.locator("br").count();
+  assert.ok(breaks >= 14);
+  await p.getByText("Book layout", { exact: true }).click();
+  await p.waitForFunction(
+    () => document.querySelector(".book .primary")?.disabled === false,
+  );
+  const pages = await p.locator(".typeset").evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      header: node.querySelector("thead")?.textContent,
+      width: node.querySelector("thead tr").cells[0].getBoundingClientRect()
+        .width,
+      images: node.querySelectorAll("td img").length,
+      breaks: node.querySelectorAll("td br").length,
+      marker: node.querySelectorAll("sup[data-note]").length,
+      note: node.nextElementSibling.textContent,
+      spans: node.querySelectorAll("td[colspan='2']").length,
+      text: node.textContent,
+      fits:
+        node.scrollHeight <= node.clientHeight + 1 &&
+        node.scrollWidth <= node.clientWidth + 1,
+    })),
+  );
+  assert.ok(pages.length >= 2);
+  console.log(
+    "Repeated header widths",
+    pages.map((v) => v.width),
+  );
+  assert.ok(pages.every((v) => Math.abs(v.width - pages[0].width) < 1));
+  assert.ok(pages.every((v) => v.header === "CatalogueDescription" && v.fits));
+  assert.equal(
+    pages.reduce((n, v) => n + v.images, 0),
+    2,
+  );
+  assert.equal(
+    pages.reduce((n, v) => n + v.breaks, 0),
+    breaks,
+  );
+  assert.equal(
+    pages.reduce((n, v) => n + v.marker, 0),
+    1,
+  );
+  assert.ok(
+    pages.every(
+      (v) => !!v.marker === v.note.includes("Illustration source note"),
+    ),
+  );
+  assert.ok(pages.every((v) => !v.text.includes("item") || v.spans === 1));
+  assert.deepEqual(
+    pages.flatMap((v) => v.text.match(/item\d{3}/g) || []),
+    tokens,
+  );
+  assert.ok(pages.at(-1).text.endsWith("EndChecked"));
+  const illustratedPDF = native
+    ? new Uint8Array(
+        await p.evaluate(async () =>
+          Array.from(await window.office.printBytes()),
+        ),
+      )
+    : await p.pdf({ preferCSSPageSize: true, printBackground: true });
+  fs.writeFileSync(path.join(dir, "Illustrated.pdf"), illustratedPDF);
+  assert.equal(
+    (await PDFDocument.load(illustratedPDF)).getPageCount(),
+    pages.length,
+  );
+  await p.getByText("← Editor", { exact: true }).click();
+  assert.equal(await editor.locator("td[colspan='2']").count(), 1);
+  await p.getByTitle("Home", { exact: true }).click();
+  console.log(
+    "Illustrated merged row, breaks, note placement and PDF page count passed",
+  );
   const line = (text, options = {}) =>
     new TableRow({
       cantSplit: true,

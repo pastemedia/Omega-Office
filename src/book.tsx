@@ -43,14 +43,17 @@ function editableRuns(block: Element) {
   return runs;
 }
 function divide(node, n) {
-  const range = document.createRange();
-  range.selectNodeContents(node);
   const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
   let point;
   while ((point = w.nextNode())) {
     if (n <= point.length) break;
     n -= point.length;
   }
+  return divideAt(node, point, n);
+}
+function divideAt(node, point, n) {
+  const range = document.createRange();
+  range.selectNodeContents(node);
   const part = (first) => {
     if (first) range.setEnd(point, n);
     else {
@@ -68,12 +71,58 @@ function divide(node, n) {
   };
   return [part(true), part(false)];
 }
-// Split a text-only row on the current leaf. Measure each cell against the
-// remaining area with stable column widths and preserve the original runs.
+// Build offsets across formatting runs. One position represents an inline
+// object, so a page boundary never bisects a picture or a note reference.
+function cellContent(cell: HTMLTableCellElement) {
+  const runs: { node: Node; start: number }[] = [];
+  const markers = new Set<number>();
+  let text = "";
+  function visit(node: Node) {
+    const atomic =
+      node instanceof Element &&
+      node.matches(
+        'img,br,sup,[data-math],[data-ref],[contenteditable="false"]',
+      );
+    if (atomic || node.nodeType === Node.TEXT_NODE) {
+      if (!atomic && !node.textContent) return;
+      if (node.nodeName === "SUP") markers.add(text.length);
+      runs.push({ node, start: text.length });
+      text += atomic
+        ? node.nodeName === "BR"
+          ? "\n"
+          : "\uFFFC"
+        : node.textContent;
+    } else node.childNodes.forEach(visit);
+  }
+  cell.childNodes.forEach(visit);
+  function split(offset: number) {
+    // Start the second piece at the next run when the cut falls between
+    // paragraphs. Lift to the block edge to avoid cloning empty paragraphs.
+    let lo = 0,
+      hi = runs.length - 1;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (runs[mid].start <= offset) lo = mid;
+      else hi = mid - 1;
+    }
+    const run = runs[lo];
+    let point = run.node;
+    const boundary = document.createRange();
+    if (offset === run.start) {
+      while (point.parentNode !== cell && !point.previousSibling)
+        point = point.parentNode;
+      boundary.setStartBefore(point);
+    } else boundary.setStart(point, offset - run.start);
+    return divideAt(cell, boundary.startContainer, boundary.startOffset);
+  }
+  return { text, split, markers };
+}
+// Measure each cell against the remaining area using stable column widths.
+// A horizontally merged cell keeps its colspan on every leaf.
 function continueRow(row: HTMLTableRowElement, fits: () => boolean) {
   if (
     row.dataset.keepRow === "yes" ||
-    row.querySelector("img,table,sup,br,hr,svg,[data-calc],[data-comment]")
+    row.querySelector("table,hr,svg,video,[data-calc],[data-comment]")
   )
     return;
   const cells = Array.from(row.cells);
@@ -81,7 +130,6 @@ function continueRow(row: HTMLTableRowElement, fits: () => boolean) {
     cells.some(
       (c) =>
         c.rowSpan !== 1 ||
-        c.colSpan !== 1 ||
         Array.from(c.children).some(
           (child: HTMLElement) => child.style.breakInside === "avoid",
         ),
@@ -100,7 +148,7 @@ function continueRow(row: HTMLTableRowElement, fits: () => boolean) {
   const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   let consumed = 0;
   for (const [i, c] of cells.entries()) {
-    const text = c.textContent;
+    const { text, split, markers } = cellContent(c);
     let active = placeholders[i];
     function test(prefix) {
       prefix.style.width = widths[i] + "px";
@@ -115,24 +163,28 @@ function continueRow(row: HTMLTableRowElement, fits: () => boolean) {
       continue;
     }
     if (!text.length) return;
-    const cuts = Array.from(segmenter.segment(text), (g) => g.index);
+    const cuts = Array.from(segmenter.segment(text), (g) => g.index).filter(
+      (i) => !markers.has(i) || !i,
+    );
     let lo = 0,
       hi = cuts.length - 1;
     while (lo < hi) {
       const mid = Math.ceil((lo + hi) / 2);
-      if (test(divide(c, cuts[mid])[0])) lo = mid;
+      if (test(split(cuts[mid])[0])) lo = mid;
       else hi = mid - 1;
     }
     if (!lo) return;
+    // Avoid separating a footnote marker from its word.
     let word = lo;
-    while (word > 0 && !/\s/.test(text[cuts[word] - 1])) word--;
+    while (word > 0 && !/[\s\uFFFC]/.test(text[cuts[word] - 1])) word--;
     const pos = cuts[word || lo];
-    const [a, b] = divide(c, pos);
+    const [a, b] = split(pos);
     if (!test(a)) return;
     consumed += pos;
     tail.append(b);
   }
-  if (consumed && tail.textContent && fits()) return tail;
+  if (consumed && (tail.textContent || tail.querySelector("img,br")) && fits())
+    return tail;
 }
 function folioText(n: number, format: string) {
   if (n < 1 || n > 32767 || !Number.isInteger(n)) return String(n);
@@ -459,7 +511,7 @@ export function Book({ data, update, close, name, notice }) {
             (n.tagName === "H1" || n.style.breakBefore === "page")
           )
             page();
-          // Split simple tables only at row boundaries. Preserve the table's
+          // Split tables at row boundaries or within eligible rows. Preserve
           // column settings and repeat leading header rows on continuation pages.
           if (n.tagName === "TABLE" && !n.querySelector("table") && !n.tFoot) {
             const rows = Array.from<HTMLTableRowElement>(n.rows);
