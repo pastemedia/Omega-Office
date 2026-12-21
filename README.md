@@ -1,4 +1,4 @@
-# Omega Office 0.32.0
+# Omega Office 0.33.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,15 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.33
+
+- Use **References → Insert endnote** and **Show notes** to navigate, edit, convert or remove notes. DOCX export uses separate footnote and endnote parts. Book layout places endnotes after the manuscript.
+- **Manage sources** links book records to new citations. Edit a source or change the citation style to refresh linked text and generated bibliographies. Use **Update lists** after changing marked entries. Book layout adds page locators to new figure, index and authority lists.
+- In **Mailings → Edit recipient list**, filter and sort a CSV or XLSX list, exclude individual records, then check the preview before exporting. Recipient choices stay in the open panel.
+- **Layout → Selection pane** lists manuscript pictures. Set alignment, text wrapping, anchor and layer order. Find and replace now offers whole-word matching and previous-match navigation.
+
+See [Writer command coverage](docs/Writer-coverage.md) for interoperability limits.
 
 ## What's new in 0.32
 

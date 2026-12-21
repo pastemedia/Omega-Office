@@ -1,3 +1,4 @@
+import { addLocators } from "./referenceLists";
 import { pageArt } from "./pageArt";
 import { Frames, flowFrames, overlaps } from "./frames";
 import React, { useEffect, useRef, useState } from "react";
@@ -261,6 +262,20 @@ export function Book({ data, update, close, name, notice }) {
       );
       const hooks = Array.from(root.querySelectorAll("sup[data-note]"));
       hooks.forEach((a, i) => (a.textContent = String(i + 1)));
+      root
+        .querySelectorAll<HTMLElement>("sup[data-endnote]")
+        .forEach((n, i) => {
+          n.textContent = String(i + 1);
+          if (!i) {
+            const title = document.createElement("h2");
+            title.textContent = "Endnotes";
+            title.style.breakAfter = "avoid";
+            root.append(title);
+          }
+          const line = document.createElement("p");
+          line.textContent = i + 1 + ". " + n.dataset.endnote;
+          root.append(line);
+        });
       const temp = document.createElement("div");
       temp.className = "bookprobe";
       temp.style.fontFamily = (data.font ?? "Georgia") + "," + fallbacks;
@@ -286,6 +301,7 @@ export function Book({ data, update, close, name, notice }) {
         const page = () => {
           const even = ++count % 2 === 0,
             block = document.createElement("section");
+          block.dataset.folio = numberOf(count);
           block.className = "leaf " + opts.master;
           Object.assign(block.style, {
             width: mm(w),
@@ -393,6 +409,7 @@ export function Book({ data, update, close, name, notice }) {
               initial = Number(restart);
               first = count;
               format = n.dataset.numberFormat || "decimal";
+              body.parentElement.dataset.folio = numberOf(count);
               body.parentElement.querySelector(".folio").textContent = [
                 data.footer,
                 numberOf(count),
@@ -621,7 +638,12 @@ export function Book({ data, update, close, name, notice }) {
           a.prepend(page);
         });
       }
-      const count = layout();
+      let count = layout();
+      if (root.querySelector("p[data-locator]"))
+        for (let pass = 0; pass < 4; pass++) {
+          if (!addLocators(root, host)) break;
+          count = layout();
+        }
       if (editing) {
         host.querySelectorAll<HTMLElement>("[data-edit-block]").forEach((n) => {
           n.contentEditable = "plaintext-only";

@@ -53,6 +53,21 @@ export async function writer32(p, dir, native) {
   await action("Shading");
   await apply();
   await tab("References");
+  await page.press("Control+End");
+  await action("Insert endnote");
+  await p.getByLabel("Note text", { exact: true }).fill("Private annotation");
+  await dialog.getByText("Save note").click();
+  await page.locator("sup[data-endnote]").waitFor();
+  await action("Show notes");
+  await p.getByLabel("Note type", { exact: true }).selectOption("note");
+  await dialog.getByText("Save note").click();
+  await page.locator("sup[data-note]").waitFor();
+  await page.press("Control+End");
+  await p.keyboard.type(" Reference");
+  await action("Insert endnote");
+  await p.getByLabel("Note text", { exact: true }).fill("Research appendix");
+  await dialog.getByText("Save note").click();
+  await page.press("Control+End");
   await action("Manage sources");
   for (const [i, v] of [
     "A. Morgan",
@@ -62,12 +77,31 @@ export async function writer32(p, dir, native) {
   ].entries())
     await dialog.locator("input").nth(i).fill(v);
   await dialog.getByText("Add source", { exact: true }).click();
-  await dialog.getByText("Cite", { exact: true }).waitFor();
-  await dialog.getByTitle("Close dialog").click();
+  await dialog.getByText("Cite", { exact: true }).click();
+  await page.locator("[data-cite]").waitFor();
   await page.press("Control+End");
   await action("Bibliography");
   await dialog.getByText("Insert bibliography", { exact: true }).click();
   assert.match(await page.innerText(), /Studio Press/);
+  await action("Manage sources");
+  await dialog.getByText("Edit", { exact: true }).click();
+  await dialog.getByLabel("year", { exact: true }).fill("2026");
+  await dialog.getByText("Save source").click();
+  await dialog.getByTitle("Close dialog").click();
+  assert.match(await page.locator("[data-cite]").innerText(), /2026/);
+  assert.match(await page.locator("[data-generated-row]").innerText(), /2026/);
+  await page.press("Control+End");
+  await tab("Insert");
+  await action("Shapes");
+  await dialog.getByText("Diamond", { exact: true }).click();
+  await page.locator("img").waitFor();
+  await tab("Layout");
+  await action("Selection pane");
+  await p.locator(".wxPicture").first().click();
+  await action("Align picture right");
+  await p.getByLabel("Picture anchor", { exact: true }).selectOption("margin");
+  await p.getByLabel("Text wrap", { exact: true }).selectOption("behind");
+  await action("Send to back");
   const dest = path.join(dir, "Letterhead.docx"),
     download = native ? null : p.waitForEvent("download");
   await p.locator(".dochead").getByText("Export", { exact: true }).click();
@@ -101,12 +135,47 @@ export async function writer32(p, dir, native) {
     /Studio Press/,
   ])
     assert.match(xml, pattern);
+  assert.match(xml, /wp:wrapNone/);
+  assert.match(xml, /behindDoc="(?:1|true)"/);
+  assert.match(xml, /w:endnoteReference/);
+  assert.match(xml, /CITATION Omega/);
+  assert.match(
+    await zip.file("word/endnotes.xml").async("string"),
+    /Research appendix/,
+  );
+  assert.match(
+    await zip.file("word/footnotes.xml").async("string"),
+    /Private annotation/,
+  );
+  assert.match(await zip.file("customXml/item1.xml").async("string"), /2026/);
   const h = await zip.file(/word\/header\d+\.xml/)[0].async("string");
   assert.match(h, /OmegaWatermark/);
   assert.match(h, /FOR REVIEW/);
   await home();
   await open("Letterhead.docx");
   await page.waitFor();
+  assert.equal(
+    await page.locator("sup[data-endnote]").getAttribute("data-endnote"),
+    "Research appendix",
+  );
+  assert.equal(
+    await page.locator("sup[data-note]").getAttribute("data-note"),
+    "Private annotation",
+  );
+  assert.match(await page.locator("[data-cite]").innerText(), /2026/);
+  const picture = page.locator("img").first();
+  assert.equal(await picture.getAttribute("data-align"), "right");
+  assert.equal(await picture.getAttribute("data-flow"), "behind");
+  assert.equal(await picture.getAttribute("data-anchor"), "margin");
+  console.log("Picture selection, wrapping and DOCX anchor restoration passed");
+  await tab("References");
+  await action("Manage sources");
+  await dialog.locator("select").selectOption("MLA");
+  await dialog.getByTitle("Close dialog").click();
+  assert.equal(await page.locator("[data-cite]").innerText(), "(A. Morgan)");
+  console.log(
+    "Linked citations, source editing, endnotes and footnote conversion passed",
+  );
   const art = await page.evaluate((e) => [
     e.style.backgroundColor,
     e.style.outlineColor,

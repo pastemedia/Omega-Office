@@ -1,3 +1,4 @@
+import { saveSources, sourceTag } from "./bibliography";
 import { stamp } from "./pageArt";
 import { refreshLinks, resolved } from "./styleLinks";
 import { rectangle } from "./ranges";
@@ -771,10 +772,33 @@ export async function word(d: any, reviewer = "") {
       );
       return;
     }
+    if (
+      t === "SPAN" &&
+      n.dataset.cite &&
+      sourceTag.test(n.dataset.cite) &&
+      d.sources?.some((s) => s.tag === n.dataset.cite)
+    ) {
+      runs.push(new D.SimpleField("CITATION " + n.dataset.cite, n.textContent));
+      return;
+    }
     if (t === "OL") lists.set(n, "list" + lists.size);
+    if (t === "SUP" && n.dataset.endnote) {
+      runs.push(
+        new D.EndnoteReferenceRun({
+          children: n.dataset.endnote
+            .split("\n")
+            .map((line) => new D.Paragraph(line)),
+        }),
+      );
+      return;
+    }
     if (t === "SUP" && n.dataset.note) {
       const id = ++number;
-      footnotes[id] = { children: [new D.Paragraph(n.dataset.note)] };
+      footnotes[id] = {
+        children: n.dataset.note
+          .split("\n")
+          .map((line) => new D.Paragraph(line)),
+      };
       runs.push(new D.FootnoteReferenceRun(id));
       return;
     }
@@ -962,9 +986,13 @@ export async function word(d: any, reviewer = "") {
     if (t === "BR") runs.push(new D.TextRun({ break: 1 }));
     if (t === "IMG" && n.src.startsWith("data:image")) {
       await n.decode();
-      const side = n.style.cssFloat,
+      const side = n.dataset.align || n.style.cssFloat,
+        layered = ["front", "behind"].includes(n.dataset.flow),
         floating =
-          side === "left" || side === "right" || n.dataset.flow === "top",
+          layered ||
+          side === "left" ||
+          side === "right" ||
+          n.dataset.flow === "top",
         gap = Math.round(
           Math.max(0, Math.min(50, +n.dataset.gap || 0)) * 36000,
         );
@@ -996,6 +1024,12 @@ export async function word(d: any, reviewer = "") {
           ),
           floating: floating
             ? {
+                behindDocument: n.dataset.flow === "behind",
+                allowOverlap: layered,
+                zIndex: Math.min(
+                  2147483646,
+                  Math.max(1, Math.round(+n.dataset.layer) || 1),
+                ),
                 horizontalPosition: {
                   relative:
                     n.dataset.anchor === "page"
@@ -1004,9 +1038,11 @@ export async function word(d: any, reviewer = "") {
                         ? D.HorizontalPositionRelativeFrom.MARGIN
                         : D.HorizontalPositionRelativeFrom.COLUMN,
                   align:
-                    side === "left"
-                      ? D.HorizontalPositionAlign.LEFT
-                      : D.HorizontalPositionAlign.RIGHT,
+                    side === "center"
+                      ? D.HorizontalPositionAlign.CENTER
+                      : side === "left"
+                        ? D.HorizontalPositionAlign.LEFT
+                        : D.HorizontalPositionAlign.RIGHT,
                 },
                 verticalPosition: {
                   relative:
@@ -1018,8 +1054,9 @@ export async function word(d: any, reviewer = "") {
                   offset: 0,
                 },
                 wrap: {
-                  type:
-                    n.dataset.flow === "top"
+                  type: layered
+                    ? D.TextWrappingType.NONE
+                    : n.dataset.flow === "top"
                       ? D.TextWrappingType.TOP_AND_BOTTOM
                       : n.dataset.flow === "tight"
                         ? D.TextWrappingType.TIGHT
@@ -1349,7 +1386,7 @@ export async function word(d: any, reviewer = "") {
       }),
     }),
   );
-  return themed.save(packed);
+  return saveSources(await themed.save(packed), d);
 }
 export async function output(p: any, ext: string, index = 0) {
   let d = p.data,

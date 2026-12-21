@@ -39,6 +39,20 @@ export function validate(p) {
             (p) => typeof p?.name === "string" && typeof p.text === "string",
           ),
       );
+    if (d.sources != null) {
+      valid(Array.isArray(d.sources));
+      const tags = new Set();
+      for (const s of d.sources) {
+        if (s?.tag != null) {
+          valid(
+            typeof s.tag === "string" &&
+              /^[A-Za-z0-9_-]{1,80}$/.test(s.tag) &&
+              !tags.has(s.tag),
+          );
+          tags.add(s.tag);
+        }
+      }
+    }
     if (d.sources != null)
       valid(
         Array.isArray(d.sources) &&

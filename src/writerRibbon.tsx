@@ -1,3 +1,5 @@
+import { Arrange } from "./pictureLayout";
+import { NoteManager } from "./noteManager";
 import { WriterExtras } from "./writerExtras";
 import React, { useState, useRef } from "react";
 import {
@@ -155,6 +157,13 @@ export function WriterRibbon(props) {
       }
       for (let p = node.parentElement; p && p !== aside; p = p.parentElement)
         if (p instanceof HTMLDetailsElement) p.open = true;
+      if (
+        target === "Picture selection" &&
+        node.parentElement instanceof HTMLDetailsElement
+      ) {
+        node.parentElement.open = false;
+        node.click();
+      }
       node.scrollIntoView({ block: "nearest" });
       node.focus({ preventScroll: true });
     });
@@ -566,6 +575,7 @@ export function WriterRibbon(props) {
                   </button>
                 </div>
               </Group>
+              <Arrange {...props} inspect={inspect} button={button} />
               {actions("Document", [
                 [BookMarked, "Sections", () => inspect("Sections")],
                 [Hash, "Pagination", pageTools],
@@ -586,6 +596,7 @@ export function WriterRibbon(props) {
                   () => inspect("Review", "Footnote or source"),
                 ],
               ])}
+              <NoteManager {...props} button={button} />
               {actions("References", [
                 [Bookmark, "Bookmarks", refTools],
                 [Link2, "Cross-reference", refTools],

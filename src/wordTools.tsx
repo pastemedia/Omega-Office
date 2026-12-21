@@ -180,10 +180,69 @@ export function WordTools({
     [kind, setKind] = useState("Figure"),
     [description, setDescription] = useState(""),
     [author, by] = useState("Editor"),
-    [source, setSource] = useState(null),
+    [recipients, setSource] = useState(null),
+    [criteria, filter] = useState({
+      field: 0,
+      op: "Contains",
+      value: "",
+      sort: -1,
+      reverse: false,
+    }),
+    [excluded, exclude] = useState(new Set<number>()),
     [index, select] = useState(0),
     [progress, busy] = useState("");
   const [, refresh] = useState(0);
+  const source = useMemo(() => {
+    if (!recipients) return null;
+    const { field, op, value, sort, reverse } = criteria;
+    const key = value.trim().toLowerCase();
+    const records = recipients.rows
+      .map((row, id) => ({ row, id }))
+      .filter(({ row }) => {
+        const cell = String(row[field] ?? "")
+          .trim()
+          .toLowerCase();
+        if (op === "Blank") return !cell;
+        if (op === "Not blank") return !!cell;
+        if (!key) return true;
+        if (op === "Equals") return cell === key;
+        if (op === "Not equal") return cell !== key;
+        if (op === "Starts with") return cell.startsWith(key);
+        if (op === "Greater than" || op === "Less than") {
+          if (!cell || ![Number(cell), Number(key)].every(Number.isFinite))
+            return false;
+          return op === "Greater than"
+            ? Number(cell) > Number(key)
+            : Number(cell) < Number(key);
+        }
+        return cell.includes(key);
+      });
+    if (sort >= 0)
+      records.sort(
+        (a, b) =>
+          (reverse ? -1 : 1) *
+          String(a.row[sort] ?? "").localeCompare(
+            String(b.row[sort] ?? ""),
+            undefined,
+            { numeric: true, sensitivity: "base" },
+          ),
+      );
+    return {
+      fields: recipients.fields,
+      records,
+      rows: records.filter((r) => !excluded.has(r.id)).map((r) => r.row),
+    };
+  }, [recipients, criteria, excluded]);
+  function changeFilter(change) {
+    select(0);
+    filter({ ...criteria, ...change });
+  }
+  function resetFilters() {
+    select(0);
+    filter({ field: 0, op: "Contains", value: "", sort: -1, reverse: false });
+    exclude(new Set());
+  }
+
   React.useEffect(() => {
     const onSelect = () => refresh((v) => v + 1);
     const page = el.current;
@@ -516,64 +575,176 @@ export function WordTools({
               if (file)
                 act(async () => {
                   setSource(null);
-                  select(0);
+                  resetFilters();
                   setSource(await records(file));
                 });
             }}
           />
           {source && (
             <>
-              <div className="mergeFields">
-                {source.fields.map((f) => (
-                  <button
-                    key={f}
-                    onClick={() => insert("merge", f, "«" + f + "»")}
-                  >
-                    <ArrowRight />
-                    {f}
-                  </button>
-                ))}
-              </div>
-              <label>
-                Preview record
-                <select value={index} onChange={(e) => select(+e.target.value)}>
-                  {source.rows.map((row, i) => (
-                    <option key={i} value={i}>
-                      {i + 1} · {row[0]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="letterPreview">
-                {root.querySelector("[data-merge]")
-                  ? (() => {
-                      try {
-                        return Array.from(
-                          parse(personalize(data, source, index).html)
-                            .childNodes,
-                          (n: Node) => n.textContent,
-                        ).join("\n");
-                      } catch (e) {
-                        return e.message;
+              <details className="recipientFilter">
+                <summary>
+                  Edit recipient list ({source.rows.length} of{" "}
+                  {recipients.rows.length})
+                </summary>
+                <fieldset disabled={!!progress}>
+                  <label>
+                    Filter field
+                    <select
+                      aria-label="Recipient filter field"
+                      value={criteria.field}
+                      onChange={(e) => changeFilter({ field: +e.target.value })}
+                    >
+                      {source.fields.map((s, i) => (
+                        <option key={i} value={i}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Rule
+                    <select
+                      aria-label="Recipient rule"
+                      value={criteria.op}
+                      onChange={(e) => changeFilter({ op: e.target.value })}
+                    >
+                      {[
+                        "Contains",
+                        "Equals",
+                        "Not equal",
+                        "Starts with",
+                        "Greater than",
+                        "Less than",
+                        "Blank",
+                        "Not blank",
+                      ].map((op) => (
+                        <option key={op}>{op}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {!criteria.op.endsWith("blank") &&
+                    criteria.op !== "Blank" && (
+                      <input
+                        aria-label="Recipient filter value"
+                        placeholder="Match value"
+                        value={criteria.value}
+                        onChange={(e) =>
+                          changeFilter({ value: e.target.value })
+                        }
+                      />
+                    )}
+                  <label>
+                    Sort by
+                    <select
+                      aria-label="Recipient sort"
+                      value={criteria.sort}
+                      onChange={(e) => changeFilter({ sort: +e.target.value })}
+                    >
+                      <option value="-1">File order</option>
+                      {source.fields.map((s, i) => (
+                        <option key={i} value={i}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Descending
+                    <input
+                      type="checkbox"
+                      disabled={criteria.sort < 0}
+                      checked={criteria.reverse}
+                      onChange={(e) =>
+                        changeFilter({ reverse: e.target.checked })
                       }
-                    })()
-                  : "Click in the document, then choose a field."}
-              </div>
-              {button("Save this letter", async () =>
-                download(
-                  name + " " + (index + 1) + ".docx",
-                  await word(personalize(data, source, index)),
-                ),
+                    />
+                  </label>
+                  <button onClick={resetFilters}>Reset recipients</button>
+                  <div className="recipientRows">
+                    {source.records.map(({ row, id }) => (
+                      <label key={id}>
+                        <input
+                          aria-label={"Include record " + (id + 1)}
+                          type="checkbox"
+                          checked={!excluded.has(id)}
+                          onChange={() => {
+                            const ids = new Set(excluded);
+                            if (ids.has(id)) ids.delete(id);
+                            else ids.add(id);
+                            select(0);
+                            exclude(ids);
+                          }}
+                        />
+                        {row.join(" · ")}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </details>
+              {!source.rows.length ? (
+                <p>
+                  No recipients selected. Change the filters or include a
+                  record.
+                </p>
+              ) : (
+                <>
+                  <div className="mergeFields">
+                    {source.fields.map((f) => (
+                      <button
+                        key={f}
+                        onClick={() => insert("merge", f, "«" + f + "»")}
+                      >
+                        <ArrowRight />
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                  <label>
+                    Preview record
+                    <select
+                      value={index}
+                      onChange={(e) => select(+e.target.value)}
+                    >
+                      {source.rows.map((row, i) => (
+                        <option key={i} value={i}>
+                          {i + 1} · {row[0]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="letterPreview">
+                    {root.querySelector("[data-merge]")
+                      ? (() => {
+                          try {
+                            return Array.from(
+                              parse(personalize(data, source, index).html)
+                                .childNodes,
+                              (n: Node) => n.textContent,
+                            ).join("\n");
+                          } catch (e) {
+                            return e.message;
+                          }
+                        })()
+                      : "Click in the document, then choose a field."}
+                  </div>
+                  {button("Save this letter", async () =>
+                    download(
+                      name + " " + (index + 1) + ".docx",
+                      await word(personalize(data, source, index)),
+                    ),
+                  )}
+                  {button(
+                    "Export " + source.rows.length + " letters as ZIP",
+                    batch,
+                    "primary",
+                  )}
+                  <small>
+                    Personalized files include current text and comments. Review
+                    confidential content before sharing.
+                  </small>
+                </>
               )}
-              {button(
-                "Export " + source.rows.length + " letters as ZIP",
-                batch,
-                "primary",
-              )}
-              <small>
-                Personalized files include current text and comments. Review
-                confidential content before sharing.
-              </small>
             </>
           )}
         </>

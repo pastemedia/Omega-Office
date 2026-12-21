@@ -1,3 +1,5 @@
+import { place } from "./pictureLayout";
+import { numberNotes } from "./noteManager";
 import { LineGutter } from "./lineGutter";
 import { pageArt } from "./pageArt";
 import { usePrintSections } from "./pagination";
@@ -134,6 +136,16 @@ export function Writer({ data, update, name, notice, send, openFile }) {
   const [picture, choose] = useState<HTMLImageElement | null>(null);
   function wrap(side) {
     if (!picture || !el.current.contains(picture)) return;
+    if (side === "none") {
+      place(picture, "left", "square");
+      delete picture.dataset.flow;
+      delete picture.dataset.align;
+    } else
+      place(
+        picture,
+        side,
+        picture.dataset.flow === "tight" ? "tight" : "square",
+      );
     picture.style.cssFloat = side;
     picture.style.width = side === "none" ? "100%" : "43%";
     picture.style.margin =
@@ -162,9 +174,7 @@ export function Writer({ data, update, name, notice, send, openFile }) {
   }, [data, height]);
   function sync() {
     recalc(el.current);
-    el.current.querySelectorAll("sup[data-note]").forEach((el, i) => {
-      if (el.textContent !== String(i + 1)) el.textContent = String(i + 1);
-    });
+    numberNotes(el.current);
     update({ ...data, html: el.current!.innerHTML });
   }
   const [bar, setBar] = useState(null);
@@ -214,6 +224,8 @@ export function Writer({ data, update, name, notice, send, openFile }) {
           review,
           reviewMode,
           bookMode,
+          picture,
+          choose,
           view,
           setView,
           grid,

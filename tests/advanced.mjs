@@ -87,11 +87,27 @@ d.save("${dir}/Proposal.docx")
   });
   await end(0);
   await p.keyboard.press("Space");
-  await tool("Client");
+  await p
+    .locator(".mergeFields")
+    .getByRole("button", { name: "Client", exact: true })
+    .click();
   await p
     .locator(".letterPreview")
     .getByText(/Anjali/)
     .waitFor();
+  await p.locator(".recipientFilter summary").click();
+  await label("Recipient sort").selectOption("0");
+  await p.locator(".recipientFilter input[type=checkbox]").first().check();
+  await p.locator(".letterPreview").getByText(/Ravi/).waitFor();
+  await label("Recipient filter field").selectOption("1");
+  await label("Recipient filter value").fill("delhi");
+  await p
+    .locator(".letterPreview")
+    .getByText(/Anjali/)
+    .waitFor();
+  await label("Include record 1").uncheck();
+  await p.getByText(/No recipients selected/).waitFor();
+  await click("Reset recipients");
   await shot("Letters");
   await download("Export 2 letters as ZIP", "Letters.zip");
   await label("Recipients").setInputFiles(path.join(dir, "Recipients.xlsx"));

@@ -1,3 +1,4 @@
+import { numberNotes } from "./noteManager";
 import {
   ArrowUp,
   ArrowDown,
@@ -55,6 +56,16 @@ export function notes(el) {
     line.textContent = i + 1 + ". " + n.getAttribute("data-note");
     list.append(line);
   });
+  el.querySelectorAll("sup[data-endnote]").forEach((n, i) => {
+    if (!i) {
+      const title = document.createElement("h3");
+      title.textContent = "Endnotes";
+      list.append(title);
+    }
+    const line = document.createElement("p");
+    line.textContent = i + 1 + ". " + n.dataset.endnote;
+    list.append(line);
+  });
   return list;
 }
 let engine;
@@ -100,9 +111,7 @@ export function Review({ data, update, cmd, el, notice, range }) {
         n.replaceWith(h);
       }
     }
-    root
-      .querySelectorAll("sup[data-note]")
-      .forEach((n, i) => (n.textContent = String(i + 1)));
+    numberNotes(root);
     range.current = null;
     revise({ html: root.innerHTML });
   }

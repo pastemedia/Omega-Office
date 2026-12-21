@@ -1,3 +1,4 @@
+import { place } from "./pictureLayout";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Focus,
@@ -194,6 +195,7 @@ export function Studio({
     [crop, setCrop] = useState([0, 0, 0, 0]),
     [styleName, setName] = useState(""),
     [preset, setPreset] = useState("");
+  const [, refreshPictures] = useState(0);
   useEffect(() => setCrop([0, 0, 0, 0]), [picture]);
   const language = languages.findIndex((a) => a[0] === data.lang);
   const lang = Math.max(0, language);
@@ -283,6 +285,31 @@ export function Studio({
   }
   return (
     <>
+      <details>
+        <summary onClick={() => refreshPictures((v) => v + 1)}>
+          Picture selection
+        </summary>
+        {Array.from<HTMLImageElement>(
+          el.current?.querySelectorAll("img") || [],
+        ).map((img, index) => (
+          <button
+            type="button"
+            className="wxPicture"
+            data-active={img === picture}
+            key={index}
+            onClick={() => {
+              choose(img);
+              img.scrollIntoView({ block: "center" });
+            }}
+          >
+            <img alt="" src={img.src} />
+            {img.alt || "Picture " + (index + 1)}
+          </button>
+        ))}
+        {!el.current?.querySelector("img") && (
+          <small>No pictures in this document.</small>
+        )}
+      </details>
       {picture && el.current.contains(picture) && (
         <div className="selectionBox">
           <h3>Picture</h3>
@@ -307,18 +334,23 @@ export function Studio({
               aria-label="Text wrap"
               value={picture.dataset.flow ?? "square"}
               onChange={(e) => {
-                picture.dataset.flow = e.target.value;
-                picture.style.shapeOutside =
-                  e.target.value === "tight" ? "ellipse(50% 50%)" : "none";
-                picture.style.clear = e.target.value === "top" ? "both" : "";
-                picture.style.display = e.target.value === "top" ? "block" : "";
-                if (e.target.value === "top") picture.style.cssFloat = "none";
+                place(
+                  picture,
+                  (picture.dataset.align === "center" &&
+                  ["tight", "square"].includes(e.target.value)
+                    ? "left"
+                    : picture.dataset.align) ||
+                    (picture.style.cssFloat === "right" ? "right" : "left"),
+                  e.target.value,
+                );
                 sync();
               }}
             >
               <option value="square">Square</option>
               <option value="tight">Tight ellipse</option>
               <option value="top">Above and below</option>
+              <option value="front">In front of text</option>
+              <option value="behind">Behind text</option>
             </select>
           </label>
           <label>
@@ -332,7 +364,13 @@ export function Studio({
               onChange={(e) => {
                 const mm = Math.min(50, Math.max(0, +e.target.value));
                 picture.dataset.gap = String(mm);
-                picture.style.margin = mm + "mm";
+                if (picture.dataset.flow)
+                  place(
+                    picture,
+                    picture.dataset.align || "left",
+                    picture.dataset.flow,
+                  );
+                else picture.style.margin = mm + "mm";
                 sync();
               }}
             />

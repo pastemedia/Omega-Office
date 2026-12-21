@@ -1,3 +1,5 @@
+import { restorePictures } from "./pictureLayout";
+import { loadSources } from "./bibliography";
 import { colorRef } from "./liveTheme";
 import { resolveTheme, styleTables } from "./wordTheme";
 import { wordStyles } from "./wordStyles";
@@ -9,6 +11,7 @@ const value = (node, name) => all(node, name)[0]?.getAttribute("w:val");
 const rgb = (s) => (/^[a-f\d]{6}$/i.test(s) ? "#" + s : undefined);
 // Temporary tokens carry Word run metadata through Mammoth's structural conversion.
 export async function richWord(zip, xml, m, layout) {
+  await loadSources(zip, layout);
   const marks = [],
     token = "OO" + crypto.randomUUID().replaceAll("-", "");
   const mark = (entry) => token + marks.push(entry) + "Z";
@@ -166,18 +169,26 @@ export async function richWord(zip, xml, m, layout) {
   }
   if (warnings.length) layout.warnings = warnings;
   const notes = new Map();
-  const fn = zip.file("word/footnotes.xml");
-  if (fn)
-    for (const n of all(
-      new DOMParser().parseFromString(await fn.async("string"), "text/xml"),
-      "footnote",
-    ))
-      notes.set(
-        n.getAttribute("w:id"),
-        all(n, "t")
-          .map((t) => t.textContent)
-          .join(""),
-      );
+  for (const type of ["footnote", "endnote"]) {
+    const fn = zip.file("word/" + type + "s.xml");
+    if (fn)
+      for (const n of all(
+        new DOMParser().parseFromString(await fn.async("string"), "text/xml"),
+        type,
+      )) {
+        notes.set(
+          type + "Reference" + n.getAttribute("w:id"),
+          all(n, "p")
+            .map((p) =>
+              all(p, "t")
+                .map((t) => t.textContent)
+                .join(""),
+            )
+            .join("\n")
+            .trim(),
+        );
+      }
+  }
   for (const group of all(xml, "sdt")) {
     if (all(group, "instrText").some((e) => /\bTOC\b/i.test(e.textContent))) {
       layout.toc = true;
@@ -222,7 +233,7 @@ export async function richWord(zip, xml, m, layout) {
         type !== "end" ||
         --depth ||
         nested ||
-        !/^\s*(REF|MERGEFIELD|SEQ)\s/i.test(code)
+        !/^\s*(REF|MERGEFIELD|SEQ|CITATION)\s/i.test(code)
       )
         continue;
       const field = xml.createElementNS(r.namespaceURI, "w:fldSimple");
@@ -245,7 +256,12 @@ export async function richWord(zip, xml, m, layout) {
     const r = xml.createElementNS(f.namespaceURI, "w:r"),
       t = xml.createElementNS(f.namespaceURI, "w:t");
     let text = saved;
-    if (seq) {
+    const cite = /^CITATION\s+["]?([A-Za-z0-9_-]{1,80})["]?(?:\s|$)/i.exec(
+      code,
+    );
+    if (cite && layout.sources?.some((s) => s.tag === cite[1]))
+      text = mark({ field: "cite", value: cite[1], text: saved || cite[1] });
+    else if (seq) {
       const prefix = all(f.previousElementSibling, "t").at(-1);
       if (prefix?.textContent?.endsWith(seq[1] + " "))
         prefix.textContent = prefix.textContent.slice(0, -seq[1].length - 1);
@@ -428,13 +444,19 @@ export async function richWord(zip, xml, m, layout) {
           });
         } else if (
           node.localName === "footnoteReference" ||
+          node.localName === "endnoteReference" ||
           (node.localName === "br" && node.getAttribute("w:type") === "page")
         ) {
           const t = xml.createElementNS(r.namespaceURI, "w:t");
           t.textContent = mark(
             node.localName === "br"
               ? { page: true }
-              : { note: notes.get(node.getAttribute("w:id")) || "Footnote" },
+              : {
+                  end: node.localName === "endnoteReference",
+                  note:
+                    notes.get(node.localName + node.getAttribute("w:id")) ||
+                    "Note",
+                },
           );
           node.replaceWith(t);
         }
@@ -472,7 +494,8 @@ export async function richWord(zip, xml, m, layout) {
   while (walker.nextNode())
     if (walker.currentNode.textContent.includes(token))
       nodes.push(walker.currentNode);
-  let i = 0;
+  let i = 0,
+    endNumber = 0;
   for (const n of nodes) {
     const parts = n.textContent.split(new RegExp(token + "([0-9]+)Z", "g"));
     const p = n.parentElement.closest("p,h1,h2,h3,h4,h5,h6,li");
@@ -495,9 +518,9 @@ export async function richWord(zip, xml, m, layout) {
         }
         if (item.note) {
           const b = document.createElement("sup");
-          b.dataset.note = item.note;
+          b.dataset[item.end ? "endnote" : "note"] = item.note;
           b.title = item.note;
-          b.textContent = String(++i);
+          b.textContent = String(item.end ? ++endNumber : ++i);
           return b;
         }
         if (p && item.paragraph) {
@@ -567,6 +590,7 @@ export async function richWord(zip, xml, m, layout) {
         out.push(copy);
       p.replaceWith(...out);
     });
+  restorePictures(root, xml, layout);
   return root.innerHTML;
 }
 export function hex(s) {

@@ -1,3 +1,4 @@
+import { entries, kinds, refreshLists, renderList } from "./referenceLists";
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -91,7 +92,10 @@ export function WriterExtras(props) {
   const brush = useRef(null),
     speech = useRef(null);
   const parts = data.parts || [],
-    sources = data.sources || [],
+    sources = (data.sources || []).map((s, i) => ({
+      ...s,
+      tag: s.tag || "Book" + i,
+    })),
     style = data.citationStyle || "APA";
   const patch = (o) => update({ ...data, ...o });
   const selection = () =>
@@ -101,6 +105,10 @@ export function WriterExtras(props) {
   function ask(title, value = "", extra = "") {
     write(value);
     second(extra);
+    if (title === "Manage sources") {
+      setEditing(-1);
+      edit(sourceBlank);
+    }
     open(title);
   }
   function close() {
@@ -136,7 +144,7 @@ export function WriterExtras(props) {
       if (
         r.intersectsNode(walker.currentNode) &&
         !walker.currentNode.parentElement.closest(
-          "sup[data-note],[contenteditable=false]",
+          "sup[data-note],sup[data-endnote],[contenteditable=false]",
         )
       )
         nodes.push(walker.currentNode as Text);
@@ -334,20 +342,31 @@ export function WriterExtras(props) {
     () => ask(title, initial),
   ];
   const active = el.current;
-  const list = () => {
-    if (dialog === "Table of figures")
-      return Array.from<HTMLElement>(
-        active.querySelectorAll("[data-caption]"),
-      ).map((n) => n.textContent);
-    const kind = dialog === "Index" ? "index" : "authority";
-    return [
-      ...new Set(
-        Array.from<HTMLElement>(
-          active.querySelectorAll("[data-" + kind + "]"),
-        ).map((n) => n.dataset[kind]),
-      ),
-    ].sort((a, b) => a.localeCompare(b));
-  };
+  const list = () => entries(active, kinds[dialog]).map(([, title]) => title);
+  const [editing, setEditing] = useState(-1);
+  const books = (items, format) =>
+    [...items]
+      .sort((a, b) => a.author.localeCompare(b.author))
+      .map((s) => citation(s, format, true));
+  function refresh(items = sources, format = style) {
+    const byTag = new Map(items.map((s) => [s.tag, s]));
+    for (const n of active.querySelectorAll("[data-cite]")) {
+      const source = byTag.get(n.dataset.cite);
+      if (source) n.textContent = citation(source, format);
+    }
+    refreshLists(active, books(items, format));
+    patch({ sources: items, citationStyle: format, html: active.innerHTML });
+  }
+  function generate(title) {
+    const nodes = renderList(active, title, books(sources, style));
+    let block = selection()?.endContainer;
+    while (block && block !== active && block.parentNode !== active)
+      block = block.parentNode;
+    if (block && block !== active) block.after(...nodes);
+    else active.append(...nodes);
+    sync();
+    close();
+  }
   const apply = () => {
     const v = text.trim(),
       t = escape(v);
@@ -492,14 +511,7 @@ export function WriterExtras(props) {
       case "Index":
       case "Table of authorities":
       case "Table of figures":
-        return insert(
-          "<h2>" +
-            dialog +
-            "</h2>" +
-            list()
-              .map((entry) => "<p>" + escape(entry) + "</p>")
-              .join(""),
-        );
+        return generate(dialog);
     }
     close();
   };
@@ -564,6 +576,14 @@ export function WriterExtras(props) {
       {tab === "References" &&
         extra("Sources & lists", [
           popup(Library, "Manage sources"),
+          [
+            ClipboardList,
+            "Update lists",
+            () => {
+              refresh();
+              notice("Updated generated lists and citations");
+            },
+          ],
           popup(BookMarked, "Bibliography"),
           popup(ClipboardList, "Table of figures"),
           [
@@ -704,7 +724,7 @@ export function WriterExtras(props) {
                     Citation style
                     <select
                       value={style}
-                      onChange={(e) => patch({ citationStyle: e.target.value })}
+                      onChange={(e) => refresh(sources, e.target.value)}
                     >
                       {styles.map((s) => (
                         <option key={s}>{s}</option>
@@ -716,15 +736,49 @@ export function WriterExtras(props) {
                       <span>{citation(s, style, true)}</span>
                       <button
                         onClick={() => {
-                          cmd("insertText", citation(s, style));
+                          const span = document.createElement("span");
+                          span.dataset.cite = s.tag;
+                          span.textContent = citation(s, style);
+                          const r =
+                            selection()?.cloneRange() || document.createRange();
+                          if (!selection()) r.selectNodeContents(active);
+                          r.collapse(false);
+                          const space = document.createTextNode("\u00a0");
+                          r.insertNode(span);
+                          span.after(space);
+                          r.setStartAfter(space);
+                          r.collapse(true);
+                          range.current = r;
+                          patch({ html: active.innerHTML, sources });
                           close();
                         }}
                       >
                         Cite
                       </button>
+                      {dialog === "Manage sources" && (
+                        <button
+                          onClick={() => {
+                            setEditing(i);
+                            edit({
+                              author: s.author,
+                              year: s.year,
+                              title: s.title,
+                              publisher: s.publisher,
+                            });
+                          }}
+                        >
+                          Edit
+                        </button>
+                      )}
                       <button
+                        disabled={
+                          editing !== -1 ||
+                          Array.from<HTMLElement>(
+                            active.querySelectorAll("[data-cite]"),
+                          ).some((n) => n.dataset.cite === s.tag)
+                        }
                         onClick={() =>
-                          patch({ sources: sources.filter((_, k) => k !== i) })
+                          refresh(sources.filter((_, k) => k !== i))
                         }
                       >
                         Remove
@@ -735,20 +789,7 @@ export function WriterExtras(props) {
                     <button
                       className="primary"
                       disabled={!sources.length}
-                      onClick={() =>
-                        insert(
-                          "<h2>Bibliography</h2>" +
-                            [...sources]
-                              .sort((a, b) => a.author.localeCompare(b.author))
-                              .map(
-                                (s) =>
-                                  "<p>" +
-                                  escape(citation(s, style, true)) +
-                                  "</p>",
-                              )
-                              .join(""),
-                        )
-                      }
+                      onClick={() => generate("Bibliography")}
                     >
                       Insert bibliography
                     </button>
@@ -769,21 +810,36 @@ export function WriterExtras(props) {
                       <button
                         className="primary"
                         disabled={
-                          sources.length >= 500 ||
+                          (editing === -1 && sources.length >= 500) ||
                           Object.values(source).some((s) => !s.trim())
                         }
                         onClick={() => {
-                          patch({ sources: [...sources, source] });
+                          const next = sources.slice();
+                          if (editing < 0)
+                            next.push({
+                              ...source,
+                              tag:
+                                "Omega" +
+                                crypto.randomUUID().replaceAll("-", ""),
+                            });
+                          else
+                            next[editing] = {
+                              ...source,
+                              tag: sources[editing].tag,
+                            };
+                          refresh(next);
+                          setEditing(-1);
                           edit(sourceBlank);
                         }}
                       >
-                        Add source
+                        {editing < 0 ? "Add source" : "Save source"}
                       </button>
                     </>
                   )}
                   <small>
-                    Basic book citations. Inserted citations and lists are
-                    editable text snapshots.
+                    Editing a book or changing styles updates its citations and
+                    the bibliography in this project. Remove cited text before
+                    deleting a source.
                   </small>
                 </>
               ) : (
@@ -811,8 +867,8 @@ export function WriterExtras(props) {
                   {generated ? (
                     <>
                       <p>
-                        Insert a snapshot of marked entries without page
-                        numbers.
+                        Update lists after changing entries. Book layout adds
+                        page numbers.
                       </p>
                       {list().map((s, i) => (
                         <div key={i}>{s}</div>

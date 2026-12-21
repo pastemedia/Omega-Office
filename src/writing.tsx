@@ -2,14 +2,14 @@ import { repaint, themeValues } from "./liveTheme";
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Search, X } from "lucide-react";
-function results(root, query, exact) {
+function results(root, query, exact, whole) {
   if (!query) return [];
   const groups = [],
     walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const node = walker.currentNode,
       p = node.parentElement;
-    if (p.closest("sup[data-note]")) {
+    if (p.closest("sup[data-note],sup[data-endnote]")) {
       groups.push({ key: null, text: "", nodes: [] });
       continue;
     }
@@ -29,6 +29,12 @@ function results(root, query, exact) {
       const range = document.createRange(),
         a = m.index,
         b = a + m[0].length;
+      if (
+        whole &&
+        (/[\p{L}\p{M}\p{N}_]$/u.test(g.text.slice(0, a)) ||
+          /^[\p{L}\p{M}\p{N}_]/u.test(g.text.slice(b)))
+      )
+        continue;
       const from = g.nodes.find((x) => x.offset + x.node.length > a),
         to = g.nodes.find((x) => x.offset + x.node.length >= b);
       range.setStart(from.node, a - from.offset);
@@ -46,6 +52,7 @@ export function Writing({ el, cmd, sync, range, notice, data, mode, set }) {
   const [query, find] = useState(""),
     [replacement, edit] = useState(""),
     [exact, toggle] = useState(false),
+    [whole, wholeWords] = useState(false),
     [url, link] = useState(""),
     [index, step] = useState(0);
   useEffect(() => {
@@ -61,10 +68,14 @@ export function Writing({ el, cmd, sync, range, notice, data, mode, set }) {
     return () => window.removeEventListener("keydown", key);
   }, []);
   function search(action) {
-    const matches = results(el.current, query, exact);
+    const matches = results(el.current, query, exact, whole);
     if (!matches.length) return notice("No matches");
-    const i = index % matches.length;
-    if (action === "Next") {
+    const i =
+      action === "Previous"
+        ? (index ? index - 2 + matches.length : matches.length - 1) %
+          matches.length
+        : index % matches.length;
+    if (action === "Next" || action === "Previous") {
       const r = matches[i];
       el.current.focus();
       getSelection().removeAllRanges();
@@ -284,7 +295,8 @@ export function Writing({ el, cmd, sync, range, notice, data, mode, set }) {
                   step(0);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") search("Next");
+                  if (e.key === "Enter")
+                    search(e.shiftKey ? "Previous" : "Next");
                 }}
               />
               <input
@@ -303,7 +315,18 @@ export function Writing({ el, cmd, sync, range, notice, data, mode, set }) {
                 />
                 Match case
               </label>
-              {["Next", "Replace", "Replace all"].map((a) => (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={whole}
+                  onChange={(e) => {
+                    wholeWords(e.target.checked);
+                    step(0);
+                  }}
+                />
+                Whole words
+              </label>
+              {["Previous", "Next", "Replace", "Replace all"].map((a) => (
                 <button key={a} onClick={() => search(a)}>
                   {a}
                 </button>
