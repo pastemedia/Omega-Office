@@ -1,4 +1,4 @@
-# Omega Office 0.34.0
+# Omega Office 0.35.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -17,7 +17,14 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
 
-## What's new in 0.34
+## What's new in 0.35
+
+- **Insert → Shapes** offers 12 thumbnail choices. Select the picture and use **Layout → Edit drawing** to add text, switch shapes or change the fill, outline and text colors.
+- **Insert → Diagram gallery** previews process, cycle, hierarchy, timeline and matrix layouts. Enter two to eight labels, one per line. The first label is the parent in a hierarchy.
+- **Layout → Arrange** rotates and flips pictures without rewriting their pixels. Reset clears both transformations. The picture panel uses the same rotation settings.
+- DOCX stores rotation and flips in DrawingML and displays gallery drawings as PNG images. Writer stores its editable labels and settings in a drawing extension. Other editors may discard this extension when resaving. Keep an Omega project as the editable original.
+
+## Changes in 0.34
 
 - Choose **Insert → Icons** to search 47 bundled icons, select a size and color, and insert a PNG. On Windows, **Screenshot** asks before hiding Writer and capturing the current display. Check what is visible behind the app first.
 - Use **View → Side by side** to pick a second Writer project from your local library. Sync links relative scroll positions. Reset returns both panes to the top.

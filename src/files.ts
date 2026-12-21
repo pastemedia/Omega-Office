@@ -1,3 +1,4 @@
+import { parseDrawing, saveDrawings, Drawing } from "./drawingModel";
 import { saveSources, sourceTag } from "./bibliography";
 import { stamp } from "./pageArt";
 import { refreshLinks, resolved } from "./styleLinks";
@@ -592,6 +593,7 @@ export async function openFile(file: File) {
   );
 }
 export async function word(d: any, reviewer = "") {
+  const drawings = new Map<string, Drawing>();
   const themed = themeWriter(d);
   const parts: any[] = [];
   let revision = 0,
@@ -986,6 +988,11 @@ export async function word(d: any, reviewer = "") {
     if (t === "BR") runs.push(new D.TextRun({ break: 1 }));
     if (t === "IMG" && n.src.startsWith("data:image")) {
       await n.decode();
+      const drawing = parseDrawing(n.dataset.drawing);
+      const picName = drawing
+        ? "OmegaDrawing" + (drawings.size + 1)
+        : "Picture";
+      if (drawing) drawings.set(picName, drawing);
       const side = n.dataset.align || n.style.cssFloat,
         layered = ["front", "behind"].includes(n.dataset.flow),
         floating =
@@ -1014,7 +1021,7 @@ export async function word(d: any, reviewer = "") {
       runs.push(
         new D.ImageRun({
           altText: {
-            name: "Picture",
+            name: picName,
             description: n.alt || "",
             title: n.title || "",
           },
@@ -1071,6 +1078,11 @@ export async function word(d: any, reviewer = "") {
           transformation: {
             width,
             height: Math.round((width * c.height) / c.width),
+            rotation: (Number(n.dataset.rotation) || 0) % 360,
+            flip: {
+              horizontal: n.dataset.flipH === "1",
+              vertical: n.dataset.flipV === "1",
+            },
           },
         }),
       );
@@ -1386,7 +1398,10 @@ export async function word(d: any, reviewer = "") {
       }),
     }),
   );
-  return saveSources(await themed.save(packed), d);
+  return saveDrawings(
+    await saveSources(await themed.save(packed), d),
+    drawings,
+  );
 }
 export async function output(p: any, ext: string, index = 0) {
   let d = p.data,

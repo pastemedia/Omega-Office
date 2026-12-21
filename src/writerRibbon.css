@@ -719,3 +719,52 @@ sup[data-endnote] {
     display: none;
   }
 }
+.drawingDialog {
+  width: min(850px, 95vw);
+  grid-template-columns: 1fr 235px;
+}
+.drawingDialog header {
+  grid-column: 1/-1;
+}
+.drawingControls {
+  display: grid;
+  gap: 14px;
+}
+.drawingControls textarea {
+  resize: vertical;
+}
+.drawingPreview {
+  display: grid;
+  place-items: center;
+  background: white;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  padding: 16px;
+  color: #33415b;
+}
+.drawingPreview img {
+  max-width: 100%;
+  max-height: 330px;
+}
+.wrTurns {
+  display: flex;
+  align-items: center;
+}
+.wrStrip .wrTurns .wrMini {
+  padding: 2px 5px;
+}
+.shapeChoices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.shapeChoices button {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  padding: 10px 2px;
+}
+.shapeChoices img {
+  width: 68px;
+}

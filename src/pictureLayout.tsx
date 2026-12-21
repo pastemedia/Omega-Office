@@ -1,4 +1,28 @@
-import React from "react";
+import React, { useState } from "react";
+import {
+  Pencil,
+  RotateCw,
+  RotateCcw,
+  FlipHorizontal,
+  FlipVertical,
+  Undo2,
+} from "lucide-react";
+import { DrawingEditor } from "./drawingTools";
+import { parseDrawing, readDrawing } from "./drawingModel";
+export function rotatePicture(img, angle) {
+  img.dataset.rotation = String(
+    ((Number(img.dataset.rotation) || 0) + angle + 360) % 360,
+  );
+  transformPicture(img);
+}
+function transformPicture(img) {
+  const d = img.dataset;
+  img.style.rotate = +d.rotation ? (Number(d.rotation) % 360) + "deg" : "";
+  img.style.scale =
+    d.flipH === "1" || d.flipV === "1"
+      ? (d.flipH === "1" ? "-1" : "1") + " " + (d.flipV === "1" ? "-1" : "1")
+      : "";
+}
 import {
   AlignLeft,
   AlignCenter,
@@ -68,6 +92,17 @@ export function restorePictures(root, xml, layout) {
     const label = part(drawing, "docPr");
     if (label?.getAttribute("descr")) img.alt = label.getAttribute("descr");
     if (label?.getAttribute("title")) img.title = label.getAttribute("title");
+    const model = readDrawing(drawing);
+    if (model) img.dataset.drawing = JSON.stringify(model);
+    const xfrm = part(part(drawing, "pic"), "xfrm");
+    if (xfrm) {
+      const angle = Number(xfrm.getAttribute("rot")) / 60000;
+      if (Number.isFinite(angle) && angle)
+        img.dataset.rotation = String(angle % 360);
+      for (const key of ["flipH", "flipV"])
+        if (/^(1|true)$/.test(xfrm.getAttribute(key))) img.dataset[key] = "1";
+      transformPicture(img);
+    }
     if (!anchor) return;
     const h = part(anchor, "positionH"),
       align = part(h, "align")?.textContent;
@@ -107,6 +142,32 @@ export function Arrange({
   sync,
   notice,
 }) {
+  const [editing, show] = useState(null);
+  function modify(key: string) {
+    if (!picture || !el.current.contains(picture)) {
+      inspect("", "Picture selection");
+      return notice("Select a picture in the panel first");
+    }
+    const d = picture.dataset;
+    if (key === "edit") {
+      const initial = parseDrawing(d.drawing);
+      if (!initial)
+        return notice("Select a shape or diagram made with the Writer gallery");
+      return show({ initial, target: picture });
+    }
+    if (key === "reset") {
+      delete d.rotation;
+      delete d.flipH;
+      delete d.flipV;
+    } else if (key === "flipH" || key === "flipV")
+      d[key] = d[key] === "1" ? "0" : "1";
+    else {
+      rotatePicture(picture, Number(key));
+      return sync();
+    }
+    transformPicture(picture);
+    sync();
+  }
   function edit(side, order = 0) {
     if (!picture || !el.current.contains(picture)) {
       inspect("", "Picture selection");
@@ -151,8 +212,36 @@ export function Arrange({
         {button(AlignRight, "Align picture right", () => edit("right"))}
         {button(BringToFront, "Bring to front", () => edit(null, 1))}
         {button(SendToBack, "Send to back", () => edit(null, -1))}
+        {button(Pencil, "Edit drawing", () => modify("edit"))}
+        <div className="wrTurns">
+          {button(RotateCcw, "Rotate left", () => modify("-90"), true)}
+          {button(RotateCw, "Rotate right", () => modify("90"), true)}
+          {button(
+            Undo2,
+            "Reset rotation and flips",
+            () => modify("reset"),
+            true,
+          )}
+        </div>
+        <div className="wrTurns">
+          {button(
+            FlipHorizontal,
+            "Flip horizontally",
+            () => modify("flipH"),
+            true,
+          )}
+          {button(FlipVertical, "Flip vertically", () => modify("flipV"), true)}
+        </div>
       </div>
       <small>Arrange</small>
+      {editing && (
+        <DrawingEditor
+          {...editing}
+          {...{ el, sync, notice }}
+          cmd={null}
+          close={() => show(null)}
+        />
+      )}
     </div>
   );
 }

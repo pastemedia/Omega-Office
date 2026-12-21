@@ -1,4 +1,4 @@
-import { place } from "./pictureLayout";
+import { place, rotatePicture } from "./pictureLayout";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Focus,
@@ -262,21 +262,17 @@ export function Studio({
   }
   function transform(turn) {
     if (!picture || !el.current.contains(picture)) return;
+    if (turn) {
+      rotatePicture(picture, turn * 90);
+      return sync();
+    }
     const w = picture.naturalWidth,
       h = picture.naturalHeight,
       [l, t, r, b] = crop;
     const cw = (w * (100 - l - r)) / 100,
       ch = (h * (100 - t - b)) / 100;
-    const c = canvas(
-        Math.max(1, Math.round(turn ? ch : cw)),
-        Math.max(1, Math.round(turn ? cw : ch)),
-      ),
+    const c = canvas(Math.max(1, Math.round(cw)), Math.max(1, Math.round(ch))),
       x = c.getContext("2d");
-    if (turn) {
-      x.translate(c.width / 2, c.height / 2);
-      x.rotate((turn * Math.PI) / 2);
-      x.translate(-cw / 2, -ch / 2);
-    }
     x.drawImage(picture, (l * w) / 100, (t * h) / 100, cw, ch, 0, 0, cw, ch);
     picture.src = c.toDataURL();
     picture.removeAttribute("height");
@@ -404,30 +400,34 @@ export function Studio({
             <button onClick={() => transform(-1)}>Rotate left</button>
             <button onClick={() => transform(1)}>Rotate right</button>
           </div>
-          <details>
-            <summary>Crop edges</summary>
-            {["Left", "Top", "Right", "Bottom"].map((side, i) => (
-              <label key={i}>
-                {side} %
-                <input
-                  type="number"
-                  value={crop[i]}
-                  min="0"
-                  max="45"
-                  onChange={(e) =>
-                    setCrop(
-                      crop.map((n, k) =>
-                        k === i
-                          ? Math.min(45, Math.max(0, +e.target.value))
-                          : n,
-                      ),
-                    )
-                  }
-                />
-              </label>
-            ))}
-            <button onClick={() => transform(0)}>Apply crop</button>
-          </details>
+          {picture.dataset.drawing ? (
+            <small>Use Layout → Edit drawing to change this graphic.</small>
+          ) : (
+            <details>
+              <summary>Crop edges</summary>
+              {["Left", "Top", "Right", "Bottom"].map((side, i) => (
+                <label key={i}>
+                  {side} %
+                  <input
+                    type="number"
+                    value={crop[i]}
+                    min="0"
+                    max="45"
+                    onChange={(e) =>
+                      setCrop(
+                        crop.map((n, k) =>
+                          k === i
+                            ? Math.min(45, Math.max(0, +e.target.value))
+                            : n,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+              ))}
+              <button onClick={() => transform(0)}>Apply crop</button>
+            </details>
+          )}
           <button onClick={() => choose(null)}>Done editing picture</button>
         </div>
       )}

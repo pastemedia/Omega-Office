@@ -148,12 +148,38 @@ export async function writer32(p, dir, native) {
   await p.getByLabel("Picture anchor", { exact: true }).selectOption("margin");
   await p.getByLabel("Text wrap", { exact: true }).selectOption("behind");
   await action("Send to back");
+  await action("Edit drawing");
+  await dialog.getByLabel("Label", { exact: true }).fill("Review");
+  await dialog.getByLabel("fill", { exact: true }).fill("#246b54");
+  await dialog.getByText("Save drawing").click();
+  await action("Rotate right");
+  await action("Flip horizontally");
   await tab("Insert");
   await page.press("Control+End");
   await action("Icons");
   await dialog.getByPlaceholder("Search icons").fill("Star");
   await dialog.getByTitle("Star", { exact: true }).click();
   await page.locator('img[alt="Star"]').waitFor();
+  await page.press("Control+End");
+  await action("Diagram gallery");
+  const steps = dialog.getByLabel("Diagram steps");
+  await steps.fill("Draft");
+  assert.ok(
+    await dialog
+      .getByText("Insert diagram", { exact: true })
+      .last()
+      .isDisabled(),
+  );
+  await steps.fill("Draft\nEdit & proof\nPrint\nDeliver");
+  const previews = new Set();
+  for (const kind of ["Process", "Matrix", "Hierarchy", "Timeline", "Cycle"]) {
+    await dialog.getByLabel("Drawing layout").selectOption(kind);
+    previews.add(await dialog.locator("img").getAttribute("src"));
+  }
+  assert.equal(previews.size, 5);
+  await p.screenshot({ path: path.join(dir, "Gallery.png") });
+  await dialog.getByRole("button", { name: "Insert diagram" }).click();
+  await page.locator('img[alt^="Cycle"]').waitFor();
   const dest = path.join(dir, "Letterhead.docx"),
     download = native ? null : p.waitForEvent("download");
   await p.locator(".dochead").getByText("Export", { exact: true }).click();
@@ -187,6 +213,9 @@ export async function writer32(p, dir, native) {
     /Studio Press/,
   ])
     assert.match(xml, pattern);
+  assert.ok(xml.includes("drawingData"), "Missing editable drawing data");
+  assert.ok(xml.includes('rot="5400000"'));
+  assert.ok(/flipH="(true|1)"/.test(xml));
   assert.match(xml, /wp:wrapNone/);
   assert.match(xml, /behindDoc="(?:1|true)"/);
   assert.match(xml, /w:endnoteReference/);
@@ -215,11 +244,28 @@ export async function writer32(p, dir, native) {
     "Private annotation",
   );
   assert.match(await page.locator("[data-cite]").innerText(), /2026/);
-  assert.equal(await page.locator("img").count(), 2);
+  assert.equal(await page.locator("img").count(), 3);
   const picture = page.locator("img").first();
   assert.equal(await picture.getAttribute("data-align"), "right");
   assert.equal(await picture.getAttribute("data-flow"), "behind");
   assert.equal(await picture.getAttribute("data-anchor"), "margin");
+  assert.equal(await picture.getAttribute("data-rotation"), "90");
+  assert.equal(await picture.getAttribute("data-flip-h"), "1");
+  assert.equal(
+    JSON.parse(await picture.getAttribute("data-drawing")).fill,
+    "#246b54",
+  );
+  await tab("Layout");
+  await action("Selection pane");
+  await p.locator(".wxPicture").last().click();
+  await action("Edit drawing");
+  assert.equal(await steps.inputValue(), "Draft\nEdit & proof\nPrint\nDeliver");
+  await dialog.getByLabel("Drawing layout").selectOption("Hierarchy");
+  await dialog.getByText("Save drawing").click();
+  await page.locator('img[alt^="Hierarchy"]').waitFor();
+  console.log(
+    "Drawing gallery, rotation, flip and editing after DOCX reopening passed",
+  );
   console.log("Picture selection, wrapping and DOCX anchor restoration passed");
   await tab("References");
   await action("Manage sources");

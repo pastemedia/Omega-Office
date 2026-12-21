@@ -1,4 +1,5 @@
 import { ReadingTools } from "./reading";
+import { NewDiagram } from "./drawingTools";
 import { Illustrations } from "./illustrations";
 import { Arrange } from "./pictureLayout";
 import { NoteManager } from "./noteManager";
@@ -473,6 +474,7 @@ export function WriterRibbon(props) {
                   <ImagePlus />
                   Pictures
                 </Pick>
+                <NewDiagram {...{ cmd, notice }} />
                 <Illustrations {...{ button, cmd, notice }} />
                 {button(Shapes, "Graphics", () => inspect("", "Graphics"))}
               </Group>

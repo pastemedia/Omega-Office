@@ -1,3 +1,5 @@
+import { defaultDrawing, shapes, renderDrawing } from "./drawingModel";
+import { drawingImage } from "./drawingTools";
 import { entries, kinds, refreshLists, renderList } from "./referenceLists";
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -204,40 +206,7 @@ export function WriterExtras(props) {
     sync();
   }
   function shape(kind) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 320;
-    canvas.height = 180;
-    const c = canvas.getContext("2d");
-    c.fillStyle = "#2478c8";
-    c.beginPath();
-    if (kind === "Oval") c.ellipse(160, 90, 150, 80, 0, 0, Math.PI * 2);
-    if (kind === "Rectangle") c.roundRect(10, 10, 300, 160, 18);
-    if (kind === "Arrow") {
-      for (const [x, y] of [
-        [10, 60],
-        [205, 60],
-        [205, 10],
-        [310, 90],
-        [205, 170],
-        [205, 120],
-        [10, 120],
-      ])
-        c.lineTo(x, y);
-    }
-    if (kind === "Diamond") {
-      for (const [x, y] of [
-        [160, 5],
-        [310, 90],
-        [160, 175],
-        [10, 90],
-      ])
-        c.lineTo(x, y);
-    }
-    c.closePath();
-    c.fill();
-    insert(
-      '<img alt="' + kind + '" width="220" src="' + canvas.toDataURL() + '">',
-    );
+    insert(drawingImage(defaultDrawing(kind)));
   }
   function painter() {
     if (painting) {
@@ -634,11 +603,14 @@ export function WriterExtras(props) {
                 </button>
               </header>
               {dialog === "Shapes" ? (
-                ["Rectangle", "Oval", "Diamond", "Arrow"].map((k) => (
-                  <button key={k} onClick={() => shape(k)}>
-                    {k}
-                  </button>
-                ))
+                <div className="shapeChoices">
+                  {shapes.map((k) => (
+                    <button key={k} onClick={() => shape(k)}>
+                      <img alt="" src={renderDrawing(defaultDrawing(k))} />
+                      {k}
+                    </button>
+                  ))}
+                </div>
               ) : dialog === "Text effects" ? (
                 Object.entries({
                   Shadow: { textShadow: "2px 2px 3px #8393af" },
