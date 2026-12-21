@@ -67,6 +67,80 @@ try {
             weighted / expected / (1 + y / f),
           );
         }
+  // Microsoft Support worked examples. Check the inverse using the unrounded price.
+  const first =
+    "DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0785,";
+  const last = "DATE(2008,2,7),DATE(2008,6,15),DATE(2007,10,15),0.0375,";
+  test("ODDFPRICE(" + first + "0.0625,100,2,1)", 113.59771747);
+  test("ODDFYIELD(" + first + "113.59771747,100,2,1)", 0.0625);
+  test("ODDLPRICE(" + last + "0.0405,100,2,0)", 99.878286015);
+  test("ODDLYIELD(" + last + "99.878286015,100,2,0)", 0.0405);
+  test(
+    "ODDLYIELD(DATE(2008,4,20),DATE(2008,6,15),DATE(2007,12,24),0.0375,99.875,100,2,0)",
+    0.045192235629,
+  );
+  test(
+    "ACCRINT(DATE(2008,3,5),DATE(2008,8,31),DATE(2008,5,1),0.1,,2,0)",
+    (100 * 56) / 360,
+  );
+  test(
+    "ACCRINT(DATE(2023,10,1),DATE(2024,1,1),DATE(2024,4,1),0.08,1000,2,0,FALSE)",
+    20,
+  );
+  test(
+    "ACCRINT(DATE(2023,10,1),DATE(2024,1,1),DATE(2024,4,1),0.08,1000,2)",
+    40,
+  );
+  test(
+    "ACCRINT(DATE(2024,2,29),DATE(2024,8,31),DATE(2024,3,1),0.08,1000,2,1)",
+    40 / 184,
+  );
+  for (const basis of [2, 3])
+    test(
+      "ACCRINT(45000,45100,45090,0.1,1000,2," + basis + ")",
+      9000 / (basis === 2 ? 360 : 365),
+    );
+  for (const formula of [
+    "ACCRINT(45000,45100,45090,0.1,0,2)",
+    "ACCRINT(45000,45100,45000,0.1,1000,2)",
+    "ACCRINT(45000,45100,45001,0.1,1000,3)",
+    "ODDFPRICE(" + first + "-0.1,100,2)",
+    "ODDFYIELD(" + first + "0,100,2)",
+    "ODDLPRICE(" + last + "0.03,0,2)",
+    "ODDLYIELD(" + last + "100,100,2,5)",
+    "ODDFPRICE(45000,45900,44900,45100,0.05,0.1,100,2)",
+    "ODDLPRICE(45000,45100,45001,0.05,0.1,100,2)",
+  ])
+    test(formula, "#NUM!");
+  // Expand each payment independently for short and long first coupons.
+  for (const f of [1, 2, 4])
+    for (const basis of [0, 4])
+      for (const y of [0, 0.04, 0.18])
+        for (const months of [2, 16]) {
+          const coupon = 6 / f,
+            term = 12 / f,
+            discount = 1 + y / f;
+          const issue = "DATE(2025," + (1 - months) + ",1)";
+          const args =
+            "DATE(2024,12,1),DATE(2028,1,1)," + issue + ",DATE(2025,1,1),0.06,";
+          const tail = ",100," + f + "," + basis + ")";
+          let clean =
+            (coupon * months) / term / discount ** (1 / term) -
+            (coupon * (months - 1)) / term;
+          for (let i = 1; i <= 3 * f; i++)
+            clean +=
+              (coupon + (i === 3 * f ? 100 : 0)) / discount ** (i + 1 / term);
+          test("ODDFPRICE(" + args + y + tail, clean);
+          test("ODDFYIELD(" + args + clean + tail, y);
+          const lastArgs =
+            "DATE(2024,2,1),DATE(2024," +
+            (1 + months) +
+            ",1),DATE(2024,1,1),0.06,";
+          const price =
+            (100 + (6 * months) / 12) / (1 + (y * (months - 1)) / 12) - 6 / 12;
+          test("ODDLPRICE(" + lastArgs + y + tail, price);
+          test("ODDLYIELD(" + lastArgs + price + tail, y);
+        }
   const values = calc.run([{ name: "Finance", cells }])[0];
   for (const [i, [formula, expected]] of cases.entries()) {
     const actual = values[i]?.[5];

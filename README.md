@@ -1,4 +1,4 @@
-# Omega Office 0.52.0
+# Omega Office 0.53.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -22,6 +22,14 @@ For the portable version, extract the complete ZIP and run **Omega Office.exe**.
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Sheets irregular coupons in 0.53
+
+Under Formulas → Financial, use ODDFPRICE and ODDFYIELD when the first interest payment covers a shorter or longer period than usual. Use ODDLPRICE and ODDLYIELD for a different final period. ACCRINT calculates interest accrued from issue or, with the final argument FALSE and a later settlement, from the first payment. An omitted par amount defaults to 1,000.
+
+For example, `=ODDLPRICE(DATE(2008,2,7),DATE(2008,6,15),DATE(2007,10,15),0.0375,0.0405,100,2,0)` returns about 99.878286 per 100 of face value. Replace the yield argument with that price and change the function to ODDLYIELD to recover 4.05%.
+
+Schedules use 1, 2 or 4 coupons per year and bases 0 through 4. The first coupon must align with maturity on the implied schedule. Partial periods use the selected day count and complete periods count as one coupon. These functions assume fixed rates, a single irregular end and no holiday adjustments. Validate unusual month ends, historical dates and long irregular periods against the instrument terms.
 
 ## Slides entrances in 0.51
 

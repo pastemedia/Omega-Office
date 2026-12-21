@@ -50,12 +50,172 @@ function cashflows(
   return { pv, time: (couponPV * (w + average) + principalPV * last) / pv };
 }
 
+function solveYield(
+  price: (rate: number) => number,
+  target: number,
+  f: number,
+) {
+  let low = -1,
+    high = 1;
+  while (price(high) > target && high < 1e12) high *= 2;
+  if (price(high) > target) return invalid();
+  for (let i = 0; i < 100; i++) {
+    const mid = (low + high) / 2;
+    if (price(mid) > target) low = mid;
+    else high = mid;
+  }
+  const result = (low + high) / 2;
+  if (
+    !Number.isFinite(price(result)) ||
+    Math.abs(price(result) - target) > target * 1e-8
+  )
+    return invalid();
+  return Math.abs(result) < 1e-14 ? 0 : result * f;
+}
 class Bonds extends FunctionPlugin {
   static implementedFunctions: any = {
+    ACCRINT: {
+      method: "irregular",
+      parameters: [
+        num,
+        num,
+        num,
+        num,
+        { ...num, defaultValue: 1000 },
+        num,
+        zero,
+        { argumentType: A.BOOLEAN, defaultValue: true },
+      ],
+    },
+    ...Object.fromEntries(
+      ["ODDFPRICE", "ODDFYIELD", "ODDLPRICE", "ODDLYIELD"].map((name) => [
+        name,
+        {
+          method: "irregular",
+          parameters: [
+            ...Array(name.startsWith("ODDF") ? 8 : 7).fill(num),
+            zero,
+          ],
+        },
+      ]),
+    ),
     ...properties(dates, 3),
     ...properties(durations, 5),
     ...properties(["PRICE", "YIELD"], 6),
   };
+  irregular(ast, state) {
+    const name = ast.procedureName;
+    return this.runFunction(ast.args, state, this.metadata(name), (...args) => {
+      const accruedOnly = name === "ACCRINT",
+        first = name.startsWith("ODDF");
+      const fromIssue = accruedOnly ? args.pop() : true;
+      const basis = Math.trunc(args.pop()),
+        f = Math.trunc(args.pop());
+      if (![1, 2, 4].includes(f) || basis < 0 || basis > 4) return invalid();
+      const dates = args.splice(0, first ? 4 : 3).map(Math.trunc);
+      if (dates.some((d) => d < 1 || d > 2958465)) return invalid();
+      // Explicit empty arguments are coerced to zero by the engine.
+      if (accruedOnly && ast.args[4]?.type === "EMPTY") args[1] = 1000;
+      const [rate, value, redemption] = args;
+      const [settle, maturity, issue, initial] = dates;
+      const anchor = accruedOnly ? maturity : first ? initial : issue;
+      const h = this.dateTimeHelper,
+        base = h.numberToSimpleDate(anchor);
+      const eom = base.day === h.daysInMonth(base.year, base.month);
+      const step = 12 / f;
+      // Keep every quasi-coupon anchored to the original day, even across February.
+      const boundary = (index: number) => {
+        const m = base.month - 1 + index * step,
+          offset = Math.floor(m / 12);
+        const year = base.year + offset,
+          month = m - 12 * offset + 1;
+        const max = h.daysInMonth(year, month);
+        return h.dateToNumber({
+          year,
+          month,
+          day: eom ? max : Math.min(base.day, max),
+        });
+      };
+      const floorIndex = (date: number) => {
+        const d = h.numberToSimpleDate(date);
+        const i = Math.floor(
+          ((d.year - base.year) * 12 + d.month - base.month) / step,
+        );
+        return boundary(i) > date ? i - 1 : i;
+      };
+      const days = (a: number, b: number) => {
+        if (basis !== 0 && basis !== 4) return b - a;
+        let x = h.numberToSimpleDate(a),
+          y = h.numberToSimpleDate(b);
+        if (basis === 0) [x, y] = h.toBasisUS(x, y);
+        const day = (d: number) => (basis === 4 ? Math.min(30, d) : d);
+        return (
+          360 * (y.year - x.year) +
+          30 * (y.month - x.month) +
+          day(y.day) -
+          day(x.day)
+        );
+      };
+      // Only the two end fragments require calendar calculations.
+      const periods = (a: number, b: number) => {
+        const i = floorIndex(a),
+          j = floorIndex(b);
+        const length = (k: number) =>
+          basis === 1
+            ? boundary(k + 1) - boundary(k)
+            : (basis === 3 ? 365 : 360) / f;
+        if (i === j) return days(a, b) / length(i);
+        return (
+          (boundary(i) === a ? 1 : days(a, boundary(i + 1)) / length(i)) +
+          (j - i - 1) +
+          days(boundary(j), b) / length(j)
+        );
+      };
+      if (accruedOnly) {
+        const [issued, firstPayment, settled] = dates;
+        if (
+          issued >= settled ||
+          issued >= firstPayment ||
+          rate <= 0 ||
+          value <= 0
+        )
+          return invalid();
+        const start =
+          !fromIssue && settled > firstPayment ? firstPayment : issued;
+        return (value * rate * periods(start, settled)) / f;
+      }
+      const yieldMode = name.endsWith("YIELD");
+      if (
+        issue >= settle ||
+        settle >= maturity ||
+        rate < 0 ||
+        redemption <= 0 ||
+        value < 0 ||
+        (yieldMode && !value)
+      )
+        return invalid();
+      const coupon = (100 * rate) / f,
+        earned = coupon * periods(issue, settle);
+      if (!first) {
+        const final = redemption + coupon * periods(issue, maturity);
+        const remaining = periods(settle, maturity);
+        if (remaining <= 0) return invalid();
+        return yieldMode
+          ? (f * (final / (value + earned) - 1)) / remaining
+          : final / (1 + (value * remaining) / f) - earned;
+      }
+      const n = floorIndex(maturity);
+      if (settle >= initial || initial >= maturity || boundary(n) !== maturity)
+        return invalid();
+      const w = periods(settle, initial),
+        stub = coupon * periods(issue, initial);
+      const pv = (r: number) =>
+        stub * Math.exp(-w * Math.log1p(r)) +
+        cashflows(n, 1 + w, coupon, redemption, r).pv;
+      if (!yieldMode) return pv(value / f) - earned;
+      return solveYield(pv, value + earned, f);
+    });
+  }
   bond(ast, state) {
     const name = ast.procedureName;
     return this.runFunction(ast.args, state, this.metadata(name), (...args) => {
@@ -142,22 +302,7 @@ class Bonds extends FunctionPlugin {
           : invalid();
       const price = (r: number) =>
         cashflows(count, w, payment, redemption, r).pv;
-      let low = -1,
-        high = 1;
-      while (price(high) > target && high < 1e12) high *= 2;
-      if (price(high) > target) return invalid();
-      for (let i = 0; i < 100; i++) {
-        const mid = (low + high) / 2;
-        if (price(mid) > target) low = mid;
-        else high = mid;
-      }
-      const result = (low + high) / 2;
-      if (
-        !Number.isFinite(price(result)) ||
-        Math.abs(price(result) - target) > target * 1e-8
-      )
-        return invalid();
-      return Math.abs(result) < 1e-14 ? 0 : result * f;
+      return solveYield(price, target, f);
     });
   }
 }

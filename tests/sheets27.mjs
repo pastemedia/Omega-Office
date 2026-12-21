@@ -34,6 +34,9 @@ export async function sheets27(p, dir, native) {
   s.getCell("N2").value = 0;
   s.getCell("N3").value = 1210;
   const bondDates = "DATE(2008,2,15),DATE(2017,11,15)";
+  const firstCoupon =
+    "DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),0.0785,";
+  const lastCoupon = "DATE(2008,2,7),DATE(2008,6,15),DATE(2007,10,15),0.0375,";
   const calendar = "DATE(2024,3,1),DATE(2026,8,31),2,1";
   for (const [k, formula] of Object.entries({
     M1: "PRICE(" + bondDates + ",0.0575,0.065,100,2,0)",
@@ -53,6 +56,11 @@ export async function sheets27(p, dir, native) {
     M15: "IFERROR(COUPDAYS(45000,45100,3),-1)",
     M16: "DOLLAR(-1234.555,2)",
     M17: "FIXED(1234.56,1,TRUE)",
+    L12: "ODDFPRICE(" + firstCoupon + "0.0625,100,2,1)",
+    L13: "ODDFYIELD(" + firstCoupon + "L12,100,2,1)",
+    L14: "ODDLPRICE(" + lastCoupon + "0.0405,100,2,0)",
+    L15: "ODDLYIELD(" + lastCoupon + "L14,100,2,0)",
+    L16: "ACCRINT(DATE(2008,3,5),DATE(2008,8,31),DATE(2008,5,1),0.1,,2,0)",
     L4: "DISC(45000,45360,95,100,2)",
     L5: "INTRATE(45000,45360,80,100,2)",
     L6: "RECEIVED(45000,45360,90,0.1,2)",
@@ -122,6 +130,11 @@ export async function sheets27(p, dir, native) {
       L9: 115 / 1.05 - 5,
       L10: 0.05,
       L11: -1,
+      L12: 113.59771747,
+      L13: 0.0625,
+      L14: 99.878286015,
+      L15: 0.0405,
+      L16: 15.555555556,
       K1: 12,
       K2: 48,
       K3: 0,
@@ -376,6 +389,14 @@ export async function sheets27(p, dir, native) {
   }
   assert.equal(sheet.getCell("B12").result, 21);
   assert.ok(out.definedNames.getRanges("Qty").ranges[0].endsWith("$B$8:$B$11"));
+  for (const k of ["L12", "L13", "L14", "L15", "L16"]) {
+    assert.equal(sheet.getCell(k).formula, s.getCell(k).formula);
+  }
+  assert.ok(Math.abs(sheet.getCell("L13").result - 0.0625) < 1e-9);
+  assert.ok(Math.abs(sheet.getCell("L15").result - 0.0405) < 1e-9);
+  console.log(
+    "Irregular coupon prices, yields and accrued interest survived XLSX export",
+  );
   assert.equal(sheet.getCell("M14").formula, "IRR(N1:N3)");
   assert.ok(Math.abs(sheet.getCell("M2").result - 0.065) < 1e-9);
   assert.equal(sheet.getCell("M16").result, "($1,234.56)");
