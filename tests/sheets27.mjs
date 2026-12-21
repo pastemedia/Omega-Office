@@ -43,6 +43,10 @@ export async function sheets27(p, dir, native) {
     G14: "_xlfn.XLOOKUP(2,B1:C1,B2:C4)",
     H14: '_xlfn.XMATCH("nor*",A8:A11,2,-1)',
     E16: "_xlfn._xlws.SORT(B8:C10,2,-1,TRUE)",
+    O1: "LOOKUP(3.5,A1:A4,B1:B4)",
+    O2: 'CONVERT(O1,"in","mm")',
+    O3: "GESTEP(O2,200)",
+    O4: "LOOKUP(3,A1:B4)",
     N7: "_xlfn.MODE.MULT(C1:C4)",
     N9: "ERROR.TYPE(1/0)",
     N10: "TYPE(A8)",
@@ -139,6 +143,10 @@ export async function sheets27(p, dir, native) {
       N10: 2,
       N11: 1,
       N12: 0.9,
+      O1: 8,
+      O2: 203.2,
+      O3: 1,
+      O4: 8,
       N4: 1234.5,
       N5: 90,
       N6: 0.18639015219557564,
@@ -459,6 +467,13 @@ export async function sheets27(p, dir, native) {
   assert.equal(
     sheet.getCell("N6").formula,
     "_xlfn.BINOM.DIST.RANGE(60,0.75,48,50)",
+  );
+  for (const [k, value] of Object.entries({ O1: 8, O2: 203.2, O3: 1, O4: 8 })) {
+    assert.equal(sheet.getCell(k).formula, s.getCell(k).formula);
+    assert.ok(Math.abs(sheet.getCell(k).result - value) < 1e-9);
+  }
+  console.log(
+    "LOOKUP, CONVERT and GESTEP formulas and cached XLSX results passed",
   );
   assert.equal(sheet.getCell("N5").result, 90);
   assert.equal(sheet.getCell("N7").value.ref, "N7:N8");

@@ -36,6 +36,20 @@ try {
     I1: "=MODE.MULT(H1:H6)",
     I5: "=MODE.MULT(3,4,4,3)",
     J1: "=1/0",
+    K1: 1,
+    K2: 3,
+    K3: 3,
+    K4: 8,
+    L1: "A",
+    L2: "B",
+    L3: "C",
+    L4: "D",
+    M1: 2,
+    N1: 5,
+    O1: 8,
+    M2: 20,
+    N2: 50,
+    O2: 80,
   });
   const cases = [];
   function test(formula, value) {
@@ -44,6 +58,23 @@ try {
     cases.push([formula, value]);
   }
   for (const [expr, want] of [
+    ["LOOKUP(3,K1:K4,L1:L4)", "C"],
+    ["LOOKUP(5,K1:L4)", "C"],
+    ["LOOKUP(6,M1:O2)", 50],
+    ["LOOKUP(8,M1:O1,M2:O2)", 80],
+    ['LOOKUP("b",L1:L4,K1:K4)', 3],
+    ['LOOKUP(2,1/(L1:L6<>""),K1:K6)', 8],
+    ["LOOKUP(0,K1:L4)", "#N/A"],
+    ["LOOKUP(9,K1:K4,L1:L3)", "#N/A"],
+    ["LOOKUP(1,K1:K4,J1:J4)", "#DIV/0!"],
+    ["GESTEP(0)", 1],
+    ["GESTEP(-1)", 0],
+    ["GESTEP(9,9)", 1],
+    ["GESTEP(3,4)", 0],
+    ['CONVERT(1,"m","s")', "#N/A"],
+    ['CONVERT(1,"KG","g")', "#N/A"],
+    ['CONVERT(1,"bogus","m")', "#N/A"],
+    ['CONVERT("bad","ft","m")', "#VALUE!"],
     ["PROB(D1:D4,E1:E4,2)", 0.1],
     ["PROB(D1:D4,E1:E4,1,3)", 0.8],
     ["PROB(D1:D4,E1:E4,1.5,2.5)", 0.1],
@@ -224,6 +255,45 @@ try {
   test('VALUE("₹12,34,567.89")', 1234567.89);
   test('NUMBERVALUE("1.23",","," ")', "#VALUE!");
   test("PERMUT(10,7)", 604800);
+  for (const [from, to, input, expected] of [
+    ["m", "cm", 1, 100],
+    ["mi", "km", 1, 1.609344],
+    ["ft", "in", 1, 12],
+    ["in", "mm", 1, 25.4],
+    ["kg", "g", 2.5, 2500],
+    ["lbm", "grain", 1, 7000],
+    ["lbm", "kg", 1, 0.45359237],
+    ["day", "sec", 1, 86400],
+    ["hr", "ms", 1, 3600000],
+    ["atm", "Pa", 1, 101325],
+    ["N", "dyn", 1, 100000],
+    ["kWh", "J", 1, 3600000],
+    ["kW", "W", 1, 1000],
+    ["ga", "T", 10000, 1],
+    ["km/hr", "m/s", 36, 10],
+    ["mph", "km/h", 60, 96.56064],
+    ["kn", "km/h", 1, 1.852],
+    ["Mibyte", "byte", 1, 1048576],
+    ["Mbyte", "bit", 1, 8000000],
+    ["Gibit", "Mibyte", 1, 128],
+    ["ha", "m2", 1, 10000],
+    ["km^2", "m2", 1, 1000000],
+    ["m2", "cm2", 1, 10000],
+    ["m3", "L", 1, 1000],
+    ["cm^3", "ml", 1, 1],
+    ["gal", "qt", 1, 4],
+    ["uk_gal", "L", 1, 4.54609],
+    ["F", "C", 32, 0],
+    ["C", "F", -40, -40],
+    ["K", "C", 273.15, 0],
+    ["C", "K", 100, 373.15],
+    ["Rank", "K", 180, 100],
+    ["Reau", "F", 80, 212],
+    ["mK", "C", 273150, 0],
+  ]) {
+    test("CONVERT(" + input + ',"' + from + '","' + to + '")', expected);
+    test("CONVERT(" + expected + ',"' + to + '","' + from + '")', input);
+  }
   const values = calc.run([{ name: "Finance", cells }])[0];
   assert.deepEqual(
     [0, 1, 4, 5].map((i) => values[i][8]),
@@ -252,7 +322,7 @@ try {
   assert.deepEqual([restored[0][8], restored[1][8]], [8, 3]);
   console.log(
     cases.length +
-      " financial checks passed across " +
+      " finance, engineering, lookup and statistics checks passed across " +
       formulaNames.length +
       " registered functions",
   );

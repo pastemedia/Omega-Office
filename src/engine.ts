@@ -1,3 +1,4 @@
+import "./sheetLookup";
 import "./sheetInformation";
 import "./database";
 import "./regression";

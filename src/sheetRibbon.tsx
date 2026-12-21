@@ -848,6 +848,7 @@ export function SheetRibbon(p) {
                   ],
                   Lookup: [
                     "XLOOKUP",
+                    "LOOKUP",
                     "VLOOKUP",
                     "INDEX",
                     "MATCH",
@@ -864,6 +865,8 @@ export function SheetRibbon(p) {
                     "ISTEXT",
                   ],
                   Math: [
+                    "CONVERT",
+                    "GESTEP",
                     "MODE.SNGL",
                     "MODE.MULT",
                     "PROB",
