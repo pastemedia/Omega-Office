@@ -39,6 +39,10 @@ export async function sheets27(p, dir, native) {
   const lastCoupon = "DATE(2008,2,7),DATE(2008,6,15),DATE(2007,10,15),0.0375,";
   const calendar = "DATE(2024,3,1),DATE(2026,8,31),2,1";
   for (const [k, formula] of Object.entries({
+    E14: '_xlfn.XLOOKUP("West",A8:A11,B8:C11)',
+    G14: "_xlfn.XLOOKUP(2,B1:C1,B2:C4)",
+    H14: '_xlfn.XMATCH("nor*",A8:A11,2,-1)',
+    E16: "_xlfn._xlws.SORT(B8:C10,2,-1,TRUE)",
     M1: "PRICE(" + bondDates + ",0.0575,0.065,100,2,0)",
     M2: "YIELD(" + bondDates + ",0.0575,M1,100,2,0)",
     M3: "DURATION(" + bondDates + ",0.0575,0.065,2)",
@@ -107,6 +111,16 @@ export async function sheets27(p, dir, native) {
       "1234.6",
     );
     for (const [k, v] of Object.entries({
+      E14: 8,
+      F14: 20,
+      G14: 4,
+      G15: 8,
+      G16: 16,
+      H14: 2,
+      E16: 5,
+      F16: 2,
+      E18: 15,
+      F18: 6,
       M1: 94.6343616213,
       M2: 0.065,
       M3: 7.4164846964,
@@ -382,6 +396,18 @@ export async function sheets27(p, dir, native) {
   assert.equal(sheet.getCell("E1").value.ref, "E1:F5");
   assert.equal(sheet.getCell("I1").value.ref, "I1:I5");
   assert.equal(sheet.getCell("I5").value, 2);
+  for (const [key, ref] of Object.entries({
+    E14: "E14:F14",
+    G14: "G14:G16",
+    E16: "E16:F18",
+  })) {
+    assert.equal(sheet.getCell(key).value.ref, ref);
+    assert.equal(sheet.getCell(key).formula, s.getCell(key).formula);
+  }
+  assert.equal(sheet.getCell("H14").formula, s.getCell("H14").formula);
+  assert.equal(sheet.getCell("F14").value, 20);
+  assert.equal(sheet.getCell("G16").value, 16);
+  assert.equal(sheet.getCell("F18").value, 6);
   for (const k of ["B8", "B9", "B10", "B11"]) {
     assert.equal(sheet.getCell(k).font.name, "Georgia");
     assert.equal(sheet.getCell(k).font.size, 14);
@@ -411,6 +437,9 @@ export async function sheets27(p, dir, native) {
   await home();
   await open("Regression.xlsx");
   await check();
+  console.log(
+    "XLOOKUP spills, wildcard XMATCH and horizontal SORT survived XLSX export and reopen",
+  );
   assert.equal(await reference.count(), 0);
   assert.equal(await label("B9").isEditable(), false);
   assert.ok(await label("B8").isEditable());

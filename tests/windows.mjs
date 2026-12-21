@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import "./office-launch.mjs";
 import "./updates.mjs";
 import "./financial.mjs";
+import "./lookups.mjs";
 import "./daxVariables.mjs";
 import "./macroNavigation.mjs";
 import { verify } from "../desktop/updateFiles.cjs";

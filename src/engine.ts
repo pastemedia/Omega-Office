@@ -55,7 +55,13 @@ class Functions extends FunctionPlugin {
     },
     SORT: {
       method: "sort",
-      parameters: [range, num, num],
+      parameters: [
+        range,
+        num,
+        num,
+        { argumentType: A.BOOLEAN, defaultValue: false },
+      ],
+      vectorizationForbidden: true,
       sizeOfResultArrayMethod: "source",
     },
     SEQUENCE: {
@@ -256,34 +262,38 @@ class Functions extends FunctionPlugin {
           if (error) return error;
           keys.push({ values, order });
         }
-        const collator = new Intl.Collator(undefined, { sensitivity: "base" });
-        const indices = Array.from({ length }, (_, i) => i);
-        indices.sort((a, b) => {
-          for (const { values, order } of keys) {
-            const x = values[a],
-              y = values[b];
-            if (x === y) continue;
-            if (x === EmptyValue || y === EmptyValue)
-              return x === EmptyValue ? 1 : -1;
-            const rank = (v) =>
-              typeof v === "number" ? 0 : typeof v === "string" ? 1 : 2;
-            const diff =
-              rank(x) - rank(y) ||
-              (typeof x === "string"
-                ? collator.compare(x, y)
-                : Number(x) - Number(y));
-            if (diff) return order * diff;
-          }
-          return a - b;
-        });
-        const data = input.data;
-        const result = horizontal
-          ? data.map((row) => indices.map((i) => row[i]))
-          : indices.map((i) => data[i]);
-        return SimpleRangeValue.onlyValues(
-          result.map((row) => row.map((v) => (v === EmptyValue ? 0 : v))),
-        );
+        return this.sorted(input, horizontal, keys);
       },
+    );
+  }
+  private sorted(input, horizontal, keys) {
+    const collator = new Intl.Collator(undefined, { sensitivity: "base" });
+    const length = horizontal ? input.width() : input.height();
+    const indices = Array.from({ length }, (_, i) => i);
+    indices.sort((a, b) => {
+      for (const { values, order } of keys) {
+        const x = values[a],
+          y = values[b];
+        if (x === y) continue;
+        if (x === EmptyValue || y === EmptyValue)
+          return x === EmptyValue ? 1 : -1;
+        const rank = (v) =>
+          typeof v === "number" ? 0 : typeof v === "string" ? 1 : 2;
+        const diff =
+          rank(x) - rank(y) ||
+          (typeof x === "string"
+            ? collator.compare(x, y)
+            : Number(x) - Number(y));
+        if (diff) return order * diff;
+      }
+      return a - b;
+    });
+    const data = input.data;
+    const result = horizontal
+      ? data.map((row) => indices.map((i) => row[i]))
+      : indices.map((i) => data[i]);
+    return SimpleRangeValue.onlyValues(
+      result.map((row) => row.map((v) => (v === EmptyValue ? 0 : v))),
     );
   }
   sort(ast, state) {
@@ -291,28 +301,21 @@ class Functions extends FunctionPlugin {
       ast.args,
       state,
       this.metadata("SORT"),
-      (r, i, order) => {
+      (r, i, order, horizontal) => {
         if (
           !Number.isInteger(i) ||
           i < 1 ||
-          i > r.width() ||
+          i > (horizontal ? r.height() : r.width()) ||
           Math.abs(order) !== 1 ||
           r.width() * r.height() > 100000
         )
           return invalid();
-        const collator = new Intl.Collator(undefined, {
-          numeric: true,
-          sensitivity: "base",
-        });
-        return SimpleRangeValue.onlyValues(
-          [...r.data].sort(
-            (a, b) =>
-              order *
-              (typeof a[i - 1] === "number" && typeof b[i - 1] === "number"
-                ? a[i - 1] - b[i - 1]
-                : collator.compare(String(a[i - 1]), String(b[i - 1]))),
-          ),
-        );
+        const values = horizontal
+          ? r.data[i - 1]
+          : r.data.map((row) => row[i - 1]);
+        const error = values.find((v) => v instanceof CellError);
+        if (error) return error;
+        return this.sorted(r, horizontal, [{ values, order }]);
       },
     );
   }
@@ -450,7 +453,7 @@ export function populate(h, sheets, previous = []) {
   );
 }
 export const arrayFormula =
-  /^=(FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
+  /^=(XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
 export function calculator() {
   let h,
     previous = [],

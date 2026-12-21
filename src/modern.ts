@@ -1,3 +1,4 @@
+import { wildcard } from "./wildcard";
 import {
   HyperFormula,
   FunctionPlugin,
@@ -311,7 +312,8 @@ class Modern extends FunctionPlugin {
       (needle, r, mode, order) => {
         if (
           Math.min(r.width(), r.height()) !== 1 ||
-          ![-1, 0, 1].includes(mode) ||
+          ![-1, 0, 1, 2].includes(mode) ||
+          (mode === 2 && Math.abs(order) === 2) ||
           ![1, -1, 2, -2].includes(order) ||
           r.height() * r.width() > 100000
         )
@@ -319,10 +321,48 @@ class Modern extends FunctionPlugin {
         const norm = (v) => (typeof v === "string" ? v.toLowerCase() : v);
         const key = norm(needle),
           values = r.valuesFromTopLeftCorner();
+        if (mode === 2 && typeof key === "string") {
+          let remaining = 2000000;
+          const limit = bad();
+          const matches = wildcard(key, () => {
+            if (--remaining < 0) throw limit;
+          });
+          try {
+            for (let j = 0; j < values.length; j++) {
+              const i = order === -1 ? values.length - 1 - j : j;
+              const item = values[i];
+              if (item instanceof CellError) return item;
+              if (typeof item === "string" && matches(norm(item))) return i + 1;
+            }
+          } catch (error) {
+            if (error === limit) return limit;
+            throw error;
+          }
+          return missing();
+        }
+        // Sorted search modes require ascending (2) or descending (-2) input.
+        // Fall back to a scan if keys of different types impede comparison.
+        if (Math.abs(order) === 2) {
+          let lo = 0,
+            hi = values.length - 1,
+            nearest = -1;
+          while (lo <= hi) {
+            const mid = Math.floor((lo + hi) / 2),
+              v = norm(values[mid]);
+            if (typeof v !== typeof key) break;
+            if (v === key) return mid + 1;
+            if ((mode === 1 && v > key) || (mode === -1 && v < key))
+              nearest = mid;
+            if (v < key === (order === 2)) lo = mid + 1;
+            else hi = mid - 1;
+          }
+          if (lo > hi) return nearest < 0 ? missing() : nearest + 1;
+        }
         let best = -1;
         for (let j = 0; j < values.length; j++) {
-          const i = order < 0 ? values.length - 1 - j : j,
+          const i = order === -1 ? values.length - 1 - j : j,
             v = norm(values[i]);
+          if (v instanceof CellError) return v;
           if (v === key) return i + 1;
           if (typeof v !== typeof key) continue;
           if (mode === 1 && v > key && (best < 0 || v < norm(values[best])))

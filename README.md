@@ -1,4 +1,4 @@
-# Omega Office 0.59.0
+# Omega Office 0.60.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -497,7 +497,7 @@ Book layout respects paragraph page breaks, keeps lines together when they fit o
 
 In **Data → Transform data**, choose **Left join** to keep every source row or **Inner join** for matched rows only. Choose the main key column, related worksheet, related range with headings, and the key column number within it. Duplicate keys return all matches. Blank keys are excluded. Text keys ignore letter case and surrounding spaces. Use **Append rows** for ranges with identical headings. Review the preview, load a new sheet and refresh from that sheet when input changes. The query remains in the Omega project. Excel export includes the results. These local operations do not implement Power Pivot, DAX or external connectors.
 
-New functions include CONCAT, TEXTBEFORE, TEXTAFTER, XMATCH, HSTACK, VSTACK, CHOOSECOLS, CHOOSEROWS, TAKE and DROP. For TAKE and DROP use literal row and column counts. XMATCH supports exact and nearest-value searches, without wildcard matching. Dynamic arrays have a 100,000-cell limit. Use a compatible Excel version for modern formulas.
+New functions include CONCAT, TEXTBEFORE, TEXTAFTER, XMATCH, HSTACK, VSTACK, CHOOSECOLS, CHOOSEROWS, TAKE and DROP. For TAKE and DROP use literal row and column counts. XMATCH supports exact, nearest and wildcard matches. Use 2 for wildcard match mode with * and ?, and ~ to escape them. Binary search modes require sorted data and do not accept wildcard mode. SORT supports sorting columns with its fourth argument. XLOOKUP exports multi-cell results as XLSX array ranges. Dynamic arrays have a 100,000-cell limit. Use a compatible Excel version for modern formulas.
 
 Run `node tests/compatibility.mjs` after building to test targeted edits, page breaks, worksheet joins and saved formula results. The binary preservation test uses inert placeholders. Native Word, Excel, VBA execution and live model refresh are outside the automated checks.
 
