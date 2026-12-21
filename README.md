@@ -1,4 +1,4 @@
-# Omega Office 0.28.0
+# Omega Office 0.29.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,16 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.29
+
+Sheets now calculates the 12 Excel database functions offline. Use DSUM, DPRODUCT, DCOUNT, DCOUNTA, DGET, DMIN, DMAX, DAVERAGE, DVAR, DVARP, DSTDEV and DSTDEVP with a table and a separate criteria range.
+
+For example, put **Region** and **Qty** in A1 and B1, then enter records in rows 2 through 10. Copy both headers to D1 and E1. Enter **North** in D2 and **>5** in E2. The formula `=DSUM(A1:B10,"Qty",D1:E2)` adds quantities above five in regions beginning with North.
+
+- Conditions on the same row must all match. Additional criteria rows provide alternatives. Repeat a header to specify both lower and upper bounds. A completely blank criteria row matches every record.
+- Use a column name or a one-based column number. DGET returns #NUM! for multiple matches and #VALUE! for none. Text comparisons ignore case and support * and ? wildcards with ~ escaping.
+- The current implementation supports header-based criteria, with up to 100,000 cells per range and a bounded comparison budget. Excel's calculated criteria with unrelated headers and locale-specific date parsing remain unsupported.
 
 ## What's new in 0.28
 

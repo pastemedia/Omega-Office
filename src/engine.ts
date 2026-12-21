@@ -1,3 +1,4 @@
+import "./database";
 import "./regression";
 import "./statistics";
 import "./modern";

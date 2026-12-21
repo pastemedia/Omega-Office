@@ -1,8 +1,8 @@
-# Omega Office 0.28 compared with other office suites
+# Omega Office 0.29 compared with other office suites
 
 This comparison covers everyday tasks. Omega observations come from the project implementation and regression tests. The other columns describe established product capabilities. They are not performance measurements or results of running identical documents through each suite. Microsoft features vary by platform and license. Google Workspace assumes its web editors and associated services.
 
-| Task | Omega Office 0.28 | Microsoft 365 desktop | LibreOffice desktop | Google Workspace |
+| Task | Omega Office 0.29 | Microsoft 365 desktop | LibreOffice desktop | Google Workspace |
 | --- | --- | --- | --- | --- |
 | Work without a connection | Local editors and storage, no account | Installed desktop editors, license requirements apply | Local open-source editors | Offline setup for supported files and browsers |
 | Review an earlier draft | Named local versions, text and layout summaries, cell styles, slide and scene changes, open as copy | Version history for OneDrive or SharePoint files | File versions and document comparison | Cloud history, named versions, restoration and collaborators |
@@ -35,6 +35,7 @@ On Windows, Open in Microsoft Office routes an original local file to installed 
 
 ## Interchange limits
 
+- Sheets calculates all 12 Excel database functions using field names or positions and header-based criteria. Calculated criteria with unrelated headers remain unsupported.
 - Sheets can preview active-sheet VBA range loops, With blocks, typed range arguments and eight worksheet aggregates offline. The interpreter handles a subset of VBA and does not run workbook events or automate other applications.
 - Edit a copy keeps unrelated package entries when changing individual Word runs or workbook inputs. Sheets can import standard module source separately for manual preview. Embedded model refresh and automatic macro execution remain unsupported.
 
