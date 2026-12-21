@@ -93,6 +93,9 @@ export class WorksheetArray {
       ? WorksheetArray.allocate(this.shape, spend, undefined, true)
       : WorksheetArray.pending();
   }
+  get dimensions() {
+    return this.shape.length;
+  }
   get rows() {
     return this.shape.length === 2
       ? this.bound(1) - this.bound(1, true) + 1

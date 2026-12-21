@@ -1,4 +1,4 @@
-# Omega Office 0.73.0
+# Omega Office 0.74.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,14 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## VBA text processing in Sheets 0.74
+
+In a blank sheet, open **Formulas → VBA worksheet macros → Import VBA source** and choose [PrintQueue.bas](docs/PrintQueue.bas). Preview the three proposed writes. Apply puts the matching job names in N2, the count of numbered jobs in N3 and the revised hold label in N4. Use a blank sheet to avoid overwriting data.
+
+Split and Filter return zero-based arrays even with Option Base 1. Join combines a one-dimensional array. Like supports *, ?, #, bracket lists, character ranges and negation. Option Compare Text enables case-insensitive string comparisons in expressions, Select Case and text searches. StrComp, InStr, InStrRev, Replace, Filter and Split accept vbTextCompare, vbBinaryCompare or vbUseCompareOption. The default is binary.
+
+Matching uses simple Unicode casing with stable UTF-16 offsets. Windows locale-specific sorting and multi-character expansions can differ. The interpreter limits operations, rejects invalid patterns and does not run macros automatically.
 
 ## Statistics and cell information in Sheets 0.73
 

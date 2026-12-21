@@ -522,6 +522,27 @@ End Sub`);
   ])
     assert.equal(await label(k).inputValue(), v);
   console.log("VBA substring, search and numeric conversions passed");
+  await label("Import VBA source").setInputFiles(
+    path.resolve("docs/PrintQueue.bas"),
+  );
+  await p.waitForFunction(() =>
+    document
+      .querySelector('[aria-label="VBA source"]')
+      ?.value.includes("PR-104"),
+  );
+  await click("Preview macro");
+  await p.getByText("3 cells targeted", { exact: true }).waitFor();
+  assert.equal(await label("N2").inputValue(), "meg");
+  await click("Apply macro");
+  for (const [k, v] of [
+    ["N2", "PR-104, pr-105, PR-hold"],
+    ["N3", "2"],
+    ["N4", "PR-review"],
+  ])
+    assert.equal(await label(k).inputValue(), v);
+  console.log(
+    "VBA PrintQueue.bas import, text filtering, Like, preview and apply passed",
+  );
   await editor.fill(`For i = 2 To 6
   If Cells(i, 2).Value > 200 Then
     Cells(i, 14).Value = "Large"

@@ -1,3 +1,4 @@
+import { like, comparison, compareConstants, textFunctions } from "./vbaText";
 import {
   parseVbaDate,
   dateConstants,
@@ -45,8 +46,14 @@ export function executeMacro(source, s, values) {
   let budget = 25000;
   let lines = macroLines(source);
   let base = 0;
-  while (/^option\s+(explicit|base\s+[01])$/i.test(lines[0])) {
+  let fold = false;
+  while (
+    /^option\s+(explicit|base\s+[01]|compare\s+(?:text|binary))$/i.test(
+      lines[0],
+    )
+  ) {
     const option = lines.shift();
+    if (/compare/i.test(option)) fold = /text$/i.test(option);
     if (/base/i.test(option)) base = Number(option.at(-1));
   }
   function assign(name: string, value: any) {
@@ -188,9 +195,14 @@ export function executeMacro(source, s, values) {
   function value(raw) {
     return scalar(evaluate(raw));
   }
+  const textCall = textFunctions(fold, spend, scalar);
   function evaluate(raw) {
     return expression(raw, scalar, (name, params, names) => {
       const id = name.toLowerCase();
+      if (id === "@compare" && params[2] === "like")
+        return like(params[0], params[1], fold, spend);
+      if (id === "@compare")
+        return comparison(params[0], params[1], params[2], fold);
       if (id === "@with") {
         if (!vars.has(id)) throw Error("Use a leading dot inside With");
         return vars.get(id).value;
@@ -258,9 +270,14 @@ export function executeMacro(source, s, values) {
             Number.isFinite(Number(raw)))
         );
       }
+      if (params) {
+        const result = textCall(id, params);
+        if (result !== undefined) return result;
+      }
       const args = params?.map(scalar);
       if (!args) {
         if (vars.has(id)) return vars.get(id).value;
+        if (compareConstants.has(id)) return compareConstants.get(id);
         if (dateConstants.has(id)) return dateConstants.get(id);
         if (id === "rows") return new Axis(1048576);
         if (id === "columns") return new Axis(COLUMNS);
@@ -306,58 +323,6 @@ export function executeMacro(source, s, values) {
           : id === "right"
             ? text.slice(Math.max(0, text.length - n))
             : text.slice(n - 1, n - 1 + length);
-      }
-      if (id === "instr" && [2, 3].includes(args?.length)) {
-        const at = args.length === 2 ? 1 : +args[0];
-        if (!Number.isSafeInteger(at) || at < 1)
-          throw Error("Invalid search start");
-        const text = String(args.at(-2));
-        return at > text.length
-          ? 0
-          : text.indexOf(String(args.at(-1)), at - 1) + 1;
-      }
-      if (id === "instrrev" && [2, 3].includes(args?.length)) {
-        const text = String(args[0]),
-          search = String(args[1]);
-        const start =
-          args.length === 2 || +args[2] === -1 ? text.length : +args[2];
-        if (
-          !Number.isSafeInteger(start) ||
-          start < 0 ||
-          (start === 0 && text.length)
-        )
-          throw Error("Invalid reverse search start");
-        if (start > text.length || !text.length) return 0;
-        return search ? text.slice(0, start).lastIndexOf(search) + 1 : start;
-      }
-      if (id === "replace" && args && args.length >= 3 && args.length <= 5) {
-        const [text, search, replacement] = args.slice(0, 3).map(String);
-        const start = Number(args[3] ?? 1),
-          count = Number(args[4] ?? -1);
-        if (
-          !Number.isSafeInteger(start) ||
-          start < 1 ||
-          !Number.isSafeInteger(count) ||
-          count < -1
-        )
-          throw Error("Invalid replacement arguments");
-        // VBA returns the suffix starting at start, even when count is zero.
-        const tail = text.slice(start - 1);
-        if (!search || count === 0) return tail;
-        let from = 0,
-          out = "";
-        for (let i = 0; count === -1 || i < count; i++) {
-          const pos = tail.indexOf(search, from);
-          if (pos < 0) break;
-          spend();
-          if (out.length + pos - from + replacement.length > 32767)
-            throw Error("Replacement too long");
-          out += tail.slice(from, pos) + replacement;
-          from = pos + search.length;
-        }
-        if (out.length + tail.length - from > 32767)
-          throw Error("Replacement too long");
-        return out + tail.slice(from);
       }
       if (args?.length === 1) {
         if (id === "clng" || id === "cint") {
@@ -453,30 +418,16 @@ export function executeMacro(source, s, values) {
           throw Error("Expected Case and End Select");
         function matches(clause: string) {
           spend();
-          const comparison = clause.match(/^Is\s*(<=|>=|<>|=|<|>)\s*(.+)$/i);
-          if (comparison) {
-            const rhs = value(comparison[2]);
-            switch (comparison[1]) {
-              case "<":
-                return subject < rhs;
-              case ">":
-                return subject > rhs;
-              case "<=":
-                return subject <= rhs;
-              case ">=":
-                return subject >= rhs;
-              case "<>":
-                return subject !== rhs;
-              default:
-                return subject === rhs;
-            }
-          }
+          const testOp = clause.match(/^Is\s*(<=|>=|<>|=|<|>)\s*(.+)$/i);
+          if (testOp)
+            return comparison(subject, value(testOp[2]), testOp[1], fold);
           const range = clause.match(
             /^(.+?)\s+To\s+(?=(?:[^"]*"[^"]*")*[^"]*$)(.+)$/i,
           );
           return range
-            ? subject >= value(range[1]) && subject <= value(range[2])
-            : subject === value(clause);
+            ? comparison(subject, value(range[1]), ">=", fold) &&
+                comparison(subject, value(range[2]), "<=", fold)
+            : comparison(subject, value(clause), "=", fold);
         }
         for (const [k, arm] of arms.entries()) {
           // Ignore commas within string literals and function arguments.
@@ -825,10 +776,11 @@ export function Macros({ s, values, change, notice }) {
         variables, Select Case, While…Wend, Do…Loop (While or Until), Exit Do,
         Exit For, For…Next, single-line and block If statements, logical
         operators, Mod, arithmetic, formulas and basic formatting. Text
-        operations include InStrRev, Replace and Space. Searches use binary
-        comparison. Date macros support DateSerial, TimeSerial, DateAdd,
-        DateDiff, DatePart, CDate, IsDate and weekday names. No automatic
-        execution or external access.
+        operations include Split, Join, Filter, Like, StrComp, InStrRev, Replace
+        and Space. Use Option Compare Text for case-insensitive matching. Date
+        macros support DateSerial, TimeSerial, DateAdd, DateDiff, DatePart,
+        CDate, IsDate and weekday names. No automatic execution or external
+        access.
       </p>
       <label>
         Import VBA source

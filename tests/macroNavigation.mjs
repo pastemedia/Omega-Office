@@ -14,6 +14,84 @@ try {
   };
   const values = [["Amount", null, 11, 12], [15], [0], [], ["bad"]];
   const run = (code) => executeMacro(code, s, values).patch.cells;
+  const textOps = run(`Option Base 1
+Option Compare Text
+Sub Main()
+ Dim labels As Variant
+ labels = Split("Press|Prep|Proof||trim|","|")
+ Range("H1").Value = LBound(labels)
+ Range("H2").Value = UBound(labels)
+ Range("H3").Value = Join(Filter(labels,"PR")," / ")
+ Range("H4").Value = Join(Filter(labels,"PR",False),":")
+ Range("H5").Value = Join(Split("aaXbbxcc","x",2),"|")
+ Range("H6").Value = StrComp("APPLE","apple")
+ Range("H7").Value = InStr(2,"aAbC","AB",vbTextCompare)
+ Range("H8").Value = InStrRev("aBcAbC","bc",,vbUseCompareOption)
+ Range("H9").Value = Replace("XAbab","ab","!",2,,vbTextCompare)
+ Range("H10").Value = Join(Split("abCabc","AB",,vbBinaryCompare))
+ Range("H11").Value = "job-A123" Like "JOB-[a-z]###"
+ Range("H12").Value = "abx" Like "a*[!x]"
+ Range("H13").Value = "file[1]" Like "*[[]#]"
+ If "ÉTÉ" = "été" Then Range("H14").Value = "yes"
+ Select Case "Proof"
+ Case "proof"
+   Range("H15").Value = "selected"
+ End Select
+ Range("H16").Value = StrComp("ABC","abc",vbBinaryCompare)
+ Range("H17").Value = Join(Filter(Array("Hi","there"),"E",,vbTextCompare),"-")
+ Range("H18").Value = Join(Split("a b c",,2),";")
+ Range("H19").Value = Join(Split("abc",""),"/")
+ Range("H20").Value = UBound(Split(""))
+ Range("H21").Value = "ABC" Like "*?c"
+ Range("H22").Value = InStr(1,"ßO","o",vbTextCompare)
+ Range("H23").Value = Not "A1" Like "B#"
+ Range("H24").Value = Join(Split("a.*b.*c",".*"),"-")
+End Sub`);
+  assert.deepEqual(
+    Array.from({ length: 24 }, (_, i) => textOps["H" + (i + 1)]),
+    [
+      0,
+      5,
+      "Press / Prep / Proof",
+      ":trim:",
+      "aa|bbxcc",
+      0,
+      2,
+      5,
+      "!!",
+      "abCabc",
+      true,
+      false,
+      true,
+      "yes",
+      "selected",
+      -1,
+      "there",
+      "a;b c",
+      "abc",
+      -1,
+      true,
+      2,
+      true,
+      "a-b-c",
+    ],
+  );
+  for (const bad of [
+    'Split("A",",",-2)',
+    'StrComp("a","b",9)',
+    'Join(Range("A1:A2").Value)',
+    '"x" Like "[z-a]"',
+    '"x" Like "[abc"',
+    "Join(Array(Space(20000),Space(20000)))",
+  ]) {
+    assert.throws(() =>
+      run('Range("A2").Value = 999\nRange("H1").Value = ' + bad),
+    );
+    assert.equal(s.cells.A2, 15);
+  }
+  console.log(
+    "VBA text arrays, comparison modes, Like patterns and rollback passed",
+  );
   const calendar = run(`Sub Main()
 Dim startDay As Date, delivery As Date
 startDay = #1/31/2024 11:45 PM#

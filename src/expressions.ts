@@ -123,6 +123,14 @@ export function compileExpression(
           [",", ")"].includes(tokens[i])
         )
           args.push(undefined);
+        else if (
+          scalar &&
+          ["split", "filter", "instrrev", "replace"].includes(
+            t.toLowerCase(),
+          ) &&
+          [",", ")"].includes(tokens[i])
+        )
+          args.push(() => undefined);
         else args.push(parse(0, depth + 1));
         if (tokens[i] !== ",") break;
         i++;
@@ -147,6 +155,7 @@ export function compileExpression(
     priority.set("&&", 0.5);
     priority.set("||", 0.25);
   } else {
+    priority.set("like",1);
     priority.set("^", 5);
     priority.set("\\", 3.75);
     priority.set("mod", 3.5);
@@ -175,6 +184,8 @@ export function compileExpression(
         }
         const b = unwrap(right(f));
         if (scalar) {
+          if (priority.get(op) === 1)
+            return f("@compare", [() => a, () => b, () => op]);
           if (["and", "or", "xor", "eqv", "imp"].includes(op))
             return logical(op, a, b);
           if (op === "mod" || op === "\\") {
