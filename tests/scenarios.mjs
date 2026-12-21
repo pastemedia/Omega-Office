@@ -612,7 +612,13 @@ Sample = VARX.S(Sales, Sales[Budget])
 Deviation = STDEV.P(Sales[Budget])
 Scaled = STDEVX.S(Sales, Sales[Budget] * 2)
 Upper = PERCENTILE.INC(Sales[Budget], 0.75)
-Center = PERCENTILEX.EXC(Sales, Sales[Budget], 0.5)`);
+Center = PERCENTILEX.EXC(Sales, Sales[Budget], 0.5)
+With ties = COUNTROWS(TOPN(3, Sales, Sales[Budget]))
+First two = SUMX(TOPN(2, Sales, Sales[Budget], ASC, Sales[Spent], DESC), Sales[Spent])
+Skipped = RANKX(Sales, Sales[Budget], 100, DESC, SKIP)
+Dense = RANKX(Sales, Sales[Budget], 100, DESC, DENSE)
+Combined = COUNTROWS(FILTER(Sales, Sales[Budget] = 500 || Sales[Budget] = 200 && Sales[Spent] >= 100))
+No large = IF(ISEMPTY(FILTER(Sales, Sales[Budget] > 400)), 1, 0)`);
   await p.getByText("Population", { exact: true }).first().waitFor();
   p.once("dialog", (d) => d.accept());
   await click("Refresh report");
@@ -628,10 +634,32 @@ Center = PERCENTILEX.EXC(Sales, Sales[Budget], 0.5)`);
     E4: 2 * Math.sqrt(17000),
     F4: 300,
     G4: 200,
+    H4: 5,
+    I4: 225,
+    J4: 6,
+    K4: 4,
+    L4: 3,
+    M4: 0,
+    H2: 3,
+    I2: 150,
+    J2: 4,
+    K2: 3,
+    L2: 2,
+    M2: 0,
+    H3: 2,
+    I3: 350,
+    J3: 3,
+    K3: 3,
+    L3: 1,
+    M3: 1,
   })) {
     const actual = await label(k).inputValue();
-    assert.ok(Math.abs(Number(actual) - v) < 0.00001, k + " got " + actual);
+    assert.ok(
+      actual !== "" && Math.abs(Number(actual) - v) < 0.00001,
+      k + " got " + actual,
+    );
   }
+  console.log("DAX TOPN, RANKX, ISEMPTY and compound filters passed");
   console.log("Grouped DAX dispersion and percentile measures passed");
   console.log(
     "ByRef and ByVal, MINVERSE, MDETERM, PERCENTOF, MEDIANX and DOCX Roman folios passed",

@@ -1,4 +1,4 @@
-# Omega Office 0.29.0
+# Omega Office 0.30.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,19 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## What's new in 0.30
+
+Standalone Sheets reports can rank a target, summarize leading records, test whether a filtered table is empty, and combine comparisons with `&&` and `||`. Try these measures on a Sales worksheet with numeric Budget and Spent columns.
+
+```dax
+Largest two = SUMX(TOPN(2, Sales, Sales[Budget], DESC, Sales[Spent], ASC), Sales[Budget])
+Rank of 100 = RANKX(Sales, Sales[Budget], 100, DESC, DENSE)
+Over budget = COUNTROWS(FILTER(Sales, Sales[Budget] > 0 && Sales[Spent] > Sales[Budget]))
+No sales = IF(ISEMPTY(FILTER(Sales, Sales[Budget] > 0)), 1, 0)
+```
+
+Each measure runs separately for the current group and grand total. TOPN includes every record tied at the boundary across all specified keys. RANKX requires an explicit target. SKIP counts all better records, while DENSE counts distinct better values. Both default to descending order. Use a single data type per key. Ranking and top-row selection work at measure level. The interpreter supports a subset of DAX and these measures run on worksheet data, including supported model snapshots.
 
 ## What's new in 0.29
 

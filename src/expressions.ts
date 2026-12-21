@@ -9,7 +9,7 @@ export function compileExpression(
   if (source.length > 2048) throw Error("Expression exceeds 2048 characters");
   let tokens: string[] =
     source.match(
-      /"(?:[^"]|"")*"|'(?:[^']|'')*'(?:\[[^\]]+\])?|(?:[a-z_]\w*)?\[[^\]]+\]|[a-z_]\w*(?:\.[a-z_]\w*)*(?=\s*\()|[a-z_]\w*|\d+(?:\.\d+)?|<>|<=|>=|\S/gi,
+      /"(?:[^"]|"")*"|'(?:[^']|'')*'(?:\[[^\]]+\])?|(?:[a-z_]\w*)?\[[^\]]+\]|[a-z_]\w*(?:\.[a-z_]\w*)*(?=\s*\()|[a-z_]\w*|\d+(?:\.\d+)?|<>|<=|>=|&&|\|\||\S/gi,
     ) || [];
   // VBA member calls use the same argument grammar as ordinary functions.
   // Keep dotted DAX function names intact in the report parser.
@@ -96,6 +96,10 @@ export function compileExpression(
     ["*", 4],
     ["/", 4],
   ]);
+  if (!scalar) {
+    priority.set("&&", 0.5);
+    priority.set("||", 0.25);
+  }
   function parse(min: number, depth: number): Eval {
     let v = term(depth);
     while ((priority.get(tokens[i]) || 0) > min) {
@@ -103,8 +107,18 @@ export function compileExpression(
         left = v,
         right = parse(priority.get(op), depth);
       v = (f) => {
-        const a = unwrap(left(f)),
-          b = unwrap(right(f));
+        const a = unwrap(left(f));
+        if (op === "&&" || op === "||") {
+          const logical = (v) => {
+            if (typeof v !== "boolean" && v != null)
+              throw Error("Use logical conditions with " + op);
+            return Boolean(v);
+          };
+          return op === "&&"
+            ? logical(a) && logical(right(f))
+            : logical(a) || logical(right(f));
+        }
+        const b = unwrap(right(f));
         switch (op) {
           case "=":
             return a === b;

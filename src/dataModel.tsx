@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { orderedTable } from "./daxOrder";
 import { compileExpression } from "./expressions";
 import { rectangle } from "./ranges";
 import { letter } from "./coordinates";
@@ -271,6 +272,24 @@ export function report(data, values, cfg) {
               if (v != null) return v;
             }
             return null;
+          }
+          if (params && (fn === "TOPN" || fn === "RANKX")) {
+            if (row) throw Error("Use " + fn + " at measure level");
+            return orderedTable(
+              fn,
+              params,
+              resolve,
+              (item) => evaluate(item, scope, limit, depth + 1),
+              () => {
+                if (--budget < 0) throw Error("Report limit reached");
+              },
+            );
+          }
+          if (params && fn === "ISEMPTY") {
+            const source = params[0]?.(resolve)?.rows;
+            if (params.length !== 1 || !Array.isArray(source))
+              throw Error("ISEMPTY expects a table");
+            return source.length === 0;
           }
           if (params && fn === "FILTER") {
             const source = params[0]?.(resolve)?.rows;
@@ -739,7 +758,9 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           COUNTBLANK, COUNTROWS, AVERAGE, DISTINCTCOUNT or DIVIDE. Reference
           earlier measures in brackets. For row calculations, use SUMX,
           AVERAGEX, COUNTX, MINX, MAXX, RELATED and IF. Use FILTER inside
-          CALCULATE to narrow the current group. ALL(Source) restores every
+          CALCULATE to narrow the current group. Combine comparisons with {"&&"}{" "}
+          or ||. Use TOPN for leading rows, ISEMPTY for empty tables and RANKX
+          with an explicit target value for ranking. ALL(Source) restores every
           source row. Use RELATED with either lookup, SELECTEDVALUE, SWITCH,
           PRODUCT or MEDIAN. Statistical measures include VAR.P, VAR.S, STDEV.P,
           STDEV.S, PERCENTILE.INC and PERCENTILE.EXC. Use their X variants for
