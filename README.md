@@ -1,4 +1,4 @@
-# Omega Office 0.47.0
+# Omega Office 0.48.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,21 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## Sheets data model in 0.48
+
+In Data model, define an amount measure and use it to rank distinct buyers. For a source sheet named Sales with Buyer and Revenue columns, try these measures.
+
+```
+Sales total = SUM(Sales[Revenue])
+Top sales = MAXX(VALUES(Sales[Buyer]), [Sales total])
+Buyer ranking = VAR names = DISTINCT(Sales[Buyer])
+RETURN CONCATENATEX(names, Sales[Buyer], ", ", [Sales total], DESC, Sales[Buyer], ASC)
+```
+
+VAR and RETURN bind local names in the current evaluation context. VALUES and DISTINCT accept one source column. Iterating the result lets earlier measures use the matching source rows for each value. CONCATENATEX accepts multiple order expressions. Reports can display text, Boolean and numeric measures. Save as an Omega project to retain editable measures. XLSX export carries the resulting cells. Native Power Pivot model authoring remains unsupported.
+
+Run `node tests/daxVariables.mjs` for grouped, filtered and matrix examples and invalid inputs.
 
 ## Writer table pagination in 0.47
 

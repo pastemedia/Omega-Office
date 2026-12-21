@@ -1,7 +1,9 @@
 // Evaluate keys once per row. Sorting must not run arbitrary DAX expressions.
-type Key = number | string;
+type Key = number | string | null;
 const collator = new Intl.Collator("en", { sensitivity: "accent" });
 function compare(a: Key, b: Key) {
+  if (a == null) a = typeof b === "string" ? "" : 0;
+  if (b == null) b = typeof a === "string" ? "" : 0;
   if (typeof a !== typeof b)
     throw Error("Use a single data type for each order expression");
   return typeof a === "string"
@@ -9,7 +11,7 @@ function compare(a: Key, b: Key) {
     : a - (b as number);
 }
 function key(value): Key {
-  if (value == null) return 0;
+  if (value == null) return null;
   if (typeof value === "string" || Number.isFinite(value)) return value;
   throw Error("Order expressions must return numbers or text");
 }
@@ -21,7 +23,8 @@ export function orderedTable(
   spend: () => void,
 ) {
   const top = fn === "TOPN";
-  if (params.length < 3 || (!top && params.length > 5))
+  const join = fn === "CONCATENATEX";
+  if (!join && (params.length < 3 || (!top && params.length > 5)))
     throw Error(
       top
         ? "Use TOPN(n, table, expression, order)"
@@ -37,7 +40,7 @@ export function orderedTable(
     if (v === 0 || v === false) return -1;
     throw Error("Order must be ASC or DESC");
   };
-  if (!top) {
+  if (!top && !join) {
     const target = key(params[2](resolve)),
       order = direction(params[3]),
       ties = params[4]?.variable ?? (params[4] ? "" : "skip");
@@ -58,12 +61,13 @@ export function orderedTable(
     }
     return rank + distinct.size;
   }
-  const n = params[0](resolve);
+  const n = join ? source.length : params[0](resolve);
   if (!Number.isSafeInteger(n))
     throw Error("TOPN requires an integer row count");
   if (n <= 0) return { rows: [] };
   const orders = [];
-  for (let i = 2; i < params.length; i += 2)
+  const start = join ? 3 : 2;
+  for (let i = start; i < params.length; i += 2)
     orders.push(direction(params[i + 1]));
   const entries = source.map((item) => {
     const context = forRow(item);
@@ -71,7 +75,7 @@ export function orderedTable(
       item,
       keys: orders.map((_, i) => {
         spend();
-        return key(params[2 + 2 * i](context));
+        return key(params[start + 2 * i](context));
       }),
     };
   });

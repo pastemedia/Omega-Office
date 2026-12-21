@@ -548,7 +548,14 @@ End Sub`);
   await label("Lookup range").fill("A1:B4");
   await label("Group by").selectOption("1");
   await label("DAX measures").fill(
-    "Revenue = SUM(Sales[Budget])\nBuyers = DISTINCTCOUNT(Sales[Customer])\nAverage per customer = DIVIDE([Revenue], [Buyers], 0)",
+    `Revenue = SUM(Sales[Budget])
+Buyers = DISTINCTCOUNT(Sales[Customer])
+Average per customer = DIVIDE([Revenue], [Buyers], 0)
+Names = VAR clients = VALUES(Sales[Customer])
+RETURN CONCATENATEX(clients, Sales[Customer], ", ", Sales[Customer], ASC)
+Highest buyer = VAR clients = DISTINCT(Sales[Customer]) RETURN MAXX(clients,[Revenue])
+Literal = "=2+2"
+Single buyer = HASONEVALUE([Customer])`,
   );
   await p.getByText("Grand total", { exact: true }).waitFor();
   await shot("Measures");
@@ -561,6 +568,11 @@ End Sub`);
     D3: "250",
     B4: "1300",
     D4: "433.3333333333333",
+    E2: "A",
+    E3: "B, C",
+    E4: "A, B, C",
+    F4: "800",
+    G4: "=2+2",
   })) {
     const actual = await label(k).inputValue();
     assert.ok(
@@ -578,6 +590,10 @@ End Sub`);
   await p.waitForFunction(
     () => document.querySelector('[aria-label="B4"]')?.value === "1400",
   );
+  assert.equal(await label("F4").inputValue(), "900");
+  assert.equal((await label("H2").inputValue()).toUpperCase(), "TRUE");
+  assert.equal((await label("H4").inputValue()).toUpperCase(), "FALSE");
+  console.log("DAX variables, buyer lists, text, booleans and refresh passed");
   await click("Edit data model");
   await label("Report columns").selectOption("0");
   await label("DAX measures").fill(

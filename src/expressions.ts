@@ -56,6 +56,33 @@ export function compileExpression(
     if (depth > 32) throw Error("Too many nested expressions");
     const t = tokens[i++];
     if (!t) throw Error("Expected a value");
+    // DAX variable bindings are expressions. The model resolver supplies the
+    // lexical environment so deferred arguments keep it across row contexts.
+    if (!scalar && t.toUpperCase() === "VAR") {
+      const bindings: Eval[] = [];
+      const used = new Set<string>();
+      while (true) {
+        const name = tokens[i++]?.toLowerCase();
+        if (
+          !/^(?:__)?[a-z][a-z0-9_]*$/.test(name || "") ||
+          ["var", "return", "true", "false"].includes(name) ||
+          tokens[i++] !== "="
+        )
+          throw Error("Expected VAR name = expression");
+        if (used.has(name)) throw Error("Duplicate variable " + name);
+        used.add(name);
+        const value = parse(0, depth + 1);
+        bindings.push(
+          Object.assign((f: Resolve) => value(f), { variable: name }),
+        );
+        if (tokens[i]?.toUpperCase() !== "VAR") break;
+        i++;
+      }
+      if (tokens[i++]?.toUpperCase() !== "RETURN")
+        throw Error("Expected RETURN after VAR");
+      bindings.push(parse(0, depth + 1));
+      return (f) => f("@let", bindings);
+    }
     if (t === "-" || t === "+") {
       const a = term(depth + 1);
       return (f) => (t === "-" ? -1 : 1) * unwrap(a(f));
