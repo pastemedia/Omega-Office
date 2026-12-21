@@ -1,4 +1,4 @@
-# Omega Office 0.92.0
+# Omega Office 0.93.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,22 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Worksheet macro copy and fill in Sheets 0.93
+
+In **Formulas → VBA worksheet macros**, preview the following procedure on a sheet with sales and costs in B and C and a second pair in F and G. Review the ten proposed changes before choosing **Apply macro**.
+
+```vb
+Sub Main()
+  Range("D2").Formula = "=B2-C2"
+  Range("D2:D6").FillDown
+  Range("D2:D6").Copy Destination:=Range("H2")
+End Sub
+```
+
+FillDown copies the top row through the range. FillUp, FillLeft and FillRight use the opposite edge from the direction of travel. Copy accepts a starting cell or a rectangle made of whole copies of the source. It snapshots overlapping ranges first. Relative A1 references move and absolute coordinates stay fixed. Rows(n), Columns(n), Formula and Formula2 reads also work, including two-dimensional formula arrays.
+
+Copy transfers cell contents, number formats and direct cell styling on the active worksheet. It leaves destination validation rules in place. It does not transfer comments, objects, row sizes or column widths. Clipboard-only Copy, merged ranges, structured references and cross-sheet formulas are unsupported. Recalculation follows Apply. Invalid destinations and out-of-bounds formula references cancel the preview.
 
 ## Paragraph pagination in Writer 0.92
 

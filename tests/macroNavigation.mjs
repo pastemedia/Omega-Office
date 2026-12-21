@@ -14,6 +14,104 @@ try {
   };
   const values = [["Amount", null, 11, 12], [15], [0], [], ["bad"]];
   const run = (code) => executeMacro(code, s, values).patch.cells;
+  const template = {
+    ...s,
+    cells: {
+      ...s.cells,
+      B2: '=IF(A2="A2",LOG10(A2),SUM($A2:B$3)+$Z$4+1E3+XFE1)',
+      B3: 10,
+      B4: 12,
+      D2: "=literal",
+      D3: 42,
+    },
+    styles: { B2: { fontWeight: "bold" }, E3: { color: "red" } },
+    formats: { B2: "0.00", D2: "@", E3: "0%" },
+  };
+  const original = structuredClone(template);
+  const copy = (code) => executeMacro(code, template, values).patch;
+  const filled = copy(`Sub Main()
+    Dim src As Range, formulas As Variant
+    Set src=Range("B2:B4")
+    With src
+      .FillDown
+      .Copy Destination:=Range("C2")
+    End With
+    formulas=Range("C2:C4").Formula
+    Range("G1").Value=formulas(3,1)
+    Range("G2").Value=Range("C3").Formula2
+    Range("D2:D3").Copy Range("E2:F5")
+    Range("H1").Value="A.Copy and .FillDown"
+  End Sub`);
+  assert.equal(
+    filled.cells.B4,
+    '=IF(A4="A2",LOG10(A4),SUM($A4:B$3)+$Z$4+1E3+XFE1)',
+  );
+  assert.equal(
+    filled.cells.C4,
+    '=IF(B4="A2",LOG10(B4),SUM($A4:C$3)+$Z$4+1E3+XFE1)',
+  );
+  assert.equal(filled.cells.G1, filled.cells.C4);
+  assert.equal(filled.cells.G2, filled.cells.C3);
+  assert.equal(filled.formats.G1, "@");
+  assert.equal(filled.formats.C4, "0.00");
+  assert.equal(filled.styles.C4.fontWeight, "bold");
+  assert.equal(filled.styles.E3, undefined);
+  assert.equal(filled.formats.E3, undefined);
+  assert.equal(filled.cells.F4, "=literal");
+  assert.equal(filled.formats.F4, "@");
+  assert.equal(filled.cells.F5, 42);
+  assert.equal(filled.cells.H1, "A.Copy and .FillDown");
+  const overlap = copy('Range("B3:B4").Copy Destination:=Range("B4")');
+  assert.deepEqual([overlap.cells.B4, overlap.cells.B5], [10, 12]);
+  const dirs = copy(`Range("H5").Formula="=SUM(H:H,5:5,$A:$B,$2:$3)"
+  Range("H3:H5").FillUp
+  Range("H3:J5").FillRight
+  Range("F3:H5").FillLeft
+  Call Range("H3:J5").Rows(2).Copy(Range("H8"))
+  Range("H3:J5").Columns(2).Copy Destination:=Cells(3,12)`);
+  assert.equal(dirs.cells.J3, "=SUM(J:J,3:3,$A:$B,$2:$3)");
+  assert.equal(dirs.cells.F4, "=SUM(F:F,4:4,$A:$B,$2:$3)");
+  assert.equal(dirs.cells.I8, "=SUM(I:I,8:8,$A:$B,$2:$3)");
+  assert.equal(dirs.cells.L5, "=SUM(L:L,5:5,$A:$B,$2:$3)");
+  for (const [statement, extra, error] of [
+    ['Range("B2").Copy', {}, /destination range/],
+    ['Range("B2:B3").Copy Range("F1:F3")', {}, /multiple/],
+    ['Range("B2").Copy Range("A1")', {}, /outside worksheet/],
+    ['Range("B3:B4").Copy Range("H2")', { locked: ["H3"] }, /Unlock/],
+    [
+      'Range("B3:B4").Copy Range("H2")',
+      { protect: { sheet: "1" } },
+      /Unprotect/,
+    ],
+    [
+      'Range("B3:B4").Copy Range("H2")',
+      { validations: { H3: { check: "Number", min: 1, max: 10 } } },
+      /Validation failed/,
+    ],
+    [
+      'Range("B2").Copy Range("G2")',
+      { cells: { ...template.cells, B2: "=Other!A2" } },
+      /local formula/,
+    ],
+    [
+      'Range("B2").Copy Range("D1")',
+      { cells: { ...template.cells, D1: undefined } },
+      /spill/,
+    ],
+  ])
+    assert.throws(
+      () =>
+        executeMacro(
+          'Range("J9").Value=5\n' + statement,
+          { ...template, ...extra },
+          values,
+        ),
+      error,
+    );
+  assert.deepEqual(template, original);
+  console.log(
+    "VBA overlap snapshots, four fill directions, mixed references, Formula arrays and rollback passed",
+  );
   const textOps = run(`Option Base 1
 Option Compare Text
 Sub Main()

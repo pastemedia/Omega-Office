@@ -427,6 +427,23 @@ End Sub`);
   await click("Apply macro");
   assert.equal(await label("N2").inputValue(), "");
   console.log("VBA dynamic range preview, apply and clear passed");
+  await editor.fill(`Sub Main()
+    Range("N2").Formula = "=$B2-$C2"
+    Range("N2:N6").FillDown
+    Range("N2:N6").Copy Destination:=Range("D2")
+  End Sub`);
+  await click("Preview macro");
+  await p.getByText("10 cells targeted",{exact:true}).waitFor();
+  assert.equal(await label("N6").inputValue(),"");
+  assert.equal(await label("D6").inputValue(),"");
+  await click("Apply macro");
+  for (const col of ["N","D"])
+    for(const [i,amount] of ["50","75","100","75","200"].entries())
+      assert.equal(await label(col+(i+2)).inputValue(),amount);
+  await editor.fill('Range("N2:N6").ClearContents\nRange("D2:D6").ClearContents');
+  await click("Preview macro");
+  await click("Apply macro");
+  console.log("VBA FillDown and Copy Destination preview, apply and recalculation passed");
   await editor.fill(`Dim amounts As Variant, r As Long, output() As Variant
 amounts = Range("B2:B6").Value2
 ReDim output(1 To 1, 1 To 1)

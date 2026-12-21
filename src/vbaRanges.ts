@@ -70,6 +70,15 @@ export function member(id: string, obj, args, read) {
     const [a, b] = args;
     if (id === ".offset") return region(r.x + (b ?? 0), r.y + (a ?? 0), w, h);
     if (id === ".resize") return region(r.x, r.y, b ?? w, a ?? h);
+    if (
+      (id === ".rows" || id === ".columns") &&
+      args.length === 1 &&
+      Number.isInteger(a) &&
+      a > 0
+    )
+      return id === ".rows"
+        ? region(r.x, r.y + a - 1, w, 1)
+        : region(r.x + a - 1, r.y, 1, h);
     if (id === ".cells") {
       if (
         !Number.isInteger(a) ||

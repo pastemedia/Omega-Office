@@ -1,3 +1,4 @@
+import { copyRange, localFormula } from "./vbaCopy";
 import { like, comparison, compareConstants, textFunctions } from "./vbaText";
 import {
   parseVbaDate,
@@ -209,6 +210,13 @@ export function executeMacro(source, s, values) {
       }
       if (id === ".end" && params?.length === 2)
         return nav.end(params[0], scalar(params[1]));
+      if ((id === ".formula" || id === ".formula2") && params.length === 1) {
+        const r = requireRange(params[0]);
+        const raw = (k, x, y) => cells[k] ?? read(k, x, y) ?? null;
+        return r.size === 1
+          ? raw(r.a, r.x, r.y)
+          : WorksheetArray.capture(r, raw, spend);
+      }
       if ((id === ".value" || id === ".value2") && params.length === 1) {
         const r = requireRange(params[0]);
         if (r.size === 1) return read(r.a, r.x, r.y) ?? null;
@@ -453,6 +461,37 @@ export function executeMacro(source, s, values) {
           }
         }
         i = j;
+        continue;
+      }
+      // Match statement methods only outside quoted VBA strings.
+      const method = line
+        .replace(/"(?:[^"]|"")*"/g, (text) => " ".repeat(text.length))
+        .match(/\.(Copy|FillDown|FillUp|FillLeft|FillRight)\b/i);
+      if (method) {
+        const target = line
+          .slice(0, method.index)
+          .replace(/^Call\s+/i, "")
+          .trim();
+        const operation = method[1].toLowerCase();
+        let args = line.slice(method.index + method[0].length).trim();
+        if (args.startsWith("(") && args.endsWith(")"))
+          args = args.slice(1, -1).trim();
+        if (operation === "copy") {
+          args = args.replace(/^Destination\s*:=\s*/i, "");
+          if (!args) throw Error("Supply a destination range for Copy");
+        } else if (args) throw Error("Fill methods take no arguments");
+        const src = target ? evaluate(target) : vars.get("@with")?.value;
+        copyRange(src, args ? evaluate(args) : null, operation, {
+          s,
+          cells,
+          styles,
+          formats,
+          values,
+          changed,
+          writes,
+          nav,
+          spend,
+        });
         continue;
       }
       const call = line.match(/^Call\s+(\w+)\s*(\(.*\))?$/i);
@@ -734,14 +773,7 @@ export function executeMacro(source, s, values) {
           formats[k] = v;
         } else {
           if (prop === "formula") {
-            if (
-              typeof v !== "string" ||
-              !v.startsWith("=") ||
-              /\[|\]|[!|]|https?:|\b(?:WEBSERVICE|HYPERLINK|DDE|RTD|CALL|EXEC)\s*\(/i.test(
-                v,
-              )
-            )
-              throw Error("Use a local formula");
+            localFormula(v);
             if (formats[k] === "@") delete formats[k];
           } else if (String(v).startsWith("=")) formats[k] = "@";
           setChecked(s, cells, k, v);
@@ -770,7 +802,8 @@ export function Macros({ s, values, change, notice }) {
       <summary>VBA worksheet macros</summary>
       <p>
         Preview text you trust on the active sheet. Supports Range, Cells, Set,
-        With, For Each, Offset, Resize, End, Rows.Count, Columns.Count, IsEmpty,
+        With, For Each, Offset, Resize, End, Copy Destination, FillDown, FillUp,
+        FillLeft, FillRight, Formula reads, Rows.Count, Columns.Count, IsEmpty,
         IsNumeric, two-dimensional Value and Value2 arrays, IsArray, LBound,
         UBound, Array, ReDim Preserve, Erase, WorksheetFunction aggregates,
         variables, Select Case, While…Wend, Do…Loop (While or Until), Exit Do,
