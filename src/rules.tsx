@@ -251,6 +251,7 @@ export function Inspector({
 export function InputCell({
   value,
   onWrite,
+  deferWrite = false,
   rule,
   notice,
   wrapped,
@@ -266,7 +267,7 @@ export function InputCell({
       value={draft ?? value}
       onChange={(e) => {
         const v = e.target.value;
-        if (rule?.check) {
+        if (deferWrite || rule?.check) {
           set(v);
         } else onWrite(v);
       }}

@@ -1,3 +1,4 @@
+import { tableEdits } from "./tableEdits.mjs";
 import JSZip from "jszip";
 import Excel from "exceljs";
 import fs from "node:fs";
@@ -568,6 +569,7 @@ export async function sheets27(p, dir, native) {
     "Native XLSX sparklines, print headings, gridlines and margins passed",
   );
   await home();
+  await tableEdits(p,dir,native);
   console.log("12 Excel database functions passed XLSX round trip");
   console.log("Excel regression and FREQUENCY round trip passed");
 }

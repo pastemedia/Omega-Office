@@ -116,7 +116,43 @@ export class TableReferences {
     )
       return this.reference(name, text.slice(name.length), origin);
   }
+  rename(
+    text: string,
+    origin: SimpleCellAddress,
+    table: string,
+    old: string,
+    title: string,
+  ) {
+    const target = this.tables.get(table.toLowerCase());
+    const local =
+      target &&
+      target.sheet === origin.sheet &&
+      inside(target.box, origin.col, origin.row);
+    const escaped = title.replace(/['#@\[\]]/g, (c) => "'" + c);
+    return this.rewrite(text, (name, spec) => {
+      if (name ? name.toLowerCase() !== table.toLowerCase() : !local)
+        return name + spec;
+      return (
+        name +
+        spec.replace(part, (token, value) => {
+          const row = value.startsWith("@");
+          const raw = row ? value.slice(1) : value;
+          if (raw.startsWith("#") || columnName(raw) !== old.toLowerCase())
+            return token;
+          return row ? "[@[" + escaped + "]]" : "[" + escaped + "]";
+        })
+      );
+    });
+  }
   expand(text: string, origin: SimpleCellAddress) {
+    return this.rewrite(text, (name, spec) =>
+      this.reference(name, spec, origin),
+    );
+  }
+  private rewrite(
+    text: string,
+    replace: (name: string, spec: string) => string,
+  ) {
     if (!this.tables.size || typeof text !== "string" || text[0] !== "=")
       return text;
     const tokens =
@@ -135,10 +171,9 @@ export class TableReferences {
       )
         continue;
       const stop = bracket ? this.end(text, pos) : pos;
-      if (stop < 0) return "=#REF!";
+      if (stop < 0) return text;
       out +=
-        text.slice(last, token.index) +
-        this.reference(name, text.slice(pos, stop), origin);
+        text.slice(last, token.index) + replace(name, text.slice(pos, stop));
       last = tokens.lastIndex = stop;
     }
     return out + text.slice(last);

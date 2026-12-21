@@ -475,6 +475,18 @@ export function calculator() {
     previous = [],
     result = [];
   return {
+    validTableFormula(value, idx, key) {
+      try {
+        const expanded = dynamic.tables.expand(value, address(idx, key));
+        return (
+          expanded !== value &&
+          !expanded.includes("#REF!") &&
+          h.validateFormula(expanded)
+        );
+      } catch {
+        return false;
+      }
+    },
     trace(idx, cell, dependents) {
       const read = (a) =>
         dependents ? h.getCellDependents(a) : h.getCellPrecedents(a);

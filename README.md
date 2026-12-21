@@ -1,4 +1,4 @@
-# Omega Office 0.85.0
+# Omega Office 0.86.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,13 +27,19 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Editing Excel tables in Sheets 0.86
+
+Enter a value in a blank row immediately beneath a table to extend the table by one row. Sheets copies consistent current-row formulas and available formats. Entering a current-row formula such as `=[@Qty]*[@Rate]` in a blank column fills the other data rows. You can replace a uniform calculated column by editing one formula. A manual override prevents automatic filling in that column.
+
+Changing a header through a single-cell edit updates direct table references throughout the workbook. Names must be nonempty and distinct. Text inside quotes, including an address passed as text to INDIRECT, stays unchanged. These automatic changes apply to single-cell edits on unprotected sheets. They skip occupied rows, merges, protected ranges, spill results and tables that would exceed 20,000 cells. Bulk pastes, ordinary A1 formula filling and totals rows are outside this feature.
+
 ## Excel table formulas in Sheets 0.85
 
 Select a header row and the data beneath it. Choose **Home → Format as Table**, enter a unique **Excel table name**, then choose **Format as Excel table**. Leaving the name blank creates the next available Table1, Table2 and so on. You can create multiple non-overlapping tables on a sheet. Removing a definition leaves the cells in place and can break formulas referring to that table.
 
 Use `=SUM(Orders[Amount])` for a column total, `=[@Qty]*[@[Unit price]]` for a calculation in one row, or `=SUM(Orders[[#Data],[Qty]:[Amount]])` for a span of columns. References also work across worksheets and inside INDIRECT. The calculator recognizes table names, #All, #Headers, #Data and #This Row. Export converts current-row shorthand to Excel's long form.
 
-Use header-based tables up to 20,000 cells. Totals rows, automatic table expansion, formula propagation and automatic updates to formula text when renaming headers remain unsupported. The worksheet calculator resolves table references. Separate tools such as Goal Seek may not.
+Use header-based tables up to 20,000 cells. The worksheet calculator resolves table references. Separate tools such as Goal Seek may not.
 
 ## Dynamic worksheet references in Sheets 0.84
 
