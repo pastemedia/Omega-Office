@@ -1,4 +1,4 @@
-# Omega Office 0.20.0
+# Omega Office 0.21.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -17,6 +17,12 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
 
+## What's new in 0.21
+
+- **Word tools → Revisions → Original Word changes** opens a separate DOCX. Check each author's name, date and change ID, then accept or reject individual simple insertions and deletions in body or table paragraphs. Save reviewed copy applies only those decisions to the selected file. Other changes remain in the package. This view does not merge edits from the current editor or manage moves, formatting history or header revisions. Keep originals and check for confidential metadata before distribution.
+- **Save original-layout copy** supports text replacements in plain Word paragraphs spanning multiple runs, including repeated paragraphs when the complete paragraph order matches. It preserves run properties and other package parts. Structural or formatting changes, unsupported XML and ambiguous matches can prevent saving. Check formatting at edit boundaries.
+- **Book layout → Linked text frames** lets you add a separate plain-text story of up to 50,000 UTF-16 units to an Omega project. Choose a page, drag a frame on the preview or enter position and dimensions in millimetres. Earlier and Later change reading order. A page beyond the manuscript creates extra pages. Check Preflight for possible overlaps. Manuscript text does not wrap around these overlays. Story overflow or invalid bounds disable book PDF export. Frames are specific to the book preview, project and book PDF. They are excluded from DOCX and saved master designs.
+
 ## What's new in 0.20
 
 ### Writer for Windows
@@ -24,13 +30,13 @@ For the portable version, extract the complete ZIP and run **Omega Office.exe**.
 All of these tools run locally, including when Microsoft Office is absent.
 
 1. In **Book layout → Edit pages**, click a highlighted plain paragraph. Edits flow across pages. Choose Finish editing to return to preview. Use the main editor to insert paragraphs, work with rich inline content, tables and graphics.
-2. **Word tools → Revisions → Save original-layout copy** asks for the original DOCX. It copies unchanged documents byte for byte. For supported edits it changes only document.xml, retaining the other package parts. Only unique single-run text replacements are accepted. Page settings come from the supplied original. Review hidden content, links and metadata before sharing. Use ordinary Export for changes that require rebuilding the document.
+2. **Word tools → Revisions → Save original-layout copy** asks for the original DOCX. It copies unchanged documents byte for byte. For supported edits it changes only document.xml, retaining the other package parts. Version 0.20 accepted only unique single-run text replacements. Page settings come from the supplied original. Review hidden content, links and metadata before sharing. Use ordinary Export for changes that require rebuilding the document.
 3. In **Typography & styles → Linked styles**, capture direct formatting from a paragraph or character selection. Choose a parent under Based on, save a named style and apply it to other selections. Saving the same name and kind updates its linked text and descendants. The Omega project retains the hierarchy. DOCX includes style definitions, references and the supported formatting. Import can flatten Word styles.
 4. **Table tools** adds formulas, border weight and nested tables. Select an empty result cell for Sum above, Sum left, Average above, Min above, Max above or Count above. Formulas operate on numeric cells and recalculate in Writer. Remove formula keeps the last result. DOCX exports Word formula fields. Check results after merging cells or reopening a converted file.
 5. **Word tools → Sections** sets restart numbers, formats and section headers. Apply settings updates a listed break. New-page sections work best for restarts. Book layout uses its own trim and margins.
 6. Click a picture to set wrap, text gap and DOCX position reference. Choose a left or right float for paragraph, margin or page anchors. Tight wrap uses an ellipse in Writer. Review positioning after conversion.
 7. In **Review**, track changes or compare with a file. Expand Compare blocks to inspect and accept or reject contiguous groups of changed paragraphs and tables, including formatting differences. Text revision export retains supported inline styling. It still requires matching paragraphs.
-8. **Book layout** saves reusable page designs in the current project, including trim, margins, facing headers and paper. Set Linked columns to two for automatic flow across equal-width columns. This does not provide arbitrary movable linked frames.
+8. **Book layout** saves reusable page designs in the current project, including trim, margins, facing headers and paper. Set Linked columns to two for automatic flow across equal-width columns. Use Linked text frames for a separate movable story.
 9. On Windows, choose RGB, CMYK, PDF/X-3 or PDF/A-2b in Book layout. Omega bundles the separate Ghostscript command-line tool and default ICC profiles. CMYK conversion uses a generic profile. Ask the printer to confirm the output condition and validate final files before production. Conformance depends on the document, fonts and graphics.
 
 The standalone scenario suite covers editing and reflow, masters, numbering, style inheritance, review, tables, PDF output and existing Sheets tools. Local Chromium also checks DOCX package preservation and exported XML. Run `node tests/desk.mjs` after building on Linux or `node tests/windows.mjs` after packaging on Windows.

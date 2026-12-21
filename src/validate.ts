@@ -41,6 +41,29 @@ export function validate(p) {
           (n) => Number.isFinite(n) && n >= 100 && n <= 450,
         ),
       );
+    if (d.book) {
+      const { boxes = [], story = "", storySize = 11 } = d.book;
+      valid(
+        Array.isArray(boxes) &&
+          boxes.length <= 64 &&
+          boxes.every(
+            (b) =>
+              Number.isInteger(b?.page) &&
+              b.page > 0 &&
+              b.page <= 200 &&
+              [b.x, b.y, b.w, b.h].every(
+                (n) => Number.isFinite(n) && n >= 0 && n <= 450,
+              ),
+          ),
+      );
+      valid(
+        typeof story === "string" &&
+          story.length <= 50000 &&
+          Number.isFinite(storySize) &&
+          storySize >= 6 &&
+          storySize <= 72,
+      );
+    }
     if (d.book?.templates)
       valid(
         Array.isArray(d.book.templates) &&
@@ -49,7 +72,8 @@ export function validate(p) {
               typeof t?.name === "string" &&
               t.settings &&
               typeof t.settings === "object" &&
-              !t.settings.templates,
+              !t.settings.templates &&
+              !["boxes", "story", "storySize"].some((k) => k in t.settings),
           ),
       );
     if (d.namedStyles)

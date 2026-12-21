@@ -1,3 +1,4 @@
+import { Frames, flowFrames, overlaps } from "./frames";
 import React, { useEffect, useRef, useState } from "react";
 import { manuscript, fallbacks, parse } from "./review";
 import { download } from "./model";
@@ -498,6 +499,8 @@ export function Book({ data, update, close, name, notice }) {
             if (turn === 1999) throw Error("Pagination limit reached");
           }
         }
+        const last = Math.max(0, ...(opts.boxes ?? []).map((b) => b.page));
+        while (count < last) page();
         return count;
       }
       if (data.toc) {
@@ -556,7 +559,14 @@ export function Book({ data, update, close, name, notice }) {
         }
       }
       set(count + " pages · " + width + " × " + height + " mm");
+      const frameError = flowFrames(host, opts, width, height, patch);
       const issues = [];
+      if (overlaps(host))
+        issues.push("Check frame overlap with page content or other frames");
+      if (frameError) {
+        issues.push(frameError);
+        set(frameError);
+      }
       const low = Array.from(host.querySelectorAll("img")).filter(
         (img) =>
           img.clientWidth && (img.naturalWidth * 96) / img.clientWidth < 250,
@@ -573,7 +583,7 @@ export function Book({ data, update, close, name, notice }) {
       if (opts.booklet && count % 4)
         issues.push(4 - (count % 4) + " blank page(s) added for folding");
       check(issues);
-      enable(true);
+      enable(!frameError);
     }
     compose().catch((err) => {
       if (active) set(String(err));
@@ -748,6 +758,12 @@ export function Book({ data, update, close, name, notice }) {
               printer or archive.
             </small>
           )}
+          <style>
+            {
+              "@media screen {.storyFrame {outline:1px dashed #3982ca;cursor:move}}"
+            }
+          </style>
+          <Frames {...{ opts, patch, width, height }} />
           <h3>Facing pages</h3>
           <label>
             Linked columns
@@ -891,7 +907,7 @@ export function Book({ data, update, close, name, notice }) {
           <button
             disabled={!masterName.trim()}
             onClick={() => {
-              const { templates, ...settings } = opts;
+              const { templates, boxes, story, storySize, ...settings } = opts;
               patch({
                 templates: [
                   ...masters.filter((t) => t.name !== masterName.trim()),

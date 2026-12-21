@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { parse } from "./review";
 import { download } from "./model";
-import JSZip from "jszip";
+import { patchText } from "./nativeWord";
 import { diffArrays } from "diff";
 
 export function recalc(root: HTMLElement) {
@@ -259,8 +259,6 @@ export function BlockReview({ data, revise }) {
     </details>
   ) : null;
 }
-// Only patch a uniquely identified single-run replacement. Refuse ambiguity or
-// structural changes instead of silently reserializing other Office content.
 export async function originalCopy(file, data) {
   const { openFile } = await import("./files");
   const source = await openFile(file);
@@ -270,54 +268,5 @@ export async function originalCopy(file, data) {
     after = parse(data.html);
   if (before.innerHTML === after.innerHTML)
     return download("Copy " + file.name, file);
-  const zip = await JSZip.loadAsync(file);
-  if (
-    Object.keys(zip.files).some((k) =>
-      /^_xmlsignatures|vbaProject\.bin$/i.test(k),
-    )
-  )
-    throw Error("Signed or macro-enabled file. Keep the original.");
-  const xml = new DOMParser().parseFromString(
-    await zip.file("word/document.xml").async("string"),
-    "text/xml",
-  );
-  const texts = Array.from(xml.getElementsByTagNameNS("*", "t")).filter(
-    (t) => t.prefix === "w" && !t.closest("del"),
-  );
-  const nodes = (root) => {
-    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT),
-      list = [];
-    while (w.nextNode()) list.push(w.currentNode);
-    return list;
-  };
-  const a = nodes(before),
-    b = nodes(after);
-  const fail = () => {
-    throw Error(
-      "Only unique, single-run text replacements are supported. Use Edit a copy for other changes.",
-    );
-  };
-  if (a.length !== b.length) fail();
-  const replacements = new Map<Element, string>();
-  for (let i = 0; i < a.length; i++) {
-    if (a[i].data === b[i].data) continue;
-    const found = texts.filter((t) => t.textContent === a[i].data);
-    if (found.length !== 1 || replacements.has(found[0])) fail();
-    replacements.set(found[0], b[i].data);
-    a[i].data = b[i].data;
-  }
-  if (before.innerHTML !== after.innerHTML || !replacements.size) fail();
-  for (const [node, text] of replacements) {
-    node.textContent = text;
-    node.setAttributeNS(
-      "http://www.w3.org/XML/1998/namespace",
-      "xml:space",
-      "preserve",
-    );
-  }
-  zip.file("word/document.xml", new XMLSerializer().serializeToString(xml));
-  await download(
-    "Copy " + file.name,
-    await zip.generateAsync({ type: "blob", compression: "DEFLATE" }),
-  );
+  await patchText(file, before, after);
 }

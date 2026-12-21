@@ -129,6 +129,11 @@ await run(async (p, app) => {
       throw Error("Microsoft Office integration disabled for standalone tests");
     });
   });
+  await app.evaluate(({ dialog }, dir) => {
+    dialog.showSaveDialog = async (_, options) => ({
+      filePath: dir + "\\" + options.defaultPath,
+    });
+  }, profile);
   await scenarios(p, profile, true);
   // Test-only download. The packaged reader has no dependency on the network.
   const sample = await fetch(

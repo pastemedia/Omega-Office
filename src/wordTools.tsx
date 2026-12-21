@@ -1,3 +1,4 @@
+import { NativeChanges } from "./nativeWord";
 import { originalCopy } from "./writerPlus";
 import { Paragraphs } from "./paragraphs";
 import { Pilcrow } from "lucide-react";
@@ -578,11 +579,12 @@ export function WordTools({
       )}
       {mode === "Revisions" && (
         <>
+          <NativeChanges notice={notice} />
           <h3>Preserve original DOCX</h3>
           <small>
-            Select the trusted original to save a copy with unique single-run
-            text edits only. Layout settings come from the original. Hidden
-            data, links and revision history remain.
+            Select the trusted original to save a copy with text edits in
+            matching plain paragraphs. Layout settings come from the original.
+            Hidden data, links and revision history remain.
           </small>
           <label className="pick">
             Save original-layout copy
