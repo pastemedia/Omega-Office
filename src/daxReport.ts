@@ -1,3 +1,4 @@
+import { modelCells } from "./modelCatalog";
 import { periodNames, periodBounds, dateIndex } from "./daxPeriods";
 import { calendar, calendarNames, dayNumber } from "./daxCalendar";
 import { setOperation } from "./daxSets";
@@ -12,12 +13,12 @@ export function table(data, values, name, ref) {
     idx < 0 ||
     data[idx].modelReport ||
     !r ||
-    r.size > 50000 ||
+    r.size > modelCells ||
     r.y === r.bottom ||
     r.right - r.x > 99
   )
     throw Error(
-      "Choose a source with headers and up to 50,000 cells in 100 columns.",
+      "Choose a source with headers and up to 100,000 cells in 100 columns.",
     );
   const read = (y) =>
     Array.from(

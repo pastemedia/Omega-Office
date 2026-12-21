@@ -1,3 +1,5 @@
+import { verifySupplier } from "./modelSnapshot.mjs";
+import "./modelCatalog.mjs";
 import { preparePreview } from "./previewPackage.mjs";
 import { execFileSync } from "node:child_process";
 import "./office-launch.mjs";
@@ -303,6 +305,23 @@ await run(async (p, app) => {
   console.log(
     "Native Excel Power Pivot binary decoded offline using bundled reader, 500 rows and measure metadata verified",
   );
+  await p
+    .getByRole("dialog", { name: "Data model" })
+    .getByText("Cancel", { exact: true })
+    .click();
+  await p.getByTitle("Home", { exact: true }).click();
+  const supplier = await fetch(
+    "https://raw.githubusercontent.com/Hugoberry/pbixray/9a43a221bb36eac5b6dc256eb0cf22ac1fc93f12/data/Supplier%20Quality%20Analysis%20Sample-no-PV.xlsx",
+  );
+  assert.ok(supplier.ok);
+  const supplierData = Buffer.from(await supplier.arrayBuffer());
+  assert.equal(
+    createHash("sha256").update(supplierData).digest("hex"),
+    "0bf6079ea5345f31ba186bf7cfdf8db79cd2f8b673a9065919615583803ec43a",
+  );
+  writeFileSync(fixture, supplierData);
+  await p.getByText("Import Power Pivot", { exact: true }).click();
+  await verifySupplier(p);
   assert.equal(
     await app.evaluate(() => !!globalThis.officeLaunchAttempted),
     false,

@@ -1,3 +1,4 @@
+import { modelCells } from "./modelCatalog";
 import { tracks } from "./writerColumns";
 import { soundData } from "./transitionSound";
 import { starts } from "./animationSchedule";
@@ -255,6 +256,35 @@ export function validate(p) {
         valid(
           typeof s.macroSource === "string" && s.macroSource.length <= 16000,
         );
+      if (s.modelCatalog != null) {
+        const { links, measures } = s.modelCatalog;
+        valid(
+          Array.isArray(links) &&
+            links.length <= 256 &&
+            links.every(
+              (link) =>
+                typeof link?.related === "string" &&
+                typeof link.relatedRef === "string" &&
+                rectangle(link.relatedRef)?.size <= modelCells &&
+                [link.many, link.one, link.group].every(
+                  (k) => Number.isInteger(k) && k >= 0 && k < 100,
+                ),
+            ),
+        );
+        valid(
+          Array.isArray(measures) &&
+            measures.length <= 512 &&
+            measures.every(
+              (m) =>
+                typeof m?.name === "string" &&
+                m.name.length <= 256 &&
+                !/[=\r\n\[\]]/.test(m.name) &&
+                typeof m.formula === "string" &&
+                m.formula.length <= 6000 &&
+                typeof m.inferred === "boolean",
+            ),
+        );
+      }
       if (s.modelReport) {
         const m = s.modelReport;
         valid(
@@ -270,7 +300,7 @@ export function validate(p) {
             (!m.secondary ||
               (typeof m.secondary === "string" &&
                 typeof m.secondaryRef === "string" &&
-                rectangle(m.secondaryRef)?.size <= 50000 &&
+                rectangle(m.secondaryRef)?.size <= modelCells &&
                 [m.one2, m.many2].every(
                   (k) => Number.isInteger(k) && k >= 0 && k < 100,
                 ))) &&
@@ -281,8 +311,8 @@ export function validate(p) {
             ["many", "one", "group"].every(
               (k) => Number.isInteger(m[k]) && m[k] >= 0 && m[k] < 100,
             ) &&
-            rectangle(m.ref)?.size <= 50000 &&
-            (!m.related || rectangle(m.relatedRef)?.size <= 50000),
+            rectangle(m.ref)?.size <= modelCells &&
+            (!m.related || rectangle(m.relatedRef)?.size <= modelCells),
         );
       }
       if (s.query)

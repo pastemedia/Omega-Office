@@ -1,3 +1,4 @@
+import { importCatalog } from "./modelCatalog";
 import React, { useState } from "react";
 import { Database } from "lucide-react";
 import { letter } from "./coordinates";
@@ -37,70 +38,7 @@ export function makeWorkbook({ name, tables }) {
     );
     return s;
   });
-  const links = tables.find(
-    (t) => t.kind === "metadata" && t.name === "Relationships",
-  );
-  if (links)
-    for (const row of links.rows) {
-      const get = (k) => row[links.headers.indexOf(k)];
-      const src = sources.get(get("FromTableName")),
-        dst = sources.get(get("ToTableName"));
-      if (
-        !src ||
-        !dst ||
-        !get("IsActive") ||
-        get("Cardinality") !== "M:1" ||
-        src === dst
-      )
-        continue;
-      const many = src.headers.indexOf(get("FromColumnName")),
-        one = dst.headers.indexOf(get("ToColumnName"));
-      if (
-        many < 0 ||
-        one < 0 ||
-        [src, dst].some(
-          (t) =>
-            t.headers.length > 100 ||
-            !t.rows.length ||
-            (t.rows.length + 1) * t.headers.length > 50000,
-        )
-      )
-        continue;
-      const preset = (src.s.importedLinks ??= { ref: src.ref });
-      if (!preset.related)
-        Object.assign(preset, {
-          related: dst.s.name,
-          relatedRef: dst.ref,
-          one,
-          many,
-          group:
-            dst.headers.findIndex(
-              (_, i) => i !== one && typeof dst.rows[0]?.[i] === "string",
-            ) === -1
-              ? one
-              : dst.headers.findIndex(
-                  (_, i) => i !== one && typeof dst.rows[0]?.[i] === "string",
-                ),
-        });
-      else if (!preset.secondary && preset.related !== dst.s.name)
-        Object.assign(preset, {
-          secondary: dst.s.name,
-          secondaryRef: dst.ref,
-          one2: one,
-          many2: many,
-        });
-    }
-  for (const { s, ref, headers, rows } of sources.values()) {
-    if (
-      headers.length <= 100 &&
-      rows.length &&
-      (rows.length + 1) * headers.length <= 50000
-    ) {
-      s.importedLinks ??= { ref };
-      s.importedLinks.measures =
-        "Rows = COUNTROWS('" + s.name.replaceAll("'", "''") + "')";
-    }
-  }
+  importCatalog(tables, sources);
   return project(1, name + " · Data model", sheets);
 }
 export function ImportModel({ open, notice }) {

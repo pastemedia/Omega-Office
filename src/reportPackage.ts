@@ -1,3 +1,4 @@
+import { modelCells } from "./modelCatalog";
 import type JSZip from "jszip";
 import { rectangle } from "./ranges";
 
@@ -26,7 +27,7 @@ function definition(raw: any, target: string, names: Set<string>) {
     const area = typeof ref === "string" && ref.length <= 24 && rectangle(ref);
     check(
       area &&
-        area.size <= 50000 &&
+        area.size <= modelCells &&
         area.y < area.bottom &&
         area.right - area.x < 100,
     );

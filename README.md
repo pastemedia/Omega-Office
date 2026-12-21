@@ -1,4 +1,4 @@
-# Omega Office 0.75.0
+# Omega Office 0.76.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,14 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Power Pivot report setup in Sheets 0.76
+
+Select **Home → Import Power Pivot**, choose a trusted workbook, open a source table and choose **Data → Data model**. Select **Related table** or **Second lookup** to fill the matching keys and ranges from active many-to-one relationships. A report uses up to two lookups at once. When several links lead to the same table, the first matching pair is suggested. Check the key fields before creating the report.
+
+Review an **Imported measure**, then choose **Add to preview**. Sheets adds referenced measures from the same table first. It preserves existing report definitions and rejects circular references. For recognized built-in counts with empty source expressions, Sheets labels its suggested COUNTROWS calculation. The original metadata stays on separate worksheets. Unsupported DAX can be edited in the preview before creating the report.
+
+The picker supports up to 256 eligible relationships and 512 measure candidates per source, with source expressions up to 2,048 characters. Each report supports 12 measures totaling up to 6,000 characters. Save an Omega project to retain the choices, or use **XLSX with Omega reports** to keep the selected report settings and editable measures. The original binary model remains read-only.
 
 ## DAX date windows in Sheets 0.75
 
@@ -447,7 +455,7 @@ Stored tables open as worksheets. Additional sheets list relationships, measures
 
 This is a read-only snapshot of stored data. Changing sheets never writes back into the original binary model. Existing DAX definitions are available for review. Omega does not automatically execute them, refresh external connections or recreate the original PivotTables. Save the imported project locally with appropriate privacy controls. A workbook can contain hidden model data.
 
-Supported imports have up to 64 tables, 512 columns per table, 250,000 cells including metadata and 24 MB of decoded JSON. The workbook and model stream must each be under 256 MB. Unsupported, malformed, password-protected or oversized models may fail. The reader times out after 90 seconds. Interactive model reports keep their existing 50,000-cell per range limit.
+Supported imports have up to 64 tables, 512 columns per table, 250,000 cells including metadata and 24 MB of decoded JSON. The workbook and model stream must each be under 256 MB. Unsupported, malformed, password-protected or oversized models may fail. The reader times out after 90 seconds. Interactive reports accept 100,000 cells per source or lookup range. Output is limited to 50,000 cells.
 
 ### Standalone editing
 
@@ -584,7 +592,7 @@ Spent total = SUM([Spent])
 Utilization = DIVIDE([Spent total], [Total], 0)
 ```
 
-Choose **Create report**. Reopen **Data → Edit data model** on the report tab to recalculate after source changes. Totals evaluate against all input rows. Measures can use earlier measures, arithmetic, SUM, MIN, MAX, AVERAGE, COUNT, COUNTA, COUNTBLANK, COUNTROWS, DISTINCTCOUNT and DIVIDE. Limits are 50,000 cells per source range, 100 columns, 2,000 groups and 12 measures. Definitions persist in Omega projects. XLSX receives worksheet results. This local model does not import or author native Power Pivot models, support the full DAX language, or run Power Query connections.
+Choose **Create report**. Reopen **Data → Edit data model** on the report tab to recalculate after source changes. Totals evaluate against all input rows. Measures can use earlier measures, arithmetic, SUM, MIN, MAX, AVERAGE, COUNT, COUNTA, COUNTBLANK, COUNTROWS, DISTINCTCOUNT and DIVIDE. Limits are 100,000 cells per source range, 100 columns, 2,000 groups and 12 measures. Definitions persist in Omega projects. XLSX receives worksheet results. Native Power Pivot import is a snapshot. Native model authoring, complete DAX and live Power Query connections remain unsupported.
 
 ### Pagination and formulas
 

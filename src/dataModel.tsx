@@ -1,3 +1,4 @@
+import { withMeasure } from "./modelCatalog";
 import React, { useState } from "react";
 import { norm, table, report } from "./daxReport";
 export { report };
@@ -22,6 +23,36 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
     },
   );
   const patch = (o) => set({ ...cfg, ...o });
+  const catalog = data.find((t) => t.name === cfg.source)?.modelCatalog;
+  const [choice, choose] = useState(0);
+  const [message, warn] = useState("");
+  const available = catalog?.measures ?? [];
+  const selected = available[choice];
+  const links = (catalog?.links ?? []).filter((link) =>
+    data.some((t) => t.name === link.related && !t.modelReport),
+  );
+  function primary(related: string) {
+    const link = links.find((item) => item.related === related);
+    patch({
+      related,
+      relatedRef: link?.relatedRef ?? "A1:B10",
+      group: link?.group ?? 0,
+      one: link?.one ?? 0,
+      many: link?.many ?? 0,
+      secondary: "",
+      split: cfg.split >= 100 ? -1 : cfg.split,
+    });
+  }
+  function secondary(secondary: string) {
+    const link = links.find((item) => item.related === secondary);
+    patch({
+      secondary,
+      secondaryRef: link?.relatedRef ?? "A1:B10",
+      one2: link?.one ?? 0,
+      many2: link?.many ?? 0,
+      split: cfg.split >= 100 ? -1 : cfg.split,
+    });
+  }
   const values = React.useMemo(() => calculate(data), [data]);
   function fields(sheet, r) {
     try {
@@ -133,6 +164,12 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
         className="dialog queryBox"
       >
         <h2>Data model</h2>
+        {links.length > 0 && (
+          <small>
+            {links.length} imported relationships · Select a related table or
+            second lookup to fill its keys and range.
+          </small>
+        )}
         <div className="line10">
           <strong>{cfg.source}</strong>
           <input
@@ -145,15 +182,7 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
             <select
               aria-label="Related table"
               value={cfg.related}
-              onChange={(e) =>
-                patch({
-                  related: e.target.value,
-                  group: 0,
-                  one: 0,
-                  secondary: "",
-                  split: cfg.split >= 100 ? -1 : cfg.split,
-                })
-              }
+              onChange={(e) => primary(e.target.value)}
             >
               <option value="">None</option>
               {data
@@ -208,15 +237,7 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
               <select
                 aria-label="Second lookup"
                 value={cfg.secondary ?? ""}
-                onChange={(e) =>
-                  patch({
-                    secondary: e.target.value,
-                    secondaryRef: "A1:B10",
-                    one2: 0,
-                    many2: 0,
-                    split: cfg.split >= 100 ? -1 : cfg.split,
-                  })
-                }
+                onChange={(e) => secondary(e.target.value)}
               >
                 <option value="">None</option>
                 {data
@@ -305,6 +326,57 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           TOTALYTD(SUM([Amount]), [Date]) with CALCULATE(SUM([Amount]),
           PREVIOUSMONTH([Date])).
         </small>
+        {selected && (
+          <div>
+            <div className="line10">
+              <label>
+                Imported measure
+                <select
+                  aria-label="Imported measure"
+                  value={choice}
+                  onChange={(e) => {
+                    choose(+e.target.value);
+                    warn("");
+                  }}
+                >
+                  {available.map((m, i) => (
+                    <option key={i} value={i}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                onClick={() => {
+                  try {
+                    patch({
+                      measures: withMeasure(cfg.measures, available, choice),
+                    });
+                    warn("");
+                  } catch (e) {
+                    warn(e.message);
+                  }
+                }}
+              >
+                Add to preview
+              </button>
+            </div>
+            <small
+              style={{
+                display: "block",
+                overflowWrap: "anywhere",
+                maxHeight: 72,
+                overflow: "auto",
+              }}
+            >
+              {selected.inferred
+                ? "Suggested row count (empty source expression) · "
+                : ""}
+              {selected.formula}
+            </small>
+            {message && <small role="alert">{message}</small>}
+          </div>
+        )}
         <textarea
           style={{
             width: "100%",
