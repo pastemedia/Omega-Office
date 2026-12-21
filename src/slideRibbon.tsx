@@ -1,3 +1,4 @@
+import { soundNames, encodeWave, wavPrefix, wavLimit } from "./transitionSound";
 import { starts } from "./animationSchedule";
 import { entrances } from "./entrances";
 import { Recorder } from "./recorder";
@@ -174,6 +175,10 @@ export function SlideRibbon(p) {
     [scope, setScope] = useState(false),
     [start, setStart] = useState(0),
     [paint, brush] = useState(null);
+  const waveInput = React.useRef<HTMLInputElement>(null);
+  const customSound =
+    typeof s.transitionSound === "string" &&
+    s.transitionSound.startsWith(wavPrefix);
   const resolved = p.timing[n];
   const text = item && !item.shape && !item.src;
   const patch = (o) => item && edit(n, o);
@@ -733,6 +738,71 @@ export function SlideRibbon(p) {
                 <Group name="Timing">
                   <div className="prStack">
                     <select
+                      aria-label="Transition sound"
+                      title="Transition sound"
+                      value={customSound ? "Custom" : s.transitionSound || ""}
+                      onChange={(e) => {
+                        const sound = e.target.value;
+                        if (sound === "Choose") waveInput.current?.click();
+                        else
+                          change({
+                            transitionSound: sound,
+                            soundLoop:
+                              !!sound && sound !== "Stop" && !!s.soundLoop,
+                          });
+                      }}
+                    >
+                      <option value="">No sound</option>
+                      {soundNames.map((v) => (
+                        <option key={v}>{v}</option>
+                      ))}
+                      {customSound && (
+                        <option value="Custom">Custom WAV</option>
+                      )}
+                      <option value="Stop">Stop previous</option>
+                      <option value="Choose">Choose WAV…</option>
+                    </select>
+                    <input
+                      hidden
+                      type="file"
+                      accept=".wav,audio/wav"
+                      aria-label="Import transition WAV"
+                      ref={waveInput}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        try {
+                          const sound =
+                            file.size <= wavLimit &&
+                            encodeWave(
+                              new Uint8Array(await file.arrayBuffer()),
+                            );
+                          if (!sound) throw Error();
+                          change({ transitionSound: sound });
+                        } catch {
+                          notice(
+                            "Choose a mono or stereo PCM WAV up to 1 MiB.",
+                          );
+                        }
+                      }}
+                    />
+                    <label title="Loop until another sound or a stop action">
+                      <input
+                        type="checkbox"
+                        checked={!!s.soundLoop}
+                        disabled={
+                          !s.transitionSound || s.transitionSound === "Stop"
+                        }
+                        onChange={(e) =>
+                          change({ soundLoop: e.target.checked })
+                        }
+                      />
+                      Loop sound
+                    </label>
+                  </div>
+                  <div className="prStack">
+                    <select
                       aria-label="Effect options"
                       title="Effect options"
                       disabled={!options.length}
@@ -795,6 +865,8 @@ export function SlideRibbon(p) {
                         ...a,
                         transition: s.transition || "Fade",
                         transitionOption: s.transitionOption,
+                        transitionSound: s.transitionSound,
+                        soundLoop: !!s.soundLoop,
                         speed: s.speed ?? 0.8,
                         advanceSeconds: s.advanceSeconds || 0,
                         advanceClick: s.advanceClick !== false,

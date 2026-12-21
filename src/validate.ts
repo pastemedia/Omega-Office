@@ -1,3 +1,4 @@
+import { soundData } from "./transitionSound";
 import { starts } from "./animationSchedule";
 import { validSpark } from "./sparklines";
 import { props } from "./styleLinks";
@@ -342,6 +343,13 @@ export function validate(p) {
             slide.advanceSeconds >= 0 &&
             slide.advanceSeconds <= 3600),
       );
+      valid(
+        slide.transitionSound == null ||
+          slide.transitionSound === "" ||
+          slide.transitionSound === "Stop" ||
+          !!soundData(slide.transitionSound),
+      );
+      valid(slide.soundLoop == null || typeof slide.soundLoop === "boolean");
       if (slide.master)
         valid(
           (!slide.master.background ||

@@ -1,3 +1,4 @@
+import { soundData } from "./transitionSound";
 import { schedule } from "./animationSchedule";
 import { entrances } from "./entrances";
 import { revealTiles, optionFor, transitionStyle } from "./transitions";
@@ -2029,6 +2030,31 @@ export function Slides({
     [show, play] = useState(false),
     [panel, toggle] = useState(true);
   const item = s.items[n];
+  const soundtrack = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    const audio = soundtrack.current;
+    if (!show || !audio || !s.transitionSound) return;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+    const source = soundData(s.transitionSound);
+    if (!source) return;
+    audio.src = source;
+    audio.loop = !!s.soundLoop;
+    audio.play().catch((error) => {
+      if (error.name !== "AbortError")
+        notice("Transition sound could not play.");
+    });
+  }, [show, idx]);
+  useEffect(() => {
+    if (!show) return;
+    const audio = soundtrack.current;
+    return () => {
+      audio?.pause();
+      audio?.removeAttribute("src");
+      audio?.load();
+    };
+  }, [show]);
   useEffect(() => {
     if (show && speaker) {
       const snapshot = (a) =>
@@ -2336,6 +2362,8 @@ export function Slides({
                     ...a,
                     transition: s.transition || "Fade",
                     transitionOption: s.transitionOption,
+                    transitionSound: s.transitionSound,
+                    soundLoop: !!s.soundLoop,
                     speed: s.speed ?? 0.8,
                     advanceSeconds: s.advanceSeconds || 0,
                     advanceClick: s.advanceClick !== false,
@@ -2578,6 +2606,7 @@ export function Slides({
       </div>
       {show && (
         <div className="present" onClick={() => nextCue(true)}>
+          <audio ref={soundtrack} hidden />
           <SlideView
             key={idx}
             s={playback}

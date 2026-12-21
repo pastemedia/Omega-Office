@@ -1,4 +1,4 @@
-# Omega Office 0.64.0
+# Omega Office 0.65.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,10 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Transition sounds in Slides
+
+Under **Transitions → Timing**, choose Chime, Bell, Pop or a local mono or stereo PCM WAV up to 1 MiB. Preview plays the cue when the slide opens. Loop sound continues across silent slides until another sound starts, Stop previous is encountered or the show ends. Apply to all copies sound and timing. PPTX embeds WAV audio and standard transition sound actions. Remote audio and compressed WAV formats are unsupported. Video export uses its own audio track. Move reopens as Move in Omega Slides and uses a Fade fallback in other viewers.
 
 ## Linked animation starts in 0.56
 

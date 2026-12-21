@@ -1,3 +1,4 @@
+import { addSound, readSound } from "./transitionSound";
 import { readTransition, transitionXml } from "./transitions";
 import { readSlideTiming, addSlideTiming } from "./pptxTiming";
 import { sheetImages } from "./sheetPictures";
@@ -110,16 +111,16 @@ async function readSlides(file: File) {
   const attr = (e: any, k: string) => e?.getAttribute(k);
   const rels = async (p: string) =>
     Object.fromEntries(
-      tags(await xml(p), "Relationship").map((e) => [
-        attr(e, "Id"),
-        attr(e, "Target"),
-      ]),
+      tags(await xml(p), "Relationship")
+        .filter((e) => e.getAttribute("TargetMode") !== "External")
+        .map((e) => [attr(e, "Id"), attr(e, "Target")]),
     );
   let pres = await xml("ppt/presentation.xml"),
     size = tags(pres, "sldSz")[0],
     sx = 960 / +attr(size, "cx"),
     sy = 540 / +attr(size, "cy");
   const order = await rels("ppt/_rels/presentation.xml.rels");
+  const soundCache = new Map<string, string>();
   const slides = [];
   for (const id of tags(pres, "sldId")) {
     let path = order[attr(id, "r:id")].replace(/^\/ppt\//, "");
@@ -194,7 +195,11 @@ async function readSlides(file: File) {
     }
     readSlideTiming(doc, targets);
     const transition = tags(doc, "transition")[0];
-    Object.assign(s, readTransition(transition));
+    Object.assign(
+      s,
+      readTransition(transition),
+      await readSound(transition, links, zip, soundCache),
+    );
     const notes = Object.values(links).find(
       (v) => typeof v === "string" && v.includes("/notesSlides/"),
     );
@@ -1742,6 +1747,7 @@ export async function output(
     const archive = await JSZip.loadAsync(
       (await deck.write({ outputType: "arraybuffer" })) as ArrayBuffer,
     );
+    const soundCache = new Map<string, string>();
     for (let i = 0; i < d.length; i++) {
       const path = "ppt/slides/slide" + (i + 1) + ".xml";
       const xml = addSlideTiming(
@@ -1753,7 +1759,11 @@ export async function output(
         path,
         xml.replace(
           /(<\/p:clrMapOvr>|<p:clrMapOvr[^>]*\/>)/,
-          "$1" + transitionXml(d[i]),
+          "$1" +
+            transitionXml(
+              d[i],
+              await addSound(archive, i + 1, d[i], soundCache),
+            ),
         ),
       );
     }

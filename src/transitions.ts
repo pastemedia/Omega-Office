@@ -146,9 +146,11 @@ const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 export function readTransition(node?: Element) {
   const tag = node?.firstElementChild?.localName;
   const transition =
-    tag === "zoom" && node.getAttributeNS(omega, "effect") === "Box"
-      ? "Box"
-      : (transitions.find((name) => effects.get(name) === tag) ?? "None");
+    tag === "fade" && node.getAttributeNS(omega, "effect") === "Move"
+      ? "Move"
+      : tag === "zoom" && node.getAttributeNS(omega, "effect") === "Box"
+        ? "Box"
+        : (transitions.find((name) => effects.get(name) === tag) ?? "None");
   if (!node) return { transition };
   const ms = Number(node.getAttributeNS(p14, "dur"));
   const advance = Number(node.getAttribute("advTm"));
@@ -168,19 +170,17 @@ export function readTransition(node?: Element) {
     advanceClick: !["0", "false"].includes(node.getAttribute("advClick")),
   };
 }
-export function transitionXml({
-  transition,
-  transitionOption,
-  speed,
-  advanceSeconds,
-  advanceClick,
-}) {
+export function transitionXml(
+  { transition, transitionOption, speed, advanceSeconds, advanceClick },
+  sound = "",
+) {
   // Older Omega decks can still contain p:box. Write only standard effects.
   const box = transition === "Box";
   const effect = box ? "zoom" : (effects.get(transition) ?? "fade");
-  const extension = box
-    ? `xmlns:omega="${omega}" mc:Ignorable="p14 omega" omega:effect="Box"`
-    : 'mc:Ignorable="p14"';
+  const extension =
+    box || transition === "Move"
+      ? `xmlns:omega="${omega}" mc:Ignorable="p14 omega" omega:effect="${box ? "Box" : "Move"}"`
+      : 'mc:Ignorable="p14"';
   const ms = Number.isFinite(speed)
     ? Math.max(100, Math.min(10000, Math.round(speed * 1000)))
     : 800;
@@ -189,7 +189,7 @@ export function transitionXml({
   const timing =
     advance >= 100 && advance <= 3600000 ? ' advTm="' + advance + '"' : "";
   const click = advanceClick === false ? ' advClick="0"' : "";
-  return `<p:transition spd="${spd}"${timing}${click} xmlns:mc="${mc}" xmlns:p14="${p14}" ${extension} p14:dur="${ms}"><p:${effect}${optionXml(transition ?? "Fade", transitionOption)}/></p:transition>`;
+  return `<p:transition spd="${spd}"${timing}${click} xmlns:mc="${mc}" xmlns:p14="${p14}" ${extension} p14:dur="${ms}"><p:${effect}${optionXml(transition ?? "Fade", transitionOption)}/>${sound}</p:transition>`;
 }
 
 // Each rectangle returns to the origin along the same line. This gives one

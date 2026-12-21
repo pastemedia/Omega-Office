@@ -167,6 +167,8 @@ export async function coverage39(p, dir, native) {
   await label("Duration seconds").fill("1.7");
   await label("Effect options").selectOption("horz-in");
   await label("On mouse click").uncheck();
+  await label("Transition sound").selectOption("Chime");
+  await label("Loop sound").check();
   await click("Apply timing and transition to all");
   await p.locator(".prNav nav").getByText("Home", { exact: true }).click();
   await p.locator(".slides .item").first().click();
@@ -258,6 +260,12 @@ export async function coverage39(p, dir, native) {
   await p.getByLabel("Slide numbers", { exact: true }).check();
   await p.getByLabel("Hide footer and number on first slide").check();
   await p.locator(".prStudio .rail button").nth(3).click();
+  await ribbonTab("Transitions");
+  await p.locator(".prStudio .rail button").nth(1).click();
+  await label("Transition sound").selectOption("Stop");
+  await p.locator(".prStudio .rail button").nth(2).click();
+  await label("Transition").selectOption("Move");
+  await p.locator(".prStudio .rail button").nth(3).click();
   await label("Transition").selectOption("Box");
   await ribbonTab("Transitions");
   await label("Effect options").selectOption("in");
@@ -284,8 +292,30 @@ export async function coverage39(p, dir, native) {
       assert.doesNotMatch(xml, /<p:box/);
       assert.match(xml, /<p:zoom dir="in"/);
       assert.match(xml, /omega:effect="Box"/);
+    } else if (i === 3) {
+      assert.match(xml, /omega:effect="Move"/);
+      assert.match(xml, /<p:fade/);
     } else assert.match(xml, /<p:split orient="horz" dir="in"/);
+    if (i === 2) assert.match(xml, /<p:endSnd/);
+    else {
+      assert.match(
+        xml,
+        /<p:stSnd loop="1"><p:snd r:embed="rIdOmegaTransition"/,
+      );
+      const rel = await deck
+        .file("ppt/slides/_rels/slide" + i + ".xml.rels")
+        .async("string");
+      assert.ok(rel.includes('Target="../media/omega-transition-1.wav"'));
+    }
   }
+  assert.equal(
+    Object.keys(deck.files).filter((f) => f.endsWith(".wav")).length,
+    1,
+  );
+  const wave = await deck
+    .file("ppt/media/omega-transition-1.wav")
+    .async("nodebuffer");
+  assert.equal(wave.toString("ascii", 36, 40), "data");
   await home();
   await load(path.join(dir, "Timing.pptx"));
   await label("Advance after seconds").waitFor();
@@ -295,11 +325,20 @@ export async function coverage39(p, dir, native) {
   await ribbonTab("Transitions");
   await p.locator(".prStudio .rail button").nth(3).click();
   assert.equal(await label("Transition").inputValue(), "Box");
+  assert.equal(await label("Transition sound").inputValue(), "Chime");
+  assert.ok(await label("Loop sound").isChecked());
+  await p.locator(".prStudio .rail button").nth(2).click();
+  assert.equal(await label("Transition").inputValue(), "Move");
+  await p.locator(".prStudio .rail button").nth(3).click();
   assert.equal(await label("Effect options").inputValue(), "in");
   await p.locator(".prStudio .rail button").first().click();
   assert.equal(await label("Effect options").inputValue(), "horz-in");
   assert.equal(await label("On mouse click").isChecked(), false);
   await ribbonTool("Preview");
+  await p.waitForFunction(() => {
+    const a = document.querySelector(".present audio");
+    return a?.loop && !a.paused && a.currentTime > 0;
+  });
   const stage = p.locator(".present .slide");
   await stage.click({ force: true });
   await p.locator(".present .item").first().waitFor();
@@ -309,6 +348,10 @@ export async function coverage39(p, dir, native) {
     "1",
   );
   await p.keyboard.press("ArrowRight");
+  await p.waitForFunction(
+    () => !document.querySelector(".present audio")?.hasAttribute("src"),
+  );
+  console.log("PPTX transition audio, looping, stop action and Move passed");
   await p.keyboard.press("Escape");
   await ribbonTab("Home");
   assert.equal(
