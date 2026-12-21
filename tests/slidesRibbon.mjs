@@ -93,6 +93,35 @@ try {
     );
     await p.keyboard.press("Escape");
   }
+  for (const [name, value] of [
+    ["Push", "d"],
+    ["Wipe", "u"],
+    ["Cover", "rd"],
+    ["Uncover", "ld"],
+    ["Box", "in"],
+    ["Split", "horz-in"],
+    ["Blinds", "horz"],
+    ["Comb", "vert"],
+    ["Zoom", "out"],
+    ["Wheel", "8"],
+  ]) {
+    await tool(name);
+    await p.getByLabel("Effect options").selectOption(value);
+    await tool("Preview");
+    const slide = p.locator(".present .slide");
+    assert.equal(await slide.getAttribute("data-option"), value);
+    const [motion, mask, travel, edge] = await slide.evaluate((el) => [
+      el.getAnimations().length,
+      getComputedStyle(el).maskImage,
+      el.style.getPropertyValue("--travel"),
+      el.style.getPropertyValue("--edge"),
+    ]);
+    assert.ok(motion, name);
+    if (name === "Wheel") assert.match(mask, /repeating-conic-gradient/);
+    if (name === "Push") assert.equal(travel, "translate(0%,-100%)");
+    if (name === "Wipe") assert.equal(edge, "inset(100% 0% 0% 0%)");
+    await p.keyboard.press("Escape");
+  }
   await tab("File");
   const dl = p.waitForEvent("download");
   await tool("PPTX");
@@ -104,6 +133,8 @@ try {
     () => document.querySelectorAll(".tabs>div").length === 2,
   );
   await verify();
+  await tab("Transitions");
+  assert.equal(await p.getByLabel("Effect options").inputValue(), "8");
   assert.equal(
     await p.getByLabel("Transition", { exact: true }).inputValue(),
     "Wheel",

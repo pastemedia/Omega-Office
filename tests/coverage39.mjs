@@ -165,6 +165,7 @@ export async function coverage39(p, dir, native) {
     .getByText("Transitions", { exact: true })
     .click();
   await label("Duration seconds").fill("1.7");
+  await label("Effect options").selectOption("horz-in");
   await label("On mouse click").uncheck();
   await click("Apply timing and transition to all");
   await p.locator(".prNav nav").getByText("Home", { exact: true }).click();
@@ -238,7 +239,7 @@ export async function coverage39(p, dir, native) {
     assert.match(xml, /advTm="8000"/);
     assert.match(xml, /advClick="0"/);
     assert.match(xml, /p14:dur="1700"/);
-    assert.match(xml, /<p:split /);
+    assert.match(xml, /<p:split orient="horz" dir="in"/);
   }
   await home();
   await load(path.join(dir, "Timing.pptx"));
@@ -247,6 +248,7 @@ export async function coverage39(p, dir, native) {
   assert.equal(await label("Transition").inputValue(), "Split");
   assert.equal(await label("Transition seconds").inputValue(), "1.7");
   await ribbonTab("Transitions");
+  assert.equal(await label("Effect options").inputValue(), "horz-in");
   assert.equal(await label("On mouse click").isChecked(), false);
   await ribbonTool("Preview");
   const stage = p.locator(".present .slide");

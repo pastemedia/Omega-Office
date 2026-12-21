@@ -3,35 +3,149 @@ const effects = new Map([
   ["None", "cut"],
   ["Fade", "fade"],
   ["Move", "fade"],
-  ["Push", 'push dir="l"'],
-  ["Wipe", 'wipe dir="r"'],
-  ["Split", 'split orient="vert" dir="out"'],
-  ["Zoom", 'zoom dir="in"'],
+  ["Push", "push"],
+  ["Wipe", "wipe"],
+  ["Split", "split"],
+  ["Zoom", "zoom"],
   ["Circle", "circle"],
   ["Diamond", "diamond"],
-  ["Blinds", 'blinds dir="vert"'],
-  ["Box", 'box dir="out"'],
+  ["Blinds", "blinds"],
+  ["Box", "box"],
   ["Plus", "plus"],
-  ["Wheel", 'wheel spokes="1"'],
-  ["Cover", 'cover dir="lu"'],
-  ["Uncover", 'pull dir="l"'],
-  ["Random Bars", 'randomBar dir="vert"'],
-  ["Checkerboard", 'checker dir="horz"'],
-  ["Comb", 'comb dir="horz"'],
+  ["Wheel", "wheel"],
+  ["Cover", "cover"],
+  ["Uncover", "pull"],
+  ["Random Bars", "randomBar"],
+  ["Checkerboard", "checker"],
+  ["Comb", "comb"],
   ["Dissolve", "dissolve"],
-  ["Strips", 'strips dir="lu"'],
+  ["Strips", "strips"],
   ["Wedge", "wedge"],
   ["Newsflash", "newsflash"],
   ["Random", "random"],
 ]);
 export const transitions = Array.from(effects.keys());
+const sides = { l: "Left", r: "Right", u: "Up", d: "Down" };
+const corners = {
+  lu: "Up left",
+  ru: "Up right",
+  ld: "Down left",
+  rd: "Down right",
+};
+const orientation = { horz: "Horizontal", vert: "Vertical" };
+const inOut = { in: "In", out: "Out" };
+const black = { "0": "Direct", "1": "Through black" };
+const choices = new Map<string, Record<string, string>>([
+  ["Push", sides],
+  ["Wipe", sides],
+  ["Cover", { ...sides, ...corners }],
+  ["Uncover", { ...sides, ...corners }],
+  ["Strips", corners],
+  ["Zoom", inOut],
+  ["Box", inOut],
+  ["Comb", orientation],
+  ["Checkerboard", orientation],
+  ["Random Bars", orientation],
+  ["Blinds", orientation],
+  [
+    "Split",
+    {
+      "vert-out": "Vertical out",
+      "vert-in": "Vertical in",
+      "horz-out": "Horizontal out",
+      "horz-in": "Horizontal in",
+    },
+  ],
+  [
+    "Wheel",
+    {
+      "1": "1 spoke",
+      "2": "2 spokes",
+      "3": "3 spokes",
+      "4": "4 spokes",
+      "8": "8 spokes",
+    },
+  ],
+  ["Fade", black],
+  ["None", black],
+]);
+const defaults = new Map([
+  ["Cover", "lu"],
+  ["Wipe", "r"],
+  ["Box", "out"],
+  ["Random Bars", "vert"],
+  ["Blinds", "vert"],
+]);
+export function effectOptions(name: string) {
+  return Object.entries(choices.get(name) ?? {});
+}
+export function optionFor(name: string, value?: string) {
+  const options = choices.get(name);
+  return options && typeof value === "string" && Object.hasOwn(options, value)
+    ? value
+    : (defaults.get(name) ?? Object.keys(options ?? {})[0]);
+}
+function attribute(name: string) {
+  if (name === "Wheel") return "spokes";
+  if (name === "Fade" || name === "None") return "thruBlk";
+  return "dir";
+}
+function optionXml(name: string, value?: string) {
+  const option = optionFor(name, value);
+  if (!option) return "";
+  if (name === "Split") {
+    const [orient, dir] = option.split("-");
+    return ` orient="${orient}" dir="${dir}"`;
+  }
+  if (attribute(name) === "thruBlk" && option === "0") return "";
+  return ` ${attribute(name)}="${option}"`;
+}
+function readOption(name: string, node?: Element) {
+  if (!node) return;
+  const dir = node.getAttribute("dir");
+  if (name === "Split")
+    return optionFor(
+      name,
+      (node.getAttribute("orient") || "horz") + "-" + (dir || "out"),
+    );
+  if (name === "Wheel")
+    return optionFor(name, node.getAttribute("spokes") || "4");
+  if (attribute(name) === "thruBlk")
+    return ["true", "1"].includes(node.getAttribute("thruBlk")) ? "1" : "0";
+  const fallback =
+    name === "Box" || name === "Zoom"
+      ? "out"
+      : name === "Strips"
+        ? "lu"
+        : choices.get(name) === orientation
+          ? "horz"
+          : "l";
+  return optionFor(name, dir || fallback);
+}
+
+export function transitionStyle(name: string, option: string) {
+  if (!option) return {};
+  if (name === "Wheel")
+    return {
+      maskImage: `repeating-conic-gradient(black 0deg calc(var(--wheel-turn) / ${option}),transparent 0deg calc(360deg / ${option}))`,
+    };
+  if (["Push", "Cover", "Wipe", "Uncover"].includes(name)) {
+    const x = option.includes("r") ? -100 : option.includes("l") ? 100 : 0;
+    const y = option.includes("d") ? -100 : option.includes("u") ? 100 : 0;
+    return {
+      "--travel": `translate(${x}%,${y}%)`,
+      "--edge": `inset(${Math.max(y, 0)}% ${Math.max(-x, 0)}% ${Math.max(-y, 0)}% ${Math.max(x, 0)}%)`,
+    };
+  }
+  return {};
+}
+
 const p14 = "http://schemas.microsoft.com/office/powerpoint/2010/main";
 const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 export function readTransition(node?: Element) {
   const tag = node?.firstElementChild?.localName;
   const transition =
-    transitions.find((name) => effects.get(name).split(" ")[0] === tag) ??
-    "None";
+    transitions.find((name) => effects.get(name) === tag) ?? "None";
   if (!node) return { transition };
   const ms = Number(node.getAttributeNS(p14, "dur"));
   const advance = Number(node.getAttribute("advTm"));
@@ -45,6 +159,7 @@ export function readTransition(node?: Element) {
           : 0.4;
   return {
     transition,
+    transitionOption: readOption(transition, node.firstElementChild),
     speed,
     advanceSeconds: advance >= 100 && advance <= 3600000 ? advance / 1000 : 0,
     advanceClick: !["0", "false"].includes(node.getAttribute("advClick")),
@@ -52,6 +167,7 @@ export function readTransition(node?: Element) {
 }
 export function transitionXml({
   transition,
+  transitionOption,
   speed,
   advanceSeconds,
   advanceClick,
@@ -65,12 +181,17 @@ export function transitionXml({
   const timing =
     advance >= 100 && advance <= 3600000 ? ' advTm="' + advance + '"' : "";
   const click = advanceClick === false ? ' advClick="0"' : "";
-  return `<p:transition spd="${spd}"${timing}${click} xmlns:mc="${mc}" xmlns:p14="${p14}" mc:Ignorable="p14" p14:dur="${ms}"><p:${effect}/></p:transition>`;
+  return `<p:transition spd="${spd}"${timing}${click} xmlns:mc="${mc}" xmlns:p14="${p14}" mc:Ignorable="p14" p14:dur="${ms}"><p:${effect}${optionXml(transition ?? "Fade", transitionOption)}/></p:transition>`;
 }
 
 // Each rectangle returns to the origin along the same line. This gives one
 // interpolable clipping path without copying media or rasterizing slide text.
-export function revealTiles(node: HTMLElement, name: string, seconds: number) {
+export function revealTiles(
+  node: HTMLElement,
+  name: string,
+  seconds: number,
+  option?: string,
+) {
   const grid = new Map([
     ["Random Bars", [40, 1]],
     ["Comb", [1, 12]],
@@ -80,10 +201,15 @@ export function revealTiles(node: HTMLElement, name: string, seconds: number) {
   ]).get(name);
   if (!grid) return;
   const [cols, rows] = grid;
+  const transpose =
+    name === "Random Bars" ? option === "horz" : option === "vert";
+  const point = (x: number, y: number) =>
+    transpose ? y + "% " + x + "%" : x + "% " + y + "%";
   const delays = Array.from({ length: cols * rows }, (_, i) => {
     const row = Math.floor(i / cols);
     if (name === "Comb") return 0;
-    if (name === "Strips") return (rows - 1 - row) / rows;
+    if (name === "Strips")
+      return (option?.endsWith("d") ? row : rows - 1 - row) / rows;
     if (name === "Checkerboard") return (i + row) % 2;
     return Math.random();
   });
@@ -97,17 +223,19 @@ export function revealTiles(node: HTMLElement, name: string, seconds: number) {
         1,
         Math.max(0, (step / 20) * (1 + spread) - spread * delay),
       );
-      const reverse = name === "Strips" || (name === "Comb" && y % 2);
+      const reverse =
+        (name === "Strips" && option?.startsWith("l")) ||
+        (name === "Comb" && y % 2);
       const a = (100 * (reverse ? x + 1 - width : x)) / cols,
         b = (100 * (reverse ? x + 1 : x + width)) / cols;
       const top = (100 * y) / rows,
         bottom = (100 * (y + 1)) / rows;
-      const start = a + "% " + top + "%";
+      const start = point(a, top);
       points.push(
         start,
-        b + "% " + top + "%",
-        b + "% " + bottom + "%",
-        a + "% " + bottom + "%",
+        point(b, top),
+        point(b, bottom),
+        point(a, bottom),
         start,
         "0% 0%",
       );

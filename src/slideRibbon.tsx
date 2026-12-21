@@ -82,7 +82,7 @@ const themes = [
   ["Graphite", "#18212b", "#ffffff", "#8dd3ff", "Verdana"],
   ["Garden", "#e5f7ed", "#113a30", "#087155", "Verdana"],
 ];
-import { transitions } from "./transitions";
+import { transitions, optionFor, effectOptions } from "./transitions";
 export { transitions };
 const entrances = [
   "None",
@@ -333,6 +333,8 @@ export function SlideRibbon(p) {
   const inspector = () => extra('[aria-label="Speaker notes"]');
   const preview = () => present(true);
   const effects = tab === "Transitions";
+  const currentEffect = s.transition ?? "Fade";
+  const options = effectOptions(currentEffect);
   const screenshot =
     window.office?.writerCapture &&
     title("Screenshot", Camera, async () => {
@@ -708,7 +710,15 @@ export function SlideRibbon(p) {
                         : item?.enter || "None") === v
                     }
                     onClick={() =>
-                      effects ? change({ transition: v }) : patch({ enter: v })
+                      effects
+                        ? change({
+                            transition: v,
+                            transitionOption:
+                              s.transition === v
+                                ? s.transitionOption
+                                : undefined,
+                          })
+                        : patch({ enter: v })
                     }
                   >
                     {effects ? (
@@ -728,6 +738,37 @@ export function SlideRibbon(p) {
               </Group>
               {effects ? (
                 <Group name="Timing">
+                  <div className="prStack">
+                    <select
+                      aria-label="Effect options"
+                      title="Effect options"
+                      disabled={!options.length}
+                      value={optionFor(currentEffect, s.transitionOption) ?? ""}
+                      onChange={(e) =>
+                        change({ transitionOption: e.target.value })
+                      }
+                    >
+                      {options.length ? (
+                        options.map(([v, l]) => (
+                          <option key={v} value={v}>
+                            {l}
+                          </option>
+                        ))
+                      ) : (
+                        <option value="">No options</option>
+                      )}
+                    </select>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={s.advanceClick !== false}
+                        onChange={(e) =>
+                          change({ advanceClick: e.target.checked })
+                        }
+                      />
+                      On mouse click
+                    </label>
+                  </div>
                   <div className="prStack">
                     {[
                       ["Duration", "speed", 0.8, 10],
@@ -754,21 +795,13 @@ export function SlideRibbon(p) {
                       </label>
                     ))}
                   </div>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={s.advanceClick !== false}
-                      onChange={(e) =>
-                        change({ advanceClick: e.target.checked })
-                      }
-                    />
-                    On mouse click
-                  </label>
+
                   {title("Apply to all", CheckCheck, () =>
                     update(
                       data.map((a) => ({
                         ...a,
                         transition: s.transition || "Fade",
+                        transitionOption: s.transitionOption,
                         speed: s.speed ?? 0.8,
                         advanceSeconds: s.advanceSeconds || 0,
                         advanceClick: s.advanceClick !== false,

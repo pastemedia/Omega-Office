@@ -1,4 +1,4 @@
-# Omega Office 0.45.0
+# Omega Office 0.46.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -17,11 +17,17 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
 
+## Transition options in 0.46
+
+Select a transition, then use Effect options in Timing. Push and Wipe support four directions. Cover and Uncover also support diagonals. Strips can start from any corner. Blinds, Checkerboard, Comb and Random Bars have horizontal and vertical orientations. Split combines orientation with inward or outward motion. Box and Zoom offer In and Out. Wheel supports one, two, three, four and eight spokes. Fade and None support going through black.
+
+Apply to all copies the effect option together with duration and slide advance settings. PPTX import uses the standard direction and spoke defaults when attributes are omitted. Unsupported options fall back to a preset. Playback remains an approximation, especially when the outgoing slide is visible in PowerPoint.
+
 ## Slides transitions in 0.45
 
 The Transitions ribbon now includes Uncover, Random Bars, Checkerboard, Comb, Dissolve, Strips, Wedge, Newsflash and Random. Preview the effect and set Duration in seconds. Clear On mouse click to keep a slide on screen until its timer finishes or the presenter uses an arrow key. Clicks can still start object animations. Set After to zero to disable automatic advance.
 
-PPTX export writes native transition names, the click setting, an exact duration between 0.1 and 10 seconds and a fallback speed for older viewers. The player approximates some effects, including Uncover, and uses preset directions. Move still exports as Fade. Run `node tests/slidesRibbon.mjs` after building with Chromium available to test the gallery.
+PPTX export writes native transition names, the click setting, an exact duration between 0.1 and 10 seconds and a fallback speed for older viewers. The player approximates some effects, including Uncover, and now supports direction changes. Move still exports as Fade. Run `node tests/slidesRibbon.mjs` after building with Chromium available to test the gallery.
 
 ## Financial calculations in 0.44
 

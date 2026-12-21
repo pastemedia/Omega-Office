@@ -1,4 +1,4 @@
-import { revealTiles } from "./transitions";
+import { revealTiles, optionFor, transitionStyle } from "./transitions";
 import { CellPictures } from "./sheetPictures";
 import { AuditPane } from "./sheetAudit";
 import { Sparkline } from "./sparklines";
@@ -1814,13 +1814,20 @@ export function SlideView({
   const [randomEffect] = useState(
     () => transitions[3 + Math.floor(Math.random() * (transitions.length - 4))],
   );
-  const effect = s.transition === "Random" ? randomEffect : s.transition;
+  const effect =
+    s.transition === "Random" ? randomEffect : (s.transition ?? "Fade");
+  const option = motion ? optionFor(effect, s.transitionOption) : undefined;
   useLayoutEffect(() => {
     if (!motion || matchMedia("(prefers-reduced-motion: reduce)").matches)
       return;
-    const animation = revealTiles(stage.current, effect, s.speed ?? 0.8);
+    const animation = revealTiles(
+      stage.current,
+      effect,
+      s.speed ?? 0.8,
+      option,
+    );
     return () => animation?.cancel();
-  }, [motion, effect, s.speed]);
+  }, [motion, effect, s.speed, option]);
   const played = useRef(new Map());
   useLayoutEffect(() => {
     if (!motion || matchMedia("(prefers-reduced-motion: reduce)").matches)
@@ -1878,7 +1885,9 @@ export function SlideView({
       className="slide"
       ref={stage}
       data-transition={motion ? effect : undefined}
+      data-option={option}
       style={{
+        ...transitionStyle(effect, option),
         animationDuration: motion ? (s.speed ?? 0.8) + "s" : undefined,
         backgroundColor: s.bg.startsWith("data:") ? "white" : s.bg,
       }}
@@ -1928,6 +1937,7 @@ export function SlideView({
           style={{
             display: motion && (it.cue || 0) > cue ? "none" : undefined,
             animationDelay: motion ? (it.delay ?? 0) + "s" : undefined,
+            ...transitionStyle(effect, option),
             animationDuration: motion ? (it.duration ?? 0.65) + "s" : undefined,
             fontWeight: it.bold === false ? 400 : 700,
             fontStyle: it.italic ? "italic" : "normal",
@@ -2257,7 +2267,12 @@ export function Slides({
               <select
                 aria-label="Transition"
                 value={s.transition ?? "Fade"}
-                onChange={(e) => change({ transition: e.target.value })}
+                onChange={(e) =>
+                  change({
+                    transition: e.target.value,
+                    transitionOption: undefined,
+                  })
+                }
               >
                 {transitions.map((v) => (
                   <option key={v}>{v}</option>
@@ -2308,6 +2323,7 @@ export function Slides({
                   data.map((a) => ({
                     ...a,
                     transition: s.transition || "Fade",
+                    transitionOption: s.transitionOption,
                     speed: s.speed ?? 0.8,
                     advanceSeconds: s.advanceSeconds || 0,
                     advanceClick: s.advanceClick !== false,

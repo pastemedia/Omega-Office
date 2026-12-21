@@ -424,7 +424,7 @@
 }
 @keyframes prCover {
   from {
-    transform: translate(100%, 100%);
+    transform: var(--travel, translate(100%, 100%));
   }
   to {
     transform: none;
@@ -564,7 +564,7 @@
 }
 @keyframes prUncover {
   from {
-    clip-path: inset(0 0 0 100%);
+    clip-path: var(--edge, inset(0 0 0 100%));
   }
   to {
     clip-path: inset(0);
@@ -578,5 +578,121 @@
   to {
     transform: none;
     opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .present .slide[data-transition="Push"] {
+    animation-name: prPush;
+  }
+  .present .slide[data-transition="Wipe"] {
+    animation-name: prUncover;
+  }
+  .present .slide[data-transition="Blinds"][data-option="horz"] {
+    mask-image: linear-gradient(
+      black var(--blind-width),
+      transparent var(--blind-width)
+    );
+    mask-size: 100% 12.5%;
+  }
+  .present .slide[data-transition="Split"][data-option="horz-out"] {
+    animation-name: prHorizontalSplit;
+  }
+  .present .slide[data-transition="Split"][data-option="horz-in"] {
+    animation-name: prInward;
+    mask-image: linear-gradient(
+      black var(--sweep),
+      transparent 0 calc(100% - var(--sweep)),
+      black 0
+    );
+  }
+  .present .slide[data-transition="Split"][data-option="vert-in"] {
+    animation-name: prInward;
+    mask-image: linear-gradient(
+      90deg,
+      black var(--sweep),
+      transparent 0 calc(100% - var(--sweep)),
+      black 0
+    );
+  }
+  .present .slide[data-transition="Box"][data-option="in"] {
+    animation-name: prInward;
+    mask-image:
+      linear-gradient(
+        90deg,
+        black var(--sweep),
+        transparent 0 calc(100% - var(--sweep)),
+        black 0
+      ),
+      linear-gradient(
+        black var(--sweep),
+        transparent 0 calc(100% - var(--sweep)),
+        black 0
+      );
+  }
+  .present .slide[data-transition="Zoom"][data-option="out"] {
+    animation-name: prZoomOut;
+  }
+  .present .slide[data-transition="Fade"][data-option="1"] {
+    animation-name: prBlackFade;
+  }
+  .present .slide[data-transition="None"][data-option="1"] {
+    animation: prBlackCut steps(1, end) both;
+  }
+}
+@property --sweep {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 50%;
+}
+@keyframes prInward {
+  from {
+    --sweep: 0%;
+  }
+  to {
+    --sweep: 50%;
+  }
+}
+@keyframes prHorizontalSplit {
+  from {
+    clip-path: inset(50% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes prPush {
+  from {
+    transform: var(--travel, translateX(100%));
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes prZoomOut {
+  from {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes prBlackFade {
+  0%,
+  30% {
+    filter: brightness(0);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+@keyframes prBlackCut {
+  0% {
+    filter: brightness(0);
+  }
+  50%,
+  100% {
+    filter: brightness(1);
   }
 }
