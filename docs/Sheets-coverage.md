@@ -1,4 +1,4 @@
-# Omega Sheets 0.38 ribbon
+# Omega Sheets 0.39 ribbon
 
 The ribbon works offline. Its nine tabs organize the commands below. The shortcuts beside the tabs open detailed panels. The address box accepts A1 addresses and rectangular ranges such as B2:B10. Enter or ✓ commits a formula, Escape or × cancels it, and leaving the formula bar commits it. Drag the lower edge to expand the formula bar.
 

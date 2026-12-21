@@ -36,6 +36,11 @@ class Statistics extends FunctionPlugin {
       n,
       { ...n, defaultValue: 3 },
     ]),
+    ...methods(
+      ["DISC", "INTRATE", "RECEIVED", "PRICEDISC", "YIELDDISC"],
+      "discount",
+      [n, n, n, n, { ...n, defaultValue: 0 }],
+    ),
     AVERAGEIFS: {
       method: "averageifs",
       parameters: [r, r, { argumentType: A.NOERROR }],
@@ -189,6 +194,50 @@ class Statistics extends FunctionPlugin {
         } catch (err) {
           return err instanceof CellError ? err : fail();
         }
+      },
+    );
+  }
+  discount(ast, state) {
+    const name = ast.procedureName;
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata(name),
+      (a, b, x, y, basis) => {
+        a = Math.trunc(a);
+        b = Math.trunc(b);
+        basis = Math.trunc(basis);
+        if (
+          a < 1 ||
+          a >= b ||
+          b > 2958465 ||
+          x <= 0 ||
+          y <= 0 ||
+          basis < 0 ||
+          basis > 4
+        )
+          return fail(ErrorType.NUM);
+        const helper = this.dateTimeHelper;
+        let start = helper.numberToSimpleDate(a),
+          end = helper.numberToSimpleDate(b);
+        let years = (b - a) / 360;
+        if (basis === 1)
+          years = (b - a) / helper.yearLengthForBasis(start, end);
+        if (basis === 3) years = (b - a) / 365;
+        if (basis === 0 || basis === 4) {
+          if (!basis) [start, end] = helper.toBasisUS(start, end);
+          years =
+            (360 * (end.year - start.year) +
+              30 * (end.month - start.month) +
+              (basis === 4 ? Math.min(30, end.day) : end.day) -
+              (basis === 4 ? Math.min(30, start.day) : start.day)) /
+            360;
+        }
+        if (name === "PRICEDISC") return y * (1 - x * years);
+        if (name === "RECEIVED")
+          return y * years >= 1 ? fail(ErrorType.NUM) : x / (1 - y * years);
+        if (!years) return fail(ErrorType.DIV_BY_ZERO);
+        return (y - x) / (name === "DISC" ? y : x) / years;
       },
     );
   }

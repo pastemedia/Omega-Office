@@ -1,3 +1,4 @@
+import { coverage39 } from "./coverage39.mjs";
 import { writer32 } from "./writer32.mjs";
 import { sheets27 } from "./sheets27.mjs";
 import { writer25 } from "./writer25.mjs";
@@ -399,6 +400,18 @@ End Sub`);
   await p.locator(".toast").click();
   assert.equal(await label("N2").inputValue(), "50");
   console.log("VBA range iteration, nested With and rollback passed");
+  await editor.fill(
+    'Range("N2").Value = Mid("Omega",2,3)\nRange("N3").Value = InStr("Office","ice")\nRange("N4").Value = Fix(-2.9)',
+  );
+  await click("Preview macro");
+  await click("Apply macro");
+  for (const [k, v] of [
+    ["N2", "meg"],
+    ["N3", "4"],
+    ["N4", "-2"],
+  ])
+    assert.equal(await label(k).inputValue(), v);
+  console.log("VBA substring, search and numeric conversions passed");
   await editor.fill(`For i = 2 To 6
   If Cells(i, 2).Value > 200 Then
     Cells(i, 14).Value = "Large"
@@ -609,7 +622,8 @@ Category = SWITCH(SELECTEDVALUE(Sales[Customer], "Multiple"), "A", 1, 0)`);
     assert.equal(await label(k).inputValue(), v, k);
   await click("Edit data model");
   await label("Report columns").selectOption("-1");
-  await label("DAX measures").fill(`Population = VAR.P(Sales[Budget])
+  await label("DAX measures")
+    .fill(`Population = ROUND(VAR.P(Sales[Budget]),0) + ROUND(1.005,2) - 1.01
 Sample = VARX.S(Sales, Sales[Budget])
 Deviation = STDEV.P(Sales[Budget])
 Scaled = STDEVX.S(Sales, Sales[Budget] * 2)
@@ -681,4 +695,6 @@ No large = IF(ISEMPTY(FILTER(Sales, Sales[Budget] > 400)), 1, 0)`);
   console.log(
     "Section PDF, formula calculations, macro isolation, DAX measures, relationship and report refresh passed",
   );
+  await home();
+  await coverage39(p, dir, native);
 }

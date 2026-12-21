@@ -12,6 +12,7 @@ const handlers = {};
 require.cache[require.resolve("electron")] = {
   exports: {
     BrowserWindow: null,
+    shell: null,
     session: null,
     app: { on() {}, getPath: () => dir, whenReady: () => ({ then() {} }) },
     ipcMain: { on() {}, handle: (k, v) => (handlers[k] = v) },
@@ -200,7 +201,9 @@ try {
   assert.equal(await p.getByLabel("B7", { exact: true }).inputValue(), "14400");
   await p.getByTitle("Home").click();
   await click("Studio Portfolio");
-  await p.getByLabel("Transition", { exact: true }).selectOption("Wipe");
+  await p.getByLabel("Transition", { exact: true }).selectOption("Diamond");
+  await p.getByLabel("Advance after seconds").fill("15");
+  await p.getByLabel("Transition seconds").fill("1.5");
   await p.locator(".slides .item").first().click();
   await p.getByLabel("Entrance", { exact: true }).selectOption("Rise");
   await p.getByLabel("Speaker notes").fill("Present the portfolio");
@@ -240,8 +243,10 @@ try {
   assert.match(await p.locator(".slides").innerText(), /Selected/);
   assert.equal(
     await p.getByLabel("Transition", { exact: true }).inputValue(),
-    "Wipe",
+    "Diamond",
   );
+  assert.equal(await p.getByLabel("Advance after seconds").inputValue(), "15");
+  assert.equal(await p.getByLabel("Transition seconds").inputValue(), "1.5");
   assert.match(
     await p.getByLabel("Speaker notes").inputValue(),
     /Present the portfolio/,

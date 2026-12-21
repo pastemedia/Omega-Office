@@ -784,7 +784,19 @@ export function SheetRibbon(p) {
               </Block>
               <Block name="Common functions">
                 {Object.entries({
-                  Financial: ["PMT", "PV", "FV", "NPV", "IRR", "RATE"],
+                  Financial: [
+                    "PMT",
+                    "PV",
+                    "FV",
+                    "NPV",
+                    "IRR",
+                    "RATE",
+                    "DISC",
+                    "INTRATE",
+                    "PRICEDISC",
+                    "RECEIVED",
+                    "YIELDDISC",
+                  ],
                   Logical: ["IF", "IFS", "IFERROR", "AND", "OR", "NOT"],
                   Text: [
                     "TEXT",
@@ -834,6 +846,34 @@ export function SheetRibbon(p) {
                 ))}
               </Block>
               <Block name="Defined names">
+                {action(Table2, "Create from selection", () => {
+                  if (r.size > 20000 || r.y === r.bottom)
+                    throw Error("Select headings and data up to 20,000 cells");
+                  const names = { ...s.names },
+                    existing = new Set(
+                      data.flatMap((a) =>
+                        Object.keys(a.names || {}).map((k) => k.toLowerCase()),
+                      ),
+                    );
+                  for (let i = r.x; i <= r.right; i++) {
+                    const header = String(values[r.y]?.[i] ?? "")
+                      .trim()
+                      .replace(/\s+/g, "_");
+                    if (
+                      !/^[a-z_][a-z0-9_]{0,120}$/i.test(header) ||
+                      /^(?:[a-z]{1,3}\d+|true|false|r|c)$/i.test(header) ||
+                      existing.has(header.toLowerCase())
+                    )
+                      throw Error(
+                        "Use unique headings starting with letters, without punctuation or cell addresses",
+                      );
+                    existing.add(header.toLowerCase());
+                    names[header] =
+                      keyAt(i, r.y + 1) + ":" + keyAt(i, r.bottom);
+                  }
+                  change({ names });
+                })}
+
                 {action(FileText, "Name manager", () =>
                   pane("Formulas", "Range name"),
                 )}

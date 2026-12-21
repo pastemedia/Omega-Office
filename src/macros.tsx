@@ -176,7 +176,44 @@ export function executeMacro(source, s, values) {
         args.every(Number.isSafeInteger)
       )
         return region(args[1] - 1, args[0] - 1);
+      if (
+        args &&
+        ["left", "right", "mid"].includes(id) &&
+        (args.length === 2 || (id === "mid" && args.length === 3))
+      ) {
+        const text = String(args[0]),
+          n = +args[1],
+          length = +(args[2] ?? text.length);
+        if (
+          !Number.isSafeInteger(n) ||
+          n < (id === "mid" ? 1 : 0) ||
+          !Number.isSafeInteger(length) ||
+          length < 0
+        )
+          throw Error("Invalid substring position or length");
+        return id === "left"
+          ? text.slice(0, n)
+          : id === "right"
+            ? text.slice(Math.max(0, text.length - n))
+            : text.slice(n - 1, n - 1 + length);
+      }
+      if (id === "instr" && [2, 3].includes(args?.length)) {
+        const at = args.length === 2 ? 1 : +args[0];
+        if (!Number.isSafeInteger(at) || at < 1)
+          throw Error("Invalid search start");
+        const text = String(args.at(-2));
+        return at > text.length
+          ? 0
+          : text.indexOf(String(args.at(-1)), at - 1) + 1;
+      }
       if (args?.length === 1) {
+        if (id === "ltrim") return String(args[0]).trimStart();
+        if (id === "rtrim") return String(args[0]).trimEnd();
+        if (id === "strreverse")
+          return Array.from(String(args[0])).reverse().join("");
+        if (id === "int") return Math.floor(+args[0]);
+        if (id === "fix") return Math.trunc(+args[0]);
+        if (id === "sgn") return Math.sign(+args[0]);
         if (id === "ucase") return String(args[0]).toUpperCase();
         if (id === "lcase") return String(args[0]).toLowerCase();
         if (id === "trim") return String(args[0]).trim();

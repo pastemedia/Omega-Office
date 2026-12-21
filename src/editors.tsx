@@ -10,7 +10,7 @@ import { usePrintSections } from "./pagination";
 import { Diagram, Timing, animateItem } from "./diagram";
 import { WorkbookFind } from "./checks";
 import { Search as FindCells } from "lucide-react";
-import { calculator, formulaNames } from "./engine";
+import { editedCells, calculator, formulaNames } from "./engine";
 import { region, extend, each, editing, keyAt } from "./workbookTools";
 import { SheetRibbon } from "./sheetRibbon";
 import { Desk } from "./sheetDesk";
@@ -962,10 +962,7 @@ export function Sheets({
       (!s.formats?.[key] || s.formats[key] === "General")
         ? { formats: { ...s.formats, [key]: "yyyy-mm-dd" } }
         : {}),
-      cells: {
-        ...s.cells,
-        [key]: parsed,
-      },
+      cells: editedCells(s.cells, key, parsed),
     });
   }
   function sort(dir) {
@@ -1996,6 +1993,20 @@ export function Slides({ data, update: commit, idx, index }) {
     sel(s.items.length);
     toggle(true);
   }
+  useEffect(() => {
+    if (
+      !show ||
+      !Number.isFinite(s.advanceSeconds) ||
+      s.advanceSeconds < 0.1 ||
+      s.advanceSeconds > 3600
+    )
+      return;
+    const timer = setTimeout(() => {
+      if (idx + 1 === data.length) play(false);
+      else jump(idx + 1);
+    }, s.advanceSeconds * 1000);
+    return () => clearTimeout(timer);
+  }, [show, idx, s.advanceSeconds, data.length]);
   function nextCue() {
     const next = s.items
       .map((it) => it.cue || 0)
@@ -2181,7 +2192,18 @@ export function Slides({ data, update: commit, idx, index }) {
                 value={s.transition ?? "Fade"}
                 onChange={(e) => change({ transition: e.target.value })}
               >
-                {["None", "Fade", "Push", "Wipe", "Zoom", "Move"].map((v) => (
+                {[
+                  "None",
+                  "Fade",
+                  "Push",
+                  "Wipe",
+                  "Zoom",
+                  "Move",
+                  "Split",
+                  "Circle",
+                  "Diamond",
+                  "Blinds",
+                ].map((v) => (
                   <option key={v}>{v}</option>
                 ))}
               </select>
@@ -2202,6 +2224,40 @@ export function Slides({ data, update: commit, idx, index }) {
                 }
               />
             </label>
+            <label>
+              Advance after (seconds)
+              <input
+                type="number"
+                aria-label="Advance after seconds"
+                min={0}
+                max={3600}
+                step={0.1}
+                value={s.advanceSeconds ?? 0}
+                onChange={(e) =>
+                  change({
+                    advanceSeconds: Math.min(
+                      3600,
+                      Math.max(0, +e.target.value),
+                    ),
+                  })
+                }
+              />
+            </label>
+            <small>0 keeps manual navigation</small>
+            <button
+              onClick={() =>
+                update(
+                  data.map((a) => ({
+                    ...a,
+                    transition: s.transition || "Fade",
+                    speed: s.speed ?? 0.8,
+                    advanceSeconds: s.advanceSeconds || 0,
+                  })),
+                )
+              }
+            >
+              Apply timing and transition to all
+            </button>
             <textarea
               aria-label="Speaker notes"
               placeholder="Speaker notes"
@@ -2261,6 +2317,43 @@ export function Slides({ data, update: commit, idx, index }) {
             </details>
             {item && (
               <>
+                <h3>Arrange object</h3>
+                <div className="row" style={{ flexWrap: "wrap" }}>
+                  {["Left", "Center", "Right", "Top", "Middle", "Bottom"].map(
+                    (label, i) => (
+                      <button
+                        key={label}
+                        title={"Align " + label.toLowerCase()}
+                        onClick={() =>
+                          edit(
+                            n,
+                            i < 3
+                              ? { x: ((960 - item.w) * i) / 2 }
+                              : { y: ((540 - item.h) * (i - 3)) / 2 },
+                          )
+                        }
+                      >
+                        {label}
+                      </button>
+                    ),
+                  )}
+                </div>
+                <div className="row">
+                  {["Send to back", "Bring to front"].map((label, i) => (
+                    <button
+                      key={label}
+                      onClick={() => {
+                        const items = s.items.filter((_, j) => j !== n);
+                        if (i) items.push(item);
+                        else items.unshift(item);
+                        change({ items });
+                        sel(i ? items.length - 1 : 0);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
                 <h3>Animation</h3>
                 <Timing {...{ item, n, edit }} />
                 <label>

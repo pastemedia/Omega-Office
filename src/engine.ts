@@ -403,11 +403,29 @@ function input(s, k) {
     return "'" + v;
   return v;
 }
+// Keep hints outside persisted data. Undo, imports and bulk edits use the full diff.
+const edits = new WeakMap<object, { prior: WeakRef<object>; key: string }>();
+export function editedCells(cells, key, value) {
+  const next = { ...cells, [key]: value };
+  edits.set(next, { prior: new WeakRef(cells), key });
+  return next;
+}
 export function populate(h, sheets, previous = []) {
   return h.batch(() =>
     sheets.forEach((s, i) => {
       const prev = previous[i];
       if (prev?.cells === s.cells && prev.formats === s.formats) return;
+      const edit = edits.get(s.cells);
+      if (
+        prev &&
+        edit?.prior.deref() === prev.cells &&
+        prev.formats === s.formats
+      ) {
+        const next = input(s, edit.key);
+        if (next !== input(prev, edit.key))
+          h.setCellContents(address(i, edit.key), next);
+        return;
+      }
       for (const k of new Set([
         ...Object.keys(prev?.cells || {}),
         ...Object.keys(s.cells),

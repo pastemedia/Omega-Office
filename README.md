@@ -1,4 +1,4 @@
-# Omega Office 0.38.0
+# Omega Office 0.39.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -17,7 +17,14 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
 
-## What's new in 0.38
+## What's new in 0.39
+
+- Writer preserves more mixed-page DOCX settings and adds Spanish and French spelling. Slides supports alignment, layering, timed transitions and a quarterly review deck.
+- Sheets adds five financial functions, a faster single-cell recalculation path, column names from headings, percentage pivots, normalized charts, query operations and standalone VBA and DAX functions.
+- Versions keeps earlier recovery checkpoints. Desktop saves use temporary files before replacement. Settings offers optional checks for published GitHub releases.
+- See [coverage and limits across all 15 priorities](docs/Progress-0.39.md) for details and Windows signing instructions.
+
+## Changes in 0.38
 
 - Select input cells in Sheets and choose **Review → Allow edit ranges**. A green underline marks the inputs. Use **Protect sheet** to lock other cells and **Protect workbook** to keep the worksheet list fixed. These controls prevent accidental edits without passwords or encryption.
 - Open **Review → Show all notes** to read classic cell notes across worksheets. Use **View → Hide sheet** and **Unhide sheet** to manage tabs. See [Sheets coverage](docs/Sheets-coverage.md) for limitations.

@@ -116,6 +116,14 @@ export function summary(data, config, name) {
     ordered.sort((a, b) => total(b[1]) - total(a[1]));
   if (columns.size * groups.size > 250000)
     throw Error("Reduce pivot size with fewer groups");
+  const columnTotals = new Map<string, number>();
+  if (op === "% of column total")
+    for (const [, g] of ordered)
+      for (const [col, vs] of g)
+        columnTotals.set(
+          col,
+          (columnTotals.get(col) || 0) + vs.reduce((a, b) => a + b, 0),
+        );
   const grand = ordered.reduce((v, [, g]) => v + total(g), 0);
   if (config.totals) {
     const sums = new Map<string, number[]>();
@@ -128,6 +136,7 @@ export function summary(data, config, name) {
   }
   ordered.forEach(([label, g], y) => {
     set(0, y + 1, label);
+    const rowTotal = op === "% of row total" ? total(g) : 0;
     [...columns].forEach((c, i) => {
       const vs = g.get(c) ?? [],
         sum = vs.reduce((a, b) => a + b, 0);
@@ -155,9 +164,19 @@ export function summary(data, config, name) {
                     : op === "Min"
                       ? vs.reduce((a, b) => Math.min(a, b))
                       : vs.reduce((a, b) => Math.max(a, b));
-      if (op === "% of grand total") {
+      if (op === "Product") {
+        set(i + 1, y + 1, vs.length ? vs.reduce((a, b) => a * b, 1) : null);
+      } else if (
+        ["% of grand total", "% of column total", "% of row total"].includes(op)
+      ) {
+        const base =
+          op === "% of grand total"
+            ? grand
+            : op === "% of row total"
+              ? rowTotal
+              : columnTotals.get(c);
         (out.formats ??= {})[addr(i + 1, y + 1)] = "0.00%";
-        set(i + 1, y + 1, grand ? sum / grand : null);
+        set(i + 1, y + 1, base ? sum / base : null);
       } else set(i + 1, y + 1, result);
     });
   });
@@ -309,6 +328,9 @@ export function Analysis({
                   "Max",
                   "Median",
                   "Distinct numbers",
+                  "Product",
+                  "% of row total",
+                  "% of column total",
                   "% of grand total",
                 ].map((o) => (
                   <option key={o}>{o}</option>

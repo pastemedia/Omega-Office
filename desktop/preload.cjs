@@ -3,6 +3,8 @@ contextBridge.exposeInMainWorld(
   "office",
   Object.fromEntries(
     [
+      "checkRelease",
+      "visitRelease",
       "officeOriginal",
       "writerCapture",
       "writerView",

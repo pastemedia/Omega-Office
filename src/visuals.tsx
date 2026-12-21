@@ -6,6 +6,8 @@ export const chartTypes = [
   "Bar",
   "Stacked columns",
   "Stacked bars",
+  "100% columns",
+  "100% bars",
   "Line",
   "Smooth line",
   "Step line",
@@ -40,8 +42,19 @@ function options(v, rows) {
       data: labels,
       axisLabel: { hideOverlap: true },
     },
-    measure = { type: "value" };
-  const horizontal = k === "Bar" || k === "Stacked bars";
+    measure: any = { type: "value" };
+  const share = k === "100% bars" || k === "100% columns";
+  if (share)
+    for (const row of numbers) {
+      const total = row.reduce((a, b) => a + Math.abs(b), 0);
+      if (total) row.forEach((v, j) => (row[j] = (v * 100) / total));
+    }
+  if (share) {
+    measure.axisLabel = { formatter: "{value}%" };
+    measure.max = 100;
+    for (let i = 0; i < numbers.length; i++) y[i] = numbers[i][0];
+  }
+  const horizontal = k === "Bar" || k === "Stacked bars" || k === "100% bars";
   const base: any = {
     animation: false,
     color: ["#3478ed", "#13ae87", "#ff9852", "#a575e2", "#dd557d", "#40bbcd"],
@@ -192,6 +205,7 @@ function options(v, rows) {
   const series: any[] = head.slice(1).map((title, i) => ({
     name: String(title || "Series " + (i + 1)),
     type:
+      share ||
       ["Column", "Bar", "Stacked columns", "Stacked bars"].includes(k) ||
       (k === "Combo" && !i)
         ? "bar"
@@ -199,11 +213,16 @@ function options(v, rows) {
     data: numbers.map((r) => r[i]),
     smooth: k === "Smooth line",
     showSymbol: !spark && body.length < 50,
-    stack: k.startsWith("Stacked") ? "stack" : undefined,
+    stack: share || k.startsWith("Stacked") ? "stack" : undefined,
     step: k === "Step line" ? "middle" : undefined,
     areaStyle: k.toLowerCase().includes("area") ? {} : undefined,
-    label: { show: !!v.labels },
-    yAxisIndex: v.secondary && !horizontal && i ? 1 : 0,
+    label: {
+      show: !!v.labels,
+      ...(share
+        ? { formatter: ({ value }) => Number(value.toFixed(2)) + "%" }
+        : {}),
+    },
+    yAxisIndex: !share && v.secondary && !horizontal && i ? 1 : 0,
   }));
   if (v.trend && !horizontal && y.length > 1) {
     const mean = y.reduce((a, b) => a + b, 0) / y.length,
@@ -224,7 +243,7 @@ function options(v, rows) {
     xAxis: horizontal ? measure : { ...axes, show: !spark },
     yAxis: horizontal
       ? axes
-      : v.secondary
+      : v.secondary && !share
         ? [measure, measure]
         : { ...measure, show: !spark },
     series,

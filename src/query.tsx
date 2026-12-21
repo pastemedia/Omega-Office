@@ -11,6 +11,9 @@ const operations = [
   "Uppercase",
   "Lowercase",
   "Convert to number",
+  "Fill up",
+  "Clean text",
+  "Word initials",
   "Fill down",
   "Keep containing",
   "Exclude matching",
@@ -164,11 +167,28 @@ function transform(data, q) {
         );
       });
     } else {
+      if (op === "Fill up") {
+        let next = null;
+        for (let i = rows.length - 1; i >= 0; i--) {
+          if (str(rows[i]).trim()) next = rows[i][col];
+          else if (next !== null) rows[i][col] = next;
+        }
+        continue;
+      }
       let last: any = "";
       for (const row of rows) {
         const v = str(row);
         if (op === "Trim spaces" && typeof row[col] === "string")
           row[col] = v.trim().replace(/\s+/g, " ");
+        if (op === "Clean text" && typeof row[col] === "string")
+          row[col] = v.replace(/[\x00-\x1f\x7f]/g, "");
+        if (op === "Word initials")
+          row[col] = v
+            .trim()
+            .split(/\s+/)
+            .map((w) => Array.from(w)[0] || "")
+            .join("")
+            .toUpperCase();
         if (op === "Uppercase") row[col] = v.toUpperCase();
         if (op === "Lowercase") row[col] = v.toLowerCase();
         if (op === "Convert to number" && v.trim()) {

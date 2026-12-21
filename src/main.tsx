@@ -121,6 +121,76 @@ const templates = [
         ],
       }),
   ),
+  project(0, "Project brief", {
+    margin: 80,
+    html: '<p style="color:#11695e;letter-spacing:3px">PLANNING  /  01</p><h1 style="font:48px Georgia">Project brief</h1><hr><h2>Objective</h2><p>Describe the result and who will use it.</p><h2>Scope and milestones</h2><ol><li>Discovery</li><li>Production</li><li>Delivery</li></ol><h2>Approval</h2><p>Owner ____________________  Date __________</p>',
+  }),
+  project(1, "Cash flow forecast", [
+    {
+      ...sheet("Forecast"),
+      widths: { 0: 22, 1: 18, 2: 18, 3: 18, 4: 18 },
+      cells: {
+        ...Object.fromEntries(
+          ["Month", "Opening", "Receipts", "Payments", "Closing"].map(
+            (v, j) => ["ABCDE"[j] + "1", v],
+          ),
+        ),
+        ...Object.fromEntries(
+          Array.from({ length: 12 }, (_, j) => {
+            const row = j + 2;
+            return [
+              [
+                "A" + row,
+                new Date(2026, j, 1).toLocaleString("en", { month: "long" }),
+              ],
+              ["B" + row, j ? "=E" + (row - 1) : 0],
+              ["C" + row, 0],
+              ["D" + row, 0],
+              ["E" + row, "=B" + row + "+C" + row + "-D" + row],
+            ];
+          }).flat(),
+        ),
+      },
+      styles: Object.fromEntries(
+        Array.from("ABCDE", (k) => [
+          k + "1",
+          { fontWeight: "bold", background: "#15634f", color: "#ffffff" },
+        ]),
+      ),
+    },
+  ]),
+  project(
+    2,
+    "Quarterly review",
+    ["Quarterly review", "Performance", "Priorities", "Decisions"].map(
+      (title, i) => ({
+        bg: i % 2 ? "#103b47" : "#f4efe5",
+        transition: "Split",
+        items: [
+          textBox(
+            "QUARTERLY  /  0" + (i + 1),
+            56,
+            54,
+            18,
+            i % 2 ? "#85d4cf" : "#12665f",
+          ),
+          textBox(title, 54, 180, 64, i % 2 ? "#ffffff" : "#103b47"),
+          textBox(
+            [
+              "Business update",
+              "Results against targets",
+              "Goals for next quarter",
+              "Owners and deadlines",
+            ][i],
+            56,
+            292,
+            28,
+            i % 2 ? "#c2ddd9" : "#497071",
+          ),
+        ],
+      }),
+    ),
+  ),
 ];
 function Preview({ p }) {
   const d = p.data;
@@ -222,6 +292,21 @@ function App() {
     future = useRef<any[]>([]),
     file = useRef<HTMLInputElement>(null);
   const p = docs.find((d) => d.id === active);
+  const [release, setRelease] = useState("");
+  async function checkUpdates(manual = false) {
+    try {
+      const latest = await window.office.checkRelease();
+      setRelease(latest);
+      if (latest)
+        notice("Omega Office " + latest + " is available in Settings");
+      else if (manual) notice("No newer stable release published");
+    } catch {
+      if (manual) notice("Could not reach GitHub releases");
+    }
+  }
+  useEffect(() => {
+    if (window.office && localStorage.autoCheck === "yes") checkUpdates();
+  }, []);
   useEffect(() => {
     library("getAll")
       .then((all) => {
@@ -855,7 +940,29 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.38 · GPL v3 or later</p>
+            <p>Omega Office 0.39 · GPL v3 or later</p>
+            {window.office && (
+              <>
+                <label>
+                  <input
+                    type="checkbox"
+                    defaultChecked={localStorage.autoCheck === "yes"}
+                    onChange={(e) =>
+                      (localStorage.autoCheck = e.target.checked ? "yes" : "no")
+                    }
+                  />{" "}
+                  Check GitHub for updates on startup
+                </label>
+                <button onClick={() => checkUpdates(true)}>
+                  Check for updates
+                </button>
+                {release && (
+                  <button onClick={() => window.office.visitRelease()}>
+                    View release {release}
+                  </button>
+                )}
+              </>
+            )}
             <button onClick={() => show(false)}>Done</button>
           </div>
         </div>

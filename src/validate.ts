@@ -335,6 +335,12 @@ export function validate(p) {
       valid(
         (color(slide.bg) || picture(slide.bg)) && Array.isArray(slide.items),
       );
+      valid(
+        slide.advanceSeconds == null ||
+          (Number.isFinite(slide.advanceSeconds) &&
+            slide.advanceSeconds >= 0 &&
+            slide.advanceSeconds <= 3600),
+      );
       if (slide.master)
         valid(
           (!slide.master.background ||

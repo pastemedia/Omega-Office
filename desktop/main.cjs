@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, session } = require("electron");
 const path = require("node:path"),
   fs = require("node:fs/promises"),
   { spawn } = require("node:child_process");
+require("./updates.cjs");
 let win, job;
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((w, p, cb) => cb(false));
@@ -72,21 +73,54 @@ async function choose(name) {
       ? filePath
       : filePath + "." + ext;
 }
+async function atomicSave(dest, bytes, source = null) {
+  const temp = path.join(
+    path.dirname(dest),
+    ".omega-" + require("node:crypto").randomUUID() + ".tmp",
+  );
+  const file = await fs.open(temp, "wx");
+  try {
+    try {
+      if (source) {
+        const reader = await fs.open(source, "r");
+        try {
+          for await (const chunk of reader.createReadStream({
+            autoClose: false,
+          }))
+            await file.writeFile(chunk);
+        } finally {
+          await reader.close();
+        }
+      } else await file.writeFile(bytes);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await fs.rename(temp, dest);
+  } catch (err) {
+    await fs.unlink(temp).catch(() => {});
+    throw err;
+  }
+}
 ipcMain.handle("printBytes", () =>
   win.webContents.printToPDF({
     printBackground: true,
     preferCSSPageSize: true,
+    generateTaggedPDF: true,
+    generateDocumentOutline: true,
   }),
 );
 ipcMain.handle("save", async (_, name, data) => {
   const dest = await choose(name);
   if (dest)
-    await fs.writeFile(
+    await atomicSave(
       dest,
       data ??
         (await win.webContents.printToPDF({
           printBackground: true,
           preferCSSPageSize: true,
+          generateTaggedPDF: true,
+          generateDocumentOutline: true,
         })),
     );
   return !!dest;
@@ -235,7 +269,7 @@ ipcMain.handle("end", async (_, cancel) => {
     const error = await done;
     if (!cancel) {
       if (error) throw Error(error);
-      await fs.copyFile(out, dest);
+      await atomicSave(dest, null, out);
     }
   } finally {
     job = null;

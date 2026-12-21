@@ -32,7 +32,8 @@ export function usePrintSections(el, data, book) {
         part = document.createElement("section");
         if (section !== "Continuous") {
           last = "omegaSection" + ++id;
-          const paper = data.paper === "Letter" ? "Letter" : "A4";
+          const paper =
+            (node.dataset.paper || data.paper) === "Letter" ? "Letter" : "A4";
           const mm = Math.min(45, Math.max(5, Number(margin) || 18));
           style.textContent +=
             "@page " +
@@ -41,8 +42,15 @@ export function usePrintSections(el, data, book) {
             paper +
             (land === "true" ? " landscape" : " portrait") +
             "; margin:" +
-            mm +
-            "mm;}";
+            ["top", "right", "bottom", "left"]
+              .map((k) => {
+                const v = Number(node.dataset["twips" + k]);
+                return Number.isInteger(v) && v >= 0 && v <= 14400
+                  ? v / 20 + "pt"
+                  : mm + "mm";
+              })
+              .join(" ") +
+            ";}";
           part.style.breakBefore =
             section === "Odd page"
               ? "right"

@@ -412,6 +412,38 @@ export function report(data, values, cfg) {
               ? Boolean(args[0] && args[1])
               : Boolean(args[0] || args[1]);
           if (name === "NOT" && args.length === 1) return !args[0];
+          if (
+            ["ROUND", "ROUNDUP", "ROUNDDOWN", "TRUNC"].includes(name) &&
+            (args.length === 2 || (name === "TRUNC" && args.length === 1))
+          ) {
+            const places = Math.trunc(Number(args[1] ?? 0)),
+              v = Number(args[0]);
+            if (
+              !Number.isFinite(v) ||
+              !Number.isFinite(places) ||
+              Math.abs(places) > 100
+            )
+              throw Error("Check rounding parameters");
+            // Shift the decimal exponent so values like 1.005 round at the intended place.
+            const shift = (value, n) => {
+              const [digits, exponent = "0"] = String(value).split("e");
+              return Number(digits + "e" + (+exponent + n));
+            };
+            const scale = shift(Math.abs(v), places);
+            if (!Number.isFinite(scale)) return v;
+            return shift(
+              Math.sign(v) *
+                (name === "ROUND"
+                  ? Math.round(scale)
+                  : name === "ROUNDUP"
+                    ? Math.ceil(scale)
+                    : Math.floor(scale)),
+              -places,
+            );
+          }
+          if (name === "SIGN" && args.length === 1) return Math.sign(args[0]);
+          if (name === "QUOTIENT" && args.length === 2 && args[1] !== 0)
+            return Math.trunc(args[0] / args[1]);
           if (name === "ABS" && args.length === 1) return Math.abs(args[0]);
           if (name === "INT" && args.length === 1) return Math.floor(args[0]);
           if (name === "POWER" && args.length === 2) return args[0] ** args[1];

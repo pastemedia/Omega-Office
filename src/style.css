@@ -2764,3 +2764,65 @@ body:has(.quiet) .dochead {
 .sheetGrid td.editableCell input {
   box-shadow: inset 0 -2px #209a68;
 }
+.present [data-transition="Split"] {
+  animation-name: omegaSplit;
+}
+.present [data-transition="Circle"] {
+  animation-name: omegaCircle;
+}
+.present [data-transition="Diamond"] {
+  animation-name: omegaDiamond;
+}
+.present [data-transition="Blinds"] {
+  animation-name: omegaBlinds;
+}
+@keyframes omegaSplit {
+  from {
+    clip-path: inset(0 50%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes omegaCircle {
+  from {
+    clip-path: circle(0%);
+  }
+  to {
+    clip-path: circle(75%);
+  }
+}
+@keyframes omegaDiamond {
+  from {
+    clip-path: polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%);
+  }
+  to {
+    clip-path: polygon(50% -50%, 150% 50%, 50% 150%, -50% 50%);
+  }
+}
+@property --blind-width {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+.present [data-transition="Blinds"] {
+  mask-image: linear-gradient(
+    90deg,
+    #000 var(--blind-width),
+    transparent var(--blind-width)
+  );
+  mask-size: 12.5% 100%;
+}
+@keyframes omegaBlinds {
+  from {
+    --blind-width: 0%;
+  }
+  to {
+    --blind-width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .present .slide[data-transition] {
+    animation: none !important;
+  }
+}

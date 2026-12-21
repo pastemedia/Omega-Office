@@ -301,6 +301,27 @@ export async function library(
     store.delete(value);
     store.delete(versionRange(value));
   }
+  // Rotate the prior checkpoint into history atomically, retaining three
+  // automatic entries separately from user-named versions.
+  if (op === "snapshot") {
+    const prior = s.get(value.id);
+    prior.onsuccess = () => {
+      const old = prior.result;
+      if (!old || old.time === value.time) return;
+      const keys = s.getAllKeys(versionRange(value.id));
+      keys.onsuccess = () => {
+        const auto = keys.result.filter(
+          (k) => Array.isArray(k) && k[3] === "auto",
+        );
+        for (const key of auto.slice(0, Math.max(0, auto.length - 2)))
+          s.delete(key);
+        s.put({
+          id: [value.id, old.time, "Earlier checkpoint", "auto"],
+          project: old,
+        });
+      };
+    };
+  }
   const r =
     op === "getAll"
       ? s.getAll()

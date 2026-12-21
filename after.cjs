@@ -23,9 +23,22 @@ module.exports = async ({ appOutDir }) => {
         OriginalFilename: "Omega Office.exe",
       },
     );
-    vi.setProductVersion(0, 38, 0, 0, 1033);
+    vi.setProductVersion(0, 39, 0, 0, 1033);
     vi.outputToResourceEntries(res.entries);
   }
   res.outputResource(exe);
   fs.writeFileSync(file, Buffer.from(exe.generate()));
+  if (process.env.OMEGA_SIGN_THUMBPRINT)
+    require("node:child_process").execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-File",
+        "desktop/sign.ps1",
+        "-File",
+        file,
+      ],
+      { stdio: "inherit" },
+    );
 };

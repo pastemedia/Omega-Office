@@ -1,0 +1,183 @@
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+import { Document, Paragraph, Packer } from "docx";
+import Excel from "exceljs";
+import JSZip from "jszip";
+import { PDFDocument } from "pdf-lib";
+
+export async function coverage39(p, dir, native) {
+  const click = (t) => p.getByText(t, { exact: true }).first().click();
+  const label = (t) => p.getByLabel(t, { exact: true });
+  const home = () => p.getByTitle("Home", { exact: true }).click();
+  const load = (file) => p.locator("main>input").setInputFiles(file);
+  const save = async (name, ext) => {
+    await click("Export");
+    const file = path.join(dir, name + "." + ext);
+    const dl = native ? null : p.waitForEvent("download");
+    await click(ext.toUpperCase());
+    if (dl) await (await dl).saveAs(file);
+    for (let i = 0; i < 150 && !fs.existsSync(file); i++) await delay(100);
+    return JSZip.loadAsync(fs.readFileSync(file));
+  };
+  // Use independent files distributed with Mammoth, outside Omega's own exporter.
+  for (const name of [
+    "single-paragraph",
+    "simple-list",
+    "tables",
+    "underline",
+    "strikethrough",
+    "tiny-picture",
+    "footnotes",
+    "comments",
+  ]) {
+    const file = path.resolve(
+      "node_modules/mammoth/test/test-data",
+      name + ".docx",
+    );
+    await load(file);
+    await p.waitForFunction(
+      (n) => document.querySelector('[aria-label="Project name"]')?.value === n,
+      name,
+    );
+    const page = p.locator(".manuscriptStage .page");
+    await page.waitFor();
+    if (name === "tiny-picture") await page.locator("img").first().waitFor();
+    else assert.ok((await page.innerText()).trim().length, name);
+    if (name === "tables") await page.locator("table").first().waitFor();
+    await home();
+  }
+  console.log("Eight third-party DOCX import fixtures passed");
+  const book = new Document({
+    sections: [
+      {
+        properties: { page: { size: { width: 11906, height: 16838 } } },
+        children: [new Paragraph("Start"), new Paragraph("Section one")],
+      },
+      {
+        properties: {
+          page: {
+            size: { width: 12240, height: 15840 },
+            margin: { top: 900, left: 720, right: 1080, bottom: 1200 },
+          },
+        },
+        children: [new Paragraph("Section two")],
+      },
+    ],
+  });
+  const file = path.join(dir, "Mixed.docx");
+  fs.writeFileSync(file, await Packer.toBuffer(book));
+  await load(file);
+  const marker = p.locator(".page hr[data-section]").first();
+  await marker.waitFor();
+  assert.equal(await marker.getAttribute("data-twipsright"), "1080");
+  const bytes = native
+    ? new Uint8Array(
+        await p.evaluate(async () =>
+          Array.from(await window.office.printBytes()),
+        ),
+      )
+    : await p.pdf({ preferCSSPageSize: true });
+  const pages = (await PDFDocument.load(bytes)).getPages();
+  assert.equal(pages.length, 2);
+  assert.ok(Math.abs(pages[0].getWidth() - 595) < 2);
+  assert.ok(Math.abs(pages[1].getWidth() - 612) < 2);
+  await label("Project name").fill("MixedExport");
+  p.once("dialog", (d) => d.accept());
+  const saved = await save("MixedExport", "docx");
+  const xml = await saved.file("word/document.xml").async("string");
+  const margin = xml.match(/<w:pgMar [^>]+/g).at(-1);
+  for (const [key, val] of Object.entries({
+    top: 900,
+    left: 720,
+    right: 1080,
+    bottom: 1200,
+  }))
+    assert.ok(margin.includes("w:" + key + '="' + val + '"'));
+  console.log(
+    "Mixed A4 and Letter PDF pages and asymmetric DOCX section margins passed",
+  );
+  await home();
+  const sample = path.join(dir, "Proofing.txt");
+  fs.writeFileSync(sample, "Bonjour français España qzxjkk");
+  await load(sample);
+  await p.locator(".page").waitFor();
+  await click("Review");
+  for (const [code, language] of [
+    ["es", "Spanish"],
+    ["fr", "French"],
+  ]) {
+    await p.getByLabel("Proofing language").selectOption(code);
+    await click("Check " + language + " spelling");
+    await p
+      .locator("b")
+      .filter({ hasText: "qzxjkk" })
+      .first()
+      .waitFor({ timeout: 35000 });
+  }
+  console.log("Offline Spanish and French dictionaries loaded");
+  await home();
+  const orders = new Excel.Workbook();
+  orders.addWorksheet("Rows").addRows([
+    ["Name", "Amount"],
+    ["North Area", 3],
+    [null, 7],
+    ["West Area", 2],
+  ]);
+  const input = path.join(dir, "SalesQuery.xlsx");
+  await orders.xlsx.writeFile(input);
+  await load(input);
+  await p.locator(".sheetTabs").getByText("Rows", { exact: true }).waitFor();
+  await click("Data");
+  await label("Range").fill("A1:B4");
+  await click("Transform data");
+  for (const op of ["Fill up", "Clean text", "Word initials"]) {
+    await label("Operation").selectOption(op);
+    await click("Add step");
+  }
+  await click("Load to new sheet");
+  await p.locator(".sheetTabs").getByText("Query 1").waitFor();
+  assert.equal(await label("A3").inputValue(), "WA");
+  await click("Pivot table");
+  await label("Last row").fill("4");
+  await p
+    .locator(".pivot")
+    .getByLabel("Calculate")
+    .selectOption("% of column total");
+  await click("Create pivot");
+  await p.locator(".sheetTabs").getByText("Pivot 1").waitFor();
+  assert.equal(await label("B2").inputValue(), "25.00%");
+  assert.equal(await label("B3").inputValue(), "75.00%");
+  console.log("Fill up, text operations and pivot column percentages passed");
+  await home();
+  await click("Templates");
+  await p
+    .locator(".card")
+    .filter({ hasText: "Quarterly review" })
+    .first()
+    .click();
+  await label("Transition").selectOption("Split");
+  await label("Advance after seconds").fill("8");
+  await click("Apply timing and transition to all");
+  await p.locator(".slides .item").first().click();
+  await p.getByTitle("Align center", { exact: true }).click();
+  await click("Bring to front");
+  await label("Project name").fill("Timing");
+  const deck = await save("Timing", "pptx");
+  for (let i = 1; i <= 4; i++) {
+    const xml = await deck
+      .file("ppt/slides/slide" + i + ".xml")
+      .async("string");
+    assert.match(xml, /advTm="8000"/);
+    assert.match(xml, /<p:split /);
+  }
+  await home();
+  await load(path.join(dir, "Timing.pptx"));
+  await label("Advance after seconds").waitFor();
+  assert.equal(await label("Advance after seconds").inputValue(), "8");
+  assert.equal(await label("Transition").inputValue(), "Split");
+  console.log(
+    "Slide alignment, layer controls and timed PPTX transitions passed",
+  );
+}

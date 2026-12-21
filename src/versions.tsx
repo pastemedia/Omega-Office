@@ -189,6 +189,7 @@ export function Versions({ p, open, close, notice, Preview }) {
     const old = await library("recover", p.id);
     if (old)
       list.push({ key: null, title: "Recovery checkpoint", time: old.time });
+    list.sort((a, b) => b.time - a.time);
     set(list);
     select(list[0] || null);
   }

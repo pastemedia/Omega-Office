@@ -179,11 +179,28 @@ async function readSlides(file: File) {
       }
       s.items.push(item);
     }
-    const effect = tags(doc, "transition")[0]?.firstElementChild?.localName;
+    const transition = tags(doc, "transition")[0];
+    const effect = transition?.firstElementChild?.localName;
+    if (transition) {
+      const advance = Number(transition.getAttribute("advTm"));
+      if (advance >= 100 && advance <= 3600000)
+        (s as any).advanceSeconds = advance / 1000;
+      (s as any).speed =
+        { slow: 1.5, med: 0.8, fast: 0.4 }[transition.getAttribute("spd")] ||
+        0.8;
+    }
     (s as any).transition =
-      { push: "Push", wipe: "Wipe", zoom: "Zoom", fade: "Fade", cut: "None" }[
-        effect
-      ] ?? "None";
+      {
+        split: "Split",
+        circle: "Circle",
+        diamond: "Diamond",
+        blinds: "Blinds",
+        push: "Push",
+        wipe: "Wipe",
+        zoom: "Zoom",
+        fade: "Fade",
+        cut: "None",
+      }[effect] ?? "None";
     const notes = Object.values(links).find(
       (v) => typeof v === "string" && v.includes("/notesSlides/"),
     );
@@ -666,6 +683,21 @@ export async function word(d: any, reviewer = "") {
         numberFormat: n.dataset.numberFormat,
         running: n.dataset.running,
         columns: [1, 2, 3].includes(+n.dataset.cols) ? +n.dataset.cols : 1,
+        paper: n.dataset.paper || d.paper,
+        sectionInsets: Object.fromEntries(
+          [
+            "top",
+            "right",
+            "bottom",
+            "left",
+            "header",
+            "footer",
+            "gutter",
+          ].flatMap((k) => {
+            const v = Number(n.dataset["twips" + k]);
+            return Number.isInteger(v) && v >= 0 && v <= 14400 ? [[k, v]] : [];
+          }),
+        ),
         landscape: n.dataset.land === "true",
         type:
           {
@@ -1354,7 +1386,7 @@ export async function word(d: any, reviewer = "") {
                       }
                     : undefined,
               size: {
-                ...(d.paper === "Letter"
+                ...((part.paper || d.paper) === "Letter"
                   ? { width: 12240, height: 15840 }
                   : { width: 11906, height: 16838 }),
                 orientation: part.landscape
@@ -1366,6 +1398,7 @@ export async function word(d: any, reviewer = "") {
                 right: margin,
                 top: margin,
                 bottom: margin,
+                ...part.sectionInsets,
                 ...Object.fromEntries(
                   Object.entries<number>(i ? {} : d.insets || {}).map(
                     ([k, v]) => [k, Math.round(v * 15)],
@@ -1697,6 +1730,10 @@ export async function output(p: any, ext: string, index = 0) {
       const path = "ppt/slides/slide" + (i + 1) + ".xml";
       const xml = await archive.file(path).async("string");
       const effect = {
+        Split: '<p:split orient="vert" dir="out"/>',
+        Circle: "<p:circle/>",
+        Diamond: "<p:diamond/>",
+        Blinds: '<p:blinds dir="vert"/>',
         Move: "<p:fade/>",
         Fade: "<p:fade/>",
         None: "<p:cut/>",
@@ -1704,12 +1741,22 @@ export async function output(p: any, ext: string, index = 0) {
         Wipe: '<p:wipe dir="r"/>',
         Zoom: '<p:zoom dir="in"/>',
       }[d[i].transition ?? "Fade"];
+      const spd = d[i].speed < 0.6 ? "fast" : d[i].speed > 1.1 ? "slow" : "med";
+      const advance = Math.round(d[i].advanceSeconds * 1000);
+      const timing =
+        advance >= 100 && advance <= 3600000 ? ' advTm="' + advance + '"' : "";
       if (typeof effect === "string")
         archive.file(
           path,
           xml.replace(
             /(<\/p:clrMapOvr>|<p:clrMapOvr[^>]*\/>)/,
-            "$1<p:transition spd='med'>" + effect + "</p:transition>",
+            '$1<p:transition spd="' +
+              spd +
+              '"' +
+              timing +
+              ">" +
+              effect +
+              "</p:transition>",
           ),
         );
     }

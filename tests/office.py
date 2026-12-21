@@ -16,7 +16,7 @@ for f in folder.glob("*.*x"):
 
 slides = Presentation(folder / "Studio Portfolio.pptx")
 assert len(slides.slides) == 2
-assert slides.slides[0]._element.xpath("./p:transition/p:wipe")
+assert slides.slides[0]._element.xpath('./p:transition[@advTm="15000" and @spd="slow"]/p:diamond')
 doc = Document(folder / "Field Notes.docx")
 assert len(doc.tables[0].rows) == 3
 assert doc.sections[0].page_width.inches == 8.5

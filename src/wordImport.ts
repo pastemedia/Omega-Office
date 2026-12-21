@@ -50,12 +50,38 @@ export async function richWord(zip, xml, m, layout) {
       t = xml.createElementNS(p.namespaceURI, "w:t");
     t.textContent = mark({
       section,
+      paper:
+        Math.min(
+          ...["w", "h"].map((k) =>
+            Number(all(next, "pgSz")[0]?.getAttribute("w:" + k)),
+          ),
+        ) === 12240
+          ? "Letter"
+          : "A4",
+      ...Object.fromEntries(
+        [
+          "top",
+          "right",
+          "bottom",
+          "left",
+          "header",
+          "footer",
+          "gutter",
+        ].flatMap((k) => {
+          const value = all(next, "pgMar")[0]?.getAttribute("w:" + k);
+          return value != null && /^\d+$/.test(value) && Number(value) <= 14400
+            ? [["twips" + k, value]]
+            : [];
+        }),
+      ),
       restart: all(next, "pgNumType")[0]?.getAttribute("w:start") ?? "",
       numberFormat:
         all(next, "pgNumType")[0]?.getAttribute("w:fmt") ?? "decimal",
       cols: all(next, "cols")[0]?.getAttribute("w:num") || "1",
       land: String(
-        all(next, "pgSz")[0]?.getAttribute("w:orient") === "landscape",
+        all(next, "pgSz")[0]?.getAttribute("w:orient") === "landscape" ||
+          Number(all(next, "pgSz")[0]?.getAttribute("w:w")) >
+            Number(all(next, "pgSz")[0]?.getAttribute("w:h")),
       ),
       margin:
         Math.round(

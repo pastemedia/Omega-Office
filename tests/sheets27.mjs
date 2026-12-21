@@ -31,6 +31,11 @@ export async function sheets27(p, dir, native) {
   s.getRow(17).values = ["Region"];
   s.getRow(18).values = ["South"];
   for (const [k, formula] of Object.entries({
+    L4: "DISC(45000,45360,95,100,2)",
+    L5: "INTRATE(45000,45360,80,100,2)",
+    L6: "RECEIVED(45000,45360,90,0.1,2)",
+    L7: "YIELDDISC(45000,45360,80,100,2)",
+    L8: "PRICEDISC(45000,45360,0.1,100,2)",
     K1: 'DSUM(A7:C11,"Qty",A13:C15)',
     K2: "DPRODUCT(A7:C11,2,A13:C15)",
     K3: 'DCOUNT(A7:C11,"Region",A13:C15)',
@@ -61,6 +66,11 @@ export async function sheets27(p, dir, native) {
   async function check() {
     await p.locator(".sheetTabs").getByText("Analysis").waitFor();
     for (const [k, v] of Object.entries({
+      L4: 0.05,
+      L5: 0.25,
+      L6: 100,
+      L7: 0.25,
+      L8: 90,
       K1: 12,
       K2: 48,
       K3: 0,
@@ -203,6 +213,9 @@ export async function sheets27(p, dir, native) {
   await click("Close preview");
   await tab("Formulas");
   await label("B12").focus();
+  await address("A7:C11");
+  await action("Create from selection");
+  await address("B12");
   await action("Trace precedents");
   await p
     .locator(".auditPane")
@@ -311,6 +324,8 @@ export async function sheets27(p, dir, native) {
     assert.ok(sheet.getCell(k).alignment.wrapText);
   }
   assert.equal(sheet.getCell("B12").result, 21);
+  assert.ok(out.definedNames.getRanges("Qty").ranges[0].endsWith("$B$8:$B$11"));
+  console.log("Financial formulas and named columns passed");
   console.log(
     "Sheets ribbon, formula accept and cancel, AutoSum and XLSX range formatting passed",
   );

@@ -68,7 +68,24 @@ export function notes(el) {
   });
   return list;
 }
-let engine;
+const spelling = new Map();
+const languages = {
+  en: () =>
+    Promise.all([
+      import("../node_modules/dictionary-en/index.aff?raw"),
+      import("../node_modules/dictionary-en/index.dic?raw"),
+    ]),
+  es: () =>
+    Promise.all([
+      import("../node_modules/dictionary-es/index.aff?raw"),
+      import("../node_modules/dictionary-es/index.dic?raw"),
+    ]),
+  fr: () =>
+    Promise.all([
+      import("../node_modules/dictionary-fr/index.aff?raw"),
+      import("../node_modules/dictionary-fr/index.dic?raw"),
+    ]),
+};
 export function Review({ data, update, cmd, el, notice, range }) {
   const [note, enter] = useState(""),
     [wrong, setWrong] = useState<any[]>([]),
@@ -123,17 +140,25 @@ export function Review({ data, update, cmd, el, notice, range }) {
       : null;
   async function spell() {
     try {
-      if (!engine) {
-        const [m, a, b] = await Promise.all([
+      const lang = ["es", "fr"].includes(data.proofLanguage)
+        ? data.proofLanguage
+        : "en";
+      if (!spelling.has(lang)) {
+        const [m, [a, b]] = await Promise.all([
           import("nspell"),
-          import("../node_modules/dictionary-en/index.aff?raw"),
-          import("../node_modules/dictionary-en/index.dic?raw"),
+          languages[lang](),
         ]);
-        engine = m.default(a.default, b.default);
+        spelling.set(lang, m.default(a.default, b.default));
       }
+      const engine = spelling.get(lang);
+      root
+        .querySelectorAll("p,div,h1,h2,h3,h4,h5,h6,li,td,br")
+        .forEach((n) => n.after(" "));
       const words = Array.from(
         new Set<string>(
-          root.textContent.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) ?? [],
+          root.textContent.match(
+            /\p{Script=Latin}[\p{Script=Latin}\p{M}]*(?:'[\p{Script=Latin}\p{M}]+)?/gu,
+          ) ?? [],
         ),
       ).filter(
         (v) =>
@@ -156,7 +181,7 @@ export function Review({ data, update, cmd, el, notice, range }) {
     while (walker.nextNode()) {
       const node = walker.currentNode;
       node.nodeValue = node.nodeValue.replace(
-        new RegExp("\\b" + a + "\\b", "g"),
+        new RegExp("(?<![\\p{L}\\p{M}])" + a + "(?![\\p{L}\\p{M}])", "gu"),
         b,
       );
     }
@@ -204,8 +229,24 @@ export function Review({ data, update, cmd, el, notice, range }) {
           </div>
         </>
       )}
+      <label>
+        Proofing language
+        <select
+          value={data.proofLanguage || "en"}
+          onChange={(e) => {
+            setWrong([]);
+            mark(false);
+            revise({ proofLanguage: e.target.value });
+          }}
+        >
+          <option value="en">English</option>
+          <option value="es">Spanish</option>
+          <option value="fr">French</option>
+        </select>
+      </label>
       <button className="chosen" onClick={spell}>
-        Check English spelling
+        Check {{ es: "Spanish", fr: "French" }[data.proofLanguage] || "English"}{" "}
+        spelling
       </button>
       {checked && !wrong.length && <small>No more suggestions</small>}
       {wrong.map((w) => (
