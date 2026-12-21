@@ -30,7 +30,29 @@ export async function sheets27(p, dir, native) {
   s.getRow(15).values = ["South"];
   s.getRow(17).values = ["Region"];
   s.getRow(18).values = ["South"];
+  s.getCell("N1").value = -1000;
+  s.getCell("N2").value = 0;
+  s.getCell("N3").value = 1210;
+  const bondDates = "DATE(2008,2,15),DATE(2017,11,15)";
+  const calendar = "DATE(2024,3,1),DATE(2026,8,31),2,1";
   for (const [k, formula] of Object.entries({
+    M1: "PRICE(" + bondDates + ",0.0575,0.065,100,2,0)",
+    M2: "YIELD(" + bondDates + ",0.0575,M1,100,2,0)",
+    M3: "DURATION(" + bondDates + ",0.0575,0.065,2)",
+    M4: "MDURATION(" + bondDates + ",0.0575,0.065,2)",
+    M5: "COUPNUM(" + calendar + ")",
+    M6: "COUPDAYBS(" + calendar + ")",
+    M7: "COUPDAYSNC(" + calendar + ")",
+    M8: "COUPDAYS(" + calendar + ")",
+    M9: "COUPPCD(" + calendar + ")-DATE(2024,2,29)",
+    M10: "COUPNCD(" + calendar + ")-DATE(2024,8,31)",
+    M11: "ACCRINTM(45000,45360,0.1,1000,2)",
+    M12: "VDB(2400,300,10,0,1)",
+    M13: "AMORLINC(2400,45000,45180,300,1,0.1,3)",
+    M14: "IRR(N1:N3)",
+    M15: "IFERROR(COUPDAYS(45000,45100,3),-1)",
+    M16: "DOLLAR(-1234.555,2)",
+    M17: "FIXED(1234.56,1,TRUE)",
     L4: "DISC(45000,45360,95,100,2)",
     L5: "INTRATE(45000,45360,80,100,2)",
     L6: "RECEIVED(45000,45360,90,0.1,2)",
@@ -68,7 +90,30 @@ export async function sheets27(p, dir, native) {
   await wb.xlsx.writeFile(path.join(dir, "Forecast.xlsx"));
   async function check() {
     await p.locator(".sheetTabs").getByText("Analysis").waitFor();
+    assert.equal(
+      await p.getByLabel("M16", { exact: true }).inputValue(),
+      "($1,234.56)",
+    );
+    assert.equal(
+      await p.getByLabel("M17", { exact: true }).inputValue(),
+      "1234.6",
+    );
     for (const [k, v] of Object.entries({
+      M1: 94.6343616213,
+      M2: 0.065,
+      M3: 7.4164846964,
+      M4: 7.1830360255,
+      M5: 5,
+      M6: 1,
+      M7: 183,
+      M8: 184,
+      M9: 0,
+      M10: 0,
+      M11: 100,
+      M12: 480,
+      M13: 240,
+      M14: 0.1,
+      M15: -1,
       L4: 0.05,
       L5: 0.25,
       L6: 100,
@@ -331,7 +376,12 @@ export async function sheets27(p, dir, native) {
   }
   assert.equal(sheet.getCell("B12").result, 21);
   assert.ok(out.definedNames.getRanges("Qty").ranges[0].endsWith("$B$8:$B$11"));
-  console.log("Financial formulas and named columns passed");
+  assert.equal(sheet.getCell("M14").formula, "IRR(N1:N3)");
+  assert.ok(Math.abs(sheet.getCell("M2").result - 0.065) < 1e-9);
+  assert.equal(sheet.getCell("M16").result, "($1,234.56)");
+  console.log(
+    "Bond pricing, coupon calendars, return, depreciation, formatted text and named columns passed",
+  );
   console.log(
     "Sheets ribbon, formula accept and cancel, AutoSum and XLSX range formatting passed",
   );

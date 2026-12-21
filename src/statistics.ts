@@ -1,3 +1,4 @@
+import { internalReturn } from "./returns";
 import {
   HyperFormula,
   FunctionPlugin,
@@ -49,6 +50,21 @@ class Statistics extends FunctionPlugin {
       n,
       { ...n, defaultValue: 0 },
     ]),
+    ACCRINTM: {
+      method: "accrued",
+      parameters: [
+        n,
+        n,
+        n,
+        { ...n, defaultValue: 1000 },
+        { ...n, defaultValue: 0 },
+      ],
+    },
+    FIXED: {
+      method: "fixedText",
+      parameters: [n, { ...n, defaultValue: 2 }, b],
+    },
+    DOLLAR: { method: "fixedText", parameters: [n, { ...n, defaultValue: 2 }] },
     AVERAGEIFS: {
       method: "averageifs",
       parameters: [r, r, { argumentType: A.NOERROR }],
@@ -70,6 +86,15 @@ class Statistics extends FunctionPlugin {
     ...methods(["MODE", "MODE.SNGL"], "stat", [r]),
     ...methods(["FORECAST", "FORECAST.LINEAR"], "stat", [n, r, r]),
     ...methods(["INTERCEPT"], "stat", [r, r]),
+    IRR: { method: "stat", parameters: [r, { ...n, defaultValue: 0.1 }] },
+    VDB: {
+      method: "depreciation",
+      parameters: [n, n, n, n, n, { ...n, defaultValue: 2 }, b],
+    },
+    AMORLINC: {
+      method: "amortization",
+      parameters: [n, n, n, n, n, n, { ...n, defaultValue: 0 }],
+    },
     XIRR: { method: "stat", parameters: [r, r, { ...n, defaultValue: 0.1 }] },
     NUMBERVALUE: {
       method: "stat",
@@ -222,6 +247,126 @@ class Statistics extends FunctionPlugin {
         360;
     }
     return years;
+  }
+  depreciation(ast, state) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata("VDB"),
+      (cost, salvage, life, start, end, factor, noSwitch) => {
+        if (
+          cost < 0 ||
+          salvage < 0 ||
+          life <= 0 ||
+          start < 0 ||
+          end < start ||
+          end > life ||
+          factor <= 0 ||
+          end > 100000
+        )
+          return fail(ErrorType.NUM);
+        let book = cost,
+          total = 0;
+        for (let period = 0; period < end && book > salvage; period++) {
+          const remaining = book - salvage;
+          const declining = (book * factor) / life;
+          const straight = noSwitch ? 0 : remaining / (life - period);
+          const expense = Math.min(remaining, Math.max(declining, straight));
+          const overlap = Math.max(
+            0,
+            Math.min(period + 1, end) - Math.max(period, start),
+          );
+          total += overlap * expense;
+          book -= expense;
+        }
+        return total;
+      },
+    );
+  }
+  amortization(ast, state) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata("AMORLINC"),
+      (cost, purchase, first, salvage, period, rate, basis) => {
+        purchase = Math.trunc(purchase);
+        first = Math.trunc(first);
+        period = Math.trunc(period);
+        basis = Math.trunc(basis);
+        if (
+          cost < 0 ||
+          salvage < 0 ||
+          cost < salvage ||
+          period < 0 ||
+          rate < 0 ||
+          purchase < 1 ||
+          first < purchase ||
+          first > 2958465 ||
+          ![0, 1, 3, 4].includes(basis)
+        )
+          return fail(ErrorType.NUM);
+        const annual = cost * rate,
+          initial = annual * this.fraction(purchase, first, basis);
+        if (period === 0) return Math.min(initial, cost - salvage);
+        return Math.max(
+          0,
+          Math.min(annual, cost - salvage - initial - (period - 1) * annual),
+        );
+      },
+    );
+  }
+  accrued(ast, state) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata("ACCRINTM"),
+      (issue, settlement, rate, par, base) => {
+        const a = Math.trunc(issue),
+          b = Math.trunc(settlement),
+          basis = Math.trunc(base);
+        if (
+          a < 1 ||
+          a >= b ||
+          b > 2958465 ||
+          rate <= 0 ||
+          par <= 0 ||
+          basis < 0 ||
+          basis > 4
+        )
+          return fail(ErrorType.NUM);
+        return par * rate * this.fraction(a, b, basis);
+      },
+    );
+  }
+  fixedText(ast, state) {
+    const currency = ast.procedureName === "DOLLAR";
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata(ast.procedureName),
+      (value, precision, plain = false) => {
+        const decimals = Math.trunc(precision);
+        if (decimals > 100) return fail(ErrorType.NUM);
+        const digits = Math.max(0, decimals);
+        let amount = Math.abs(value);
+        if (decimals < 0) {
+          const step = 10 ** -decimals;
+          amount = Number.isFinite(step) ? Math.round(amount / step) * step : 0;
+        }
+        if (!Number.isFinite(amount)) return fail(ErrorType.NUM);
+        const text = amount.toLocaleString("en-US", {
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits,
+          useGrouping: !plain,
+        });
+        const negative = value < 0 && /[1-9]/.test(text);
+        return currency
+          ? negative
+            ? "($" + text + ")"
+            : "$" + text
+          : (negative ? "-" : "") + text;
+      },
+    );
   }
   maturity(ast, state) {
     const price = ast.procedureName === "PRICEMAT";
@@ -381,35 +526,30 @@ class Statistics extends FunctionPlugin {
             }
           return result;
         }
+        if (name === "IRR") {
+          const values = read(a).filter(Number.isFinite);
+          return (
+            internalReturn(
+              values,
+              values.map((_, i) => i),
+              b,
+            ) ?? fail(ErrorType.NUM)
+          );
+        }
         if (name === "XIRR") {
-          const v = read(a),
-            d = read(b);
+          const values = read(a),
+            dates = read(b);
           if (
-            !v.length ||
-            v.length !== d.length ||
-            !v.every(Number.isFinite) ||
-            !d.every((x) => Number.isFinite(x) && x >= d[0]) ||
-            !v.some((x) => x > 0) ||
-            !v.some((x) => x < 0) ||
-            c <= -1
+            values.length !== dates.length ||
+            !values.every(Number.isFinite) ||
+            !dates.every(Number.isFinite)
           )
             return fail(ErrorType.NUM);
-          const years = d.map((x) => (Math.trunc(x) - Math.trunc(d[0])) / 365);
-          let rate = c;
-          for (let j = 0; j < 80; j++) {
-            let sum = 0,
-              derivative = 0;
-            for (let i = 0; i < v.length; i++) {
-              const amount = v[i] / (1 + rate) ** years[i];
-              sum += amount;
-              derivative -= (amount * years[i]) / (1 + rate);
-            }
-            if (!Number.isFinite(sum) || !derivative) break;
-            if (Math.abs(sum) < 1e-8) return rate;
-            rate -= sum / derivative;
-            if (rate <= -1 || !Number.isFinite(rate)) break;
-          }
-          return fail(ErrorType.NUM);
+          const periods = dates.map(
+            (d) => (Math.trunc(d) - Math.trunc(dates[0])) / 365,
+          );
+          if (periods.some((t) => t < 0)) return fail(ErrorType.NUM);
+          return internalReturn(values, periods, c) ?? fail(ErrorType.NUM);
         }
         const forecast = name.startsWith("FORECAST"),
           ys = read(forecast ? b : a),

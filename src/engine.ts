@@ -1,6 +1,7 @@
 import "./database";
 import "./regression";
 import "./statistics";
+import "./bonds";
 import "./modern";
 import {
   HyperFormula as HF,

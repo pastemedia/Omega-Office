@@ -1,4 +1,4 @@
-# Omega Office 0.43.0
+# Omega Office 0.44.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -16,6 +16,14 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 ## Windows 10 and 11
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. The build is unsigned. Verify its digest against SHA256SUMS before installing. Windows may warn that the publisher is unknown.
+
+## Financial calculations in 0.44
+
+Sheets now calculates PRICE, YIELD, DURATION, MDURATION, COUPNUM, COUPDAYBS, COUPDAYS, COUPDAYSNC, COUPPCD and COUPNCD for regular coupon schedules with annual, semiannual or quarterly payments and day-count bases 0 through 4. For a bond quoted per 100 of face value, try `=PRICE(DATE(2008,2,15),DATE(2017,11,15),5.75%,6.5%,100,2,0)`. The result rounds to 94.63.
+
+Use IRR for equal intervals and XIRR for dated flows. The initial guess can select a different root when cash flows change sign more than once. Other additions include ACCRINTM, AMORLINC, VDB, FIXED and DOLLAR. VDB supports up to 100,000 periods. FIXED and DOLLAR return US English text with up to 100 decimal places.
+
+Run `node tests/financial.mjs` for numerical checks including independent coupon cash-flow sums. The desktop scenarios also check workbook export and reopening.
 
 ## Slides timing in 0.43
 

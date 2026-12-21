@@ -1,5 +1,6 @@
 import "./office-launch.mjs";
 import "./updates.mjs";
+import "./financial.mjs";
 import { verify } from "../desktop/updateFiles.cjs";
 import { scenarios } from "./scenarios.mjs";
 // Launch the packaged app using a temporary Windows user data directory.
