@@ -91,9 +91,9 @@ export function ColumnWidths({
             </React.Fragment>
           ))}
           <small>
-            Adjusting one width changes its neighbour. Insert column breaks to
-            position text in the printed columns. The scrolling view shows equal
-            widths.
+            Adjusting one width changes its neighbour. Print and PDF flow
+            ordinary text automatically. For tables or pictures, insert a column
+            break at each boundary. The scrolling view shows equal widths.
           </small>
         </>
       )}

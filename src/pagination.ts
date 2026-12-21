@@ -1,3 +1,4 @@
+import { flowColumns } from "./columnFlow";
 import { columnLayout, placeTracks, tracks } from "./writerColumns";
 import { useLayoutEffect } from "react";
 // Word stores the binding allowance separately from its four margins.
@@ -76,6 +77,35 @@ export function usePrintSections(el, data, book) {
         id = 0,
         last = "";
       let widths = tracks(data.columnTracks, data.columns);
+      let physical: HTMLElement | undefined;
+      let continuous = false;
+      function finish() {
+        if (widths && !continuous && !part.querySelector("hr")) {
+          const letter = (physical?.dataset.paper || data.paper) === "Letter";
+          const landscape = physical
+            ? physical.dataset.land === "true"
+            : data.landscape;
+          const sheetHeight = letter
+            ? landscape
+              ? 12240
+              : 15840
+            : landscape
+              ? 11906
+              : 16838;
+          const [top, , bottom] = edgePixels(data, physical);
+          if (
+            flowColumns(
+              root,
+              part,
+              widths,
+              columnRoom(data, physical) / 15,
+              sheetHeight / 15 - top - bottom,
+            )
+          )
+            return;
+        }
+        placeTracks(part, widths);
+      }
       Object.assign(part.style, columnLayout(data));
       copy.append(part);
       for (const node of root.childNodes) {
@@ -101,7 +131,7 @@ export function usePrintSections(el, data, book) {
               if (!part.childNodes.length)
                 part.append(document.createElement("br"));
               const next = part.cloneNode(false) as HTMLElement;
-              placeTracks(part, widths);
+              finish();
               part = next;
               part.style.breakBefore = "page";
               copy.append(part);
@@ -112,11 +142,13 @@ export function usePrintSections(el, data, book) {
           part.append(child);
           continue;
         }
-        placeTracks(part, widths);
+        finish();
         widths = tracks(node.dataset.coltracks, +node.dataset.cols);
         const { land, section } = node.dataset;
         part = document.createElement("section");
-        if (section !== "Continuous") {
+        continuous = section === "Continuous";
+        if (!continuous) {
+          physical = node;
           last = "omegaSection" + ++id;
           const paper =
             (node.dataset.paper || data.paper) === "Letter" ? "Letter" : "A4";
@@ -142,7 +174,7 @@ export function usePrintSections(el, data, book) {
         Object.assign(part.style, columnLayout(data, node));
         copy.append(part);
       }
-      placeTracks(part, widths);
+      finish();
       root.classList.add("screenManuscript");
       // Append after the default Writer @page declaration in the body.
       document.body.append(style);

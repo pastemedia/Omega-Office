@@ -335,6 +335,83 @@ export async function coverage39(p, dir, native) {
   console.log(
     "Unequal DOCX column widths, adjacent resizing, independent gaps and printed grids passed",
   );
+  const flowFile = path.join(dir, "Flow.docx");
+  const sequence = Array.from(
+    { length: 1200 },
+    (_, i) => "item" + String(i).padStart(4, "0"),
+  ).join(" ");
+  fs.writeFileSync(
+    flowFile,
+    await Packer.toBuffer(
+      new Document({
+        sections: unequal.map(({ properties }, i) => ({
+          properties,
+          children: [
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: sequence,
+                  bold: i === 0,
+                  italics: i === 1,
+                }),
+              ],
+            }),
+          ],
+        })),
+      }),
+    ),
+  );
+  await load(flowFile);
+  await marker.waitFor();
+  const flow = await p.evaluate(() => {
+    const original = document.querySelector(".manuscriptStage .page");
+    const html = original.innerHTML;
+    window.dispatchEvent(new Event("beforeprint"));
+    try {
+      return {
+        unchanged: original.innerHTML === html,
+        pages: Array.from(
+          document.querySelectorAll(".printManuscript>section"),
+          (el) => ({
+            grid: el.style.gridTemplateColumns,
+            text: el.textContent,
+            filled: Array.from(el.children)
+              .filter((_, i) => i % 2 === 0)
+              .map((c) => c.textContent.length),
+          }),
+        ),
+      };
+    } finally {
+      window.dispatchEvent(new Event("afterprint"));
+    }
+  });
+  assert.ok(flow.unchanged);
+  for (const grid of ["3000fr 36pt 5786fr", printed[2]]) {
+    const group = flow.pages.filter((pg) => pg.grid === grid);
+    assert.ok(
+      group.length >= 2,
+      JSON.stringify(flow.pages.map((pg) => [pg.grid, pg.filled])),
+    );
+    assert.ok(group[0].filled.every((n) => n > 0));
+    assert.equal(group.map((pg) => pg.text).join(""), sequence);
+  }
+  const autoPdf = native
+    ? new Uint8Array(
+        await p.evaluate(async () =>
+          Array.from(await window.office.printBytes()),
+        ),
+      )
+    : await p.pdf({ preferCSSPageSize: true });
+  assert.equal(
+    (await PDFDocument.load(autoPdf)).getPageCount(),
+    flow.pages.length,
+  );
+  await home();
+  console.log(
+    "Automatic flow through unequal columns preserved 2400 words across",
+    flow.pages.length,
+    "PDF pages",
+  );
   const sample = path.join(dir, "Proofing.txt");
   fs.writeFileSync(sample, "Bonjour français España qzxjkk");
   await load(sample);

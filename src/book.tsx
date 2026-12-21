@@ -1,3 +1,4 @@
+import { hasTwoLines, inlineContent } from "./inlineFlow";
 import { addLocators } from "./referenceLists";
 import { pageArt } from "./pageArt";
 import { Frames, flowFrames, overlaps } from "./frames";
@@ -12,22 +13,6 @@ const trims = {
   Letter: [215.9, 279.4],
 };
 const mm = (v) => v + "mm";
-function hasTwoLines(node: HTMLElement) {
-  const range = document.createRange();
-  // Element rectangles can span the whole paragraph, especially inside
-  // cells. Only measure rendered text fragments when counting lines.
-  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-  let bottom: number | undefined;
-  while (walker.nextNode()) {
-    range.selectNodeContents(walker.currentNode);
-    for (const rect of range.getClientRects()) {
-      if (!rect.width || !rect.height) continue;
-      if (bottom === undefined) bottom = rect.bottom;
-      else if (rect.top >= bottom - 1) return true;
-    }
-  }
-  return false;
-}
 function editableRuns(block: Element) {
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   const runs: Text[] = [];
@@ -41,72 +26,6 @@ function editableRuns(block: Element) {
       runs.push(text);
   }
   return runs;
-}
-function divideAt(node, point, n) {
-  const range = document.createRange();
-  range.selectNodeContents(node);
-  const part = (first) => {
-    if (first) range.setEnd(point, n);
-    else {
-      range.selectNodeContents(node);
-      range.setStart(point, n);
-    }
-    const el = node.cloneNode(false);
-    el.append(range.cloneContents());
-    if (first) el.style.marginBottom = "0";
-    else {
-      el.style.marginTop = "0";
-      el.style.textIndent = "0";
-    }
-    return el;
-  };
-  return [part(true), part(false)];
-}
-// Build offsets across formatting runs. One position represents an inline
-// object, so a page boundary never bisects a picture or a note reference.
-function inlineContent(cell: HTMLElement) {
-  const runs: { node: Node; start: number }[] = [];
-  const markers = new Set<number>();
-  let text = "";
-  function visit(node: Node) {
-    const atomic =
-      node instanceof Element &&
-      node.matches(
-        'img,br,sup,[data-math],[data-ref],[contenteditable="false"]',
-      );
-    if (atomic || node.nodeType === Node.TEXT_NODE) {
-      if (!atomic && !node.textContent) return;
-      if (node.nodeName === "SUP") markers.add(text.length);
-      runs.push({ node, start: text.length });
-      text += atomic
-        ? node.nodeName === "BR"
-          ? "\n"
-          : "\uFFFC"
-        : node.textContent;
-    } else node.childNodes.forEach(visit);
-  }
-  cell.childNodes.forEach(visit);
-  function split(offset: number) {
-    // Start the second piece at the next run when the cut falls between
-    // paragraphs. Lift to the block edge to avoid cloning empty paragraphs.
-    let lo = 0,
-      hi = runs.length - 1;
-    while (lo < hi) {
-      const mid = Math.ceil((lo + hi) / 2);
-      if (runs[mid].start <= offset) lo = mid;
-      else hi = mid - 1;
-    }
-    const run = runs[lo];
-    let point = run.node;
-    const boundary = document.createRange();
-    if (offset === run.start) {
-      while (point.parentNode !== cell && !point.previousSibling)
-        point = point.parentNode;
-      boundary.setStartBefore(point);
-    } else boundary.setStart(point, offset - run.start);
-    return divideAt(cell, boundary.startContainer, boundary.startOffset);
-  }
-  return { text, split, markers };
 }
 // Measure each cell against the remaining area using stable column widths.
 // A horizontally merged cell keeps its colspan on every leaf.

@@ -1,4 +1,4 @@
-# Omega Office 0.71.0
+# Omega Office 0.72.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -31,7 +31,13 @@ A self-signed preview has no trusted timestamp or independently verified publish
 
 For two or three columns, open **Page & typography → Custom column widths**. Adjust widths and gaps in points. Changing an input takes space from the next column, or the previous one when editing the last width. A small diagram shows the proportions. To edit a later section, use **Layout → Sections** and expand the numbered section's column widths. Changing the column count resets the widths.
 
-Writer reads and writes individual DOCX column widths and gaps in twentieths of a point. In print and PDF, insert one explicit column break per boundary on each page for custom placement. Two columns need one break and three columns need two. When the page width changes, Writer preserves the gaps and scales the columns proportionally. The continuous editor and pages without a complete set of explicit breaks use automatic equal-width flow. Book layout uses its own frames. Automatic text flow across unequal columns and complex nested breaks remain limitations.
+Writer reads and writes individual DOCX column widths and gaps in twentieths of a point. When the page width changes, Writer preserves the gaps and scales the columns proportionally.
+
+## Automatic column flow in Writer 0.72
+
+Print or export a PDF to flow paragraphs and headings through custom widths without manual breaks. Writer measures formatted text at each column width, splits at whitespace, respects keep-with-next groups and balances the final page. Check the PDF for printer and font differences.
+
+For precise placement or mixed content, insert one explicit column break per boundary on each page. Two columns need one break and three columns need two. The scrolling editor uses equal widths. Book layout uses its own frames. Without a complete set of manual breaks, complex content such as tables and pictures, continuous section changes, unplaceable blocks and sections exceeding safety limits (1,500 blocks, 200,000 characters or the measurement budget) can revert to equal-width flow.
 
 ## Writer column layout in 0.70
 
