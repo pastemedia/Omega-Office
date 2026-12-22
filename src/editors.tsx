@@ -237,9 +237,10 @@ export function Writer({
     document.execCommand(key, false, value);
     remember();
   }
-  const movingPicture=useRef<{img:HTMLImageElement,x:number,y:number,ghost?:HTMLImageElement}>(null);
+  const movingPicture=useRef<{img:HTMLImageElement,x:number,y:number,ghost?:HTMLImageElement,dropLine?:HTMLDivElement}>(null);
   function stopPictureMove(){
     movingPicture.current?.ghost?.remove();
+    movingPicture.current?.dropLine?.remove();
     movingPicture.current=null;
     document.body.classList.remove("pfMoving");
   }
@@ -504,10 +505,29 @@ export function Writer({
                 const ghost=d.ghost=new Image();
                 ghost.src=d.img.src;ghost.className="pfGhost";ghost.alt="";
                 document.body.append(ghost);
+                const line=d.dropLine=document.createElement("div");
+                line.className="pfDropLine";
+                line.style.display="none";
+                document.body.append(line);
                 document.body.classList.add("pfMoving");
               }
-              d.ghost.style.left=e.clientX+10+"px";
-              d.ghost.style.top=e.clientY+10+"px";
+              d.ghost.style.left=e.clientX+14+"px";
+              d.ghost.style.top=e.clientY+14+"px";
+              if(d.dropLine){
+                const hit=document.elementFromPoint(e.clientX,e.clientY);
+                if(el.current?.contains(hit)){
+                  const target=(hit as HTMLElement)?.closest("p,h1,h2,h3,h4,li,td,div.page");
+                  const rect=(target||el.current).getBoundingClientRect();
+                  const isPage=target===el.current;
+                  const top=isPage?e.clientY:rect.top+(e.clientY-rect.top>rect.height/2?rect.height:0);
+                  d.dropLine.style.display="block";
+                  d.dropLine.style.left=rect.left+"px";
+                  d.dropLine.style.top=top+"px";
+                  d.dropLine.style.width=Math.max(40,rect.width)+"px";
+                }else{
+                  d.dropLine.style.display="none";
+                }
+              }
             }}
             onPointerUp={e=>{
               const drag=movingPicture.current;
@@ -1622,7 +1642,24 @@ export function Sheets({
           e.dataTransfer.setData("application/x-omega-cell-picture",node.dataset.picture);
           e.dataTransfer.effectAllowed="move";
         }}
+        onDragOver={e=>{
+          if(!e.dataTransfer.types.includes("application/x-omega-cell-picture"))return;
+          if(protectedSheet(s))return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect="move";
+          const td=document.elementsFromPoint(e.clientX,e.clientY).find(n=>n.matches("td[data-cell]")) as HTMLElement|undefined;
+          e.currentTarget.querySelectorAll("td.pfDropCell").forEach(n=>{if(n!==td)n.classList.remove("pfDropCell")});
+          td?.classList.add("pfDropCell");
+        }}
+        onDragLeave={e=>{
+          if(!e.currentTarget.contains(e.relatedTarget as Node))
+            e.currentTarget.querySelectorAll("td.pfDropCell").forEach(n=>n.classList.remove("pfDropCell"));
+        }}
+        onDragEnd={e=>{
+          e.currentTarget.querySelectorAll("td.pfDropCell").forEach(n=>n.classList.remove("pfDropCell"));
+        }}
         onDrop={e=>{
+          e.currentTarget.querySelectorAll("td.pfDropCell").forEach(n=>n.classList.remove("pfDropCell"));
           const raw=e.dataTransfer.getData("application/x-omega-cell-picture");
           if(!raw||!pics[+raw]||protectedSheet(s))return;
           e.preventDefault();e.stopPropagation();

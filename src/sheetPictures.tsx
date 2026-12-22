@@ -11,7 +11,7 @@ import {
 import { Illustrations } from "./illustrations";
 import { DrawingEditor } from "./drawingTools";
 import { defaultDrawing } from "./drawingModel";
-import { bitmap, dataURL } from "./model";
+import { bitmap, clean, dataURL } from "./model";
 import { rectangle } from "./ranges";
 import { keyAt } from "./workbookTools";
 export function sheetImages(ws, wb, descriptions = []) {
@@ -80,7 +80,7 @@ export function PictureInsert({ p, action }) {
   }
   const cmd = (_, html) => {
     const holder = document.createElement("template");
-    holder.innerHTML = html;
+    holder.innerHTML = clean(html);
     const img = holder.content.querySelector("img");
     if (img) insert(img.src, Number(img.getAttribute("width")) || 320);
   };

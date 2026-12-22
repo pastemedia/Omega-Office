@@ -91,7 +91,7 @@ export function Reader({
           fontSize: size,
           letterSpacing: spacing ? "0.1em" : "normal",
         }}
-        dangerouslySetInnerHTML={{ __html: body }}
+        dangerouslySetInnerHTML={{ __html: clean(body) }}
       />
     </section>
   );
@@ -168,7 +168,7 @@ export function SideView({ docs, data, el }) {
         <div
           className="page"
           inert={true}
-          dangerouslySetInnerHTML={{ __html: html }}
+          dangerouslySetInnerHTML={{ __html: clean(html) }}
         />
       </div>
     </section>

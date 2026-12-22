@@ -3,10 +3,15 @@ import { createPortal } from "react-dom";
 import {
   Crop,
   RotateCw,
+  RotateCcw,
   FlipHorizontal,
+  FlipVertical,
   Trash2,
   X,
   Keyboard,
+  Undo2,
+  Redo2,
+  Upload,
 } from "lucide-react";
 import { bitmap, canvas, dataURL } from "./model";
 import "./pictureFormat.css";
@@ -34,6 +39,18 @@ export function useEditorKeys(handle: (e: KeyboardEvent) => void) {
     return () => window.removeEventListener("keydown", run);
   });
 }
+
+function hasPhotoDrag(e: DragEvent) {
+  const dt = e.dataTransfer;
+  if (!dt) return false;
+  if (dt.files?.length) return Array.from(dt.files).some(isPhoto);
+  if (dt.items?.length)
+    return Array.from(dt.items).some(
+      (item) => item.kind === "file" && /^image\/(png|jpeg|webp)$/.test(item.type),
+    );
+  return Array.from(dt.types || []).includes("Files");
+}
+
 export function usePhotoDrop(
   insert: (
     files: File[],
@@ -42,6 +59,8 @@ export function usePhotoDrop(
   notice,
 ) {
   const picker = useRef<HTMLInputElement>(null);
+  const [dropping, setDropping] = useState(false);
+  const depth = useRef(0);
   const add = async (files: File[], point?) => {
     try {
       await insert(files, point);
@@ -56,8 +75,35 @@ export function usePhotoDrop(
     }
   });
   useEffect(() => {
+    function enter(e: DragEvent) {
+      if (!hasPhotoDrag(e)) return;
+      if (document.querySelector("dialog[open],.historyDialog,.present"))
+        return;
+      depth.current++;
+      setDropping(true);
+    }
+    function over(e: DragEvent) {
+      if (!hasPhotoDrag(e)) return;
+      if (document.querySelector("dialog[open],.historyDialog,.present"))
+        return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+      setDropping(true);
+    }
+    function leave(e: DragEvent) {
+      if (!depth.current) return;
+      depth.current = Math.max(0, depth.current - 1);
+      if (depth.current === 0 || (e.clientX === 0 && e.clientY === 0))
+        setDropping(false);
+    }
+    function end() {
+      depth.current = 0;
+      setDropping(false);
+    }
     function drop(e: DragEvent) {
-      const files = Array.from(e.dataTransfer.files);
+      depth.current = 0;
+      setDropping(false);
+      const files = Array.from(e.dataTransfer?.files || []);
       if (!files.some(isPhoto)) return;
       e.preventDefault();
       e.stopPropagation();
@@ -67,27 +113,66 @@ export function usePhotoDrop(
         return notice("Drop pictures separately from documents.");
       add(files, { x: e.clientX, y: e.clientY, target: e.target as Element });
     }
+    document.addEventListener("dragenter", enter, true);
+    document.addEventListener("dragover", over, true);
+    document.addEventListener("dragleave", leave, true);
+    document.addEventListener("dragend", end, true);
     document.addEventListener("drop", drop, true);
-    return () => document.removeEventListener("drop", drop, true);
+    return () => {
+      document.removeEventListener("dragenter", enter, true);
+      document.removeEventListener("dragover", over, true);
+      document.removeEventListener("dragleave", leave, true);
+      document.removeEventListener("dragend", end, true);
+      document.removeEventListener("drop", drop, true);
+    };
   });
   return (
-    <input
-      hidden
-      ref={picker}
-      type="file"
-      aria-label="Insert photos"
-      multiple
-      accept="image/jpeg,image/png,image/webp"
-      onChange={(e) => {
-        const files = Array.from(e.target.files);
-        e.target.value = "";
-        if (files.length) add(files);
-      }}
-    />
+    <>
+      <input
+        hidden
+        ref={picker}
+        type="file"
+        aria-label="Insert photos"
+        multiple
+        accept="image/jpeg,image/png,image/webp"
+        onChange={(e) => {
+          const files = Array.from(e.target.files || []);
+          e.target.value = "";
+          if (files.length) add(files);
+        }}
+      />
+      {dropping &&
+        createPortal(
+          <div className="pfDropBanner" role="status" aria-live="polite">
+            <Upload size={18} />
+            <span>Drop PNG, JPEG, or WebP picture to insert</span>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
-const original = {
+interface FormatState {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  hue: number;
+  gray: number;
+  sepia: number;
+  blur: number;
+  opacity: number;
+  angle: number;
+  straighten: number;
+  flip: boolean;
+  flipV: boolean;
+}
+
+const original: FormatState = {
   left: 0,
   top: 0,
   right: 0,
@@ -98,10 +183,84 @@ const original = {
   hue: 0,
   gray: 0,
   sepia: 0,
+  blur: 0,
+  opacity: 100,
   angle: 0,
+  straighten: 0,
   flip: false,
+  flipV: false,
 };
-const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+
+const COLOR_PRESETS: Array<{ label: string; patch: Partial<FormatState> }> = [
+  {
+    label: "Original",
+    patch: {
+      brightness: 100,
+      contrast: 100,
+      saturation: 100,
+      hue: 0,
+      gray: 0,
+      sepia: 0,
+      blur: 0,
+      opacity: 100,
+    },
+  },
+  {
+    label: "Vivid",
+    patch: { brightness: 106, contrast: 114, saturation: 138, gray: 0, sepia: 0, hue: 0 },
+  },
+  {
+    label: "Warm",
+    patch: { brightness: 104, contrast: 105, saturation: 115, sepia: 24, hue: -6, gray: 0 },
+  },
+  {
+    label: "Cool",
+    patch: { brightness: 102, contrast: 106, saturation: 108, hue: 14, sepia: 0, gray: 0 },
+  },
+  {
+    label: "B&W",
+    patch: { brightness: 102, contrast: 118, saturation: 100, gray: 100, sepia: 0, hue: 0 },
+  },
+  {
+    label: "Contrast",
+    patch: { brightness: 100, contrast: 145, saturation: 110, gray: 0, sepia: 0, hue: 0 },
+  },
+  {
+    label: "Vintage",
+    patch: { brightness: 105, contrast: 92, saturation: 80, sepia: 52, hue: -4, gray: 0 },
+  },
+  {
+    label: "Fade",
+    patch: { brightness: 112, contrast: 84, saturation: 86, sepia: 8, gray: 0, hue: 0 },
+  },
+];
+
+const ASPECT_PRESETS: Array<{ label: string; ratio: number | null }> = [
+  { label: "Free", ratio: null },
+  { label: "1:1", ratio: 1 },
+  { label: "4:3", ratio: 4 / 3 },
+  { label: "16:9", ratio: 16 / 9 },
+  { label: "3:2", ratio: 3 / 2 },
+  { label: "4:5", ratio: 4 / 5 },
+  { label: "2:3", ratio: 2 / 3 },
+];
+
+const clamp = (n: number, min: number, max: number) =>
+  Math.max(min, Math.min(max, n));
+
+function buildFilter(v: FormatState) {
+  const parts = [
+    `brightness(${v.brightness}%)`,
+    `contrast(${v.contrast}%)`,
+    `saturate(${v.saturation}%)`,
+    `hue-rotate(${v.hue}deg)`,
+    `grayscale(${v.gray}%)`,
+    `sepia(${v.sepia}%)`,
+  ];
+  if (v.blur > 0) parts.push(`blur(${v.blur}px)`);
+  return parts.join(" ");
+}
+
 function Modal({ title, close, children }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -130,6 +289,7 @@ function Modal({ title, close, children }) {
     document.body,
   );
 }
+
 export function ShortcutHelp({ close, type }) {
   const entries = [
     ["Ctrl + N", "New project in this editor"],
@@ -185,6 +345,7 @@ export function ShortcutHelp({ close, type }) {
     </Modal>
   );
 }
+
 export function HelpButton({ open }) {
   return (
     <button
@@ -197,54 +358,181 @@ export function HelpButton({ open }) {
   );
 }
 
+function drawFormatted(
+  img: HTMLImageElement,
+  v: FormatState,
+  maxEdge = 0,
+): HTMLCanvasElement {
+  const widthPct = Math.max(1, 100 - v.left - v.right);
+  const heightPct = Math.max(1, 100 - v.top - v.bottom);
+  const sx = (img.width * v.left) / 100;
+  const sy = (img.height * v.top) / 100;
+  const sw = Math.max(1, Math.round((img.width * widthPct) / 100));
+  const sh = Math.max(1, Math.round((img.height * heightPct) / 100));
+
+  const rightAngle = v.angle % 180 !== 0;
+  const baseW = rightAngle ? sh : sw;
+  const baseH = rightAngle ? sw : sh;
+  const scaleFactor =
+    maxEdge > 0 ? Math.min(1, maxEdge / Math.max(baseW, baseH)) : 1;
+  const outW = Math.max(1, Math.round(baseW * scaleFactor));
+  const outH = Math.max(1, Math.round(baseH * scaleFactor));
+
+  const out = canvas(outW, outH);
+  const ctx = out.getContext("2d");
+  ctx.clearRect(0, 0, outW, outH);
+  ctx.save();
+  ctx.globalAlpha = clamp(v.opacity / 100, 0.05, 1);
+  ctx.translate(outW / 2, outH / 2);
+  ctx.rotate(((v.angle + v.straighten) * Math.PI) / 180);
+  ctx.scale(v.flip ? -1 : 1, v.flipV ? -1 : 1);
+  if (v.straighten !== 0) {
+    const rad = Math.abs((v.straighten * Math.PI) / 180);
+    const zoom = Math.max(
+      Math.cos(rad) + (Math.sin(rad) * sw) / sh,
+      Math.cos(rad) + (Math.sin(rad) * sh) / sw,
+    );
+    ctx.scale(zoom, zoom);
+  }
+  ctx.filter = buildFilter(v);
+  const dw = sw * scaleFactor;
+  const dh = sh * scaleFactor;
+  ctx.drawImage(img, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+  ctx.restore();
+  return out;
+}
+
 function FormatDialog({ src, apply, close }) {
-  const [v, set] = useState(original),
-    [err, error] = useState(""),
-    [busy, working] = useState(false);
-  const patch = (o) => set((old) => ({ ...old, ...o }));
-  const drag = useRef(null);
-  const filter =
-    "brightness(" +
-    v.brightness +
-    "%) contrast(" +
-    v.contrast +
-    "%) saturate(" +
-    v.saturation +
-    "%) hue-rotate(" +
-    v.hue +
-    "deg) grayscale(" +
-    v.gray +
-    "%) sepia(" +
-    v.sepia +
-    "%)";
-  const width = 100 - v.left - v.right,
-    height = 100 - v.top - v.bottom;
+  const [v, set] = useState<FormatState>(original);
+  const [past, setPast] = useState<FormatState[]>([]);
+  const [future, setFuture] = useState<FormatState[]>([]);
+  const [aspect, setAspect] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<"crop" | "color" | "transform">("crop");
+  const [err, error] = useState("");
+  const [busy, working] = useState(false);
+  const [imgMeta, setImgMeta] = useState<{ img: HTMLImageElement; w: number; h: number } | null>(null);
+  const previewCanvas = useRef<HTMLCanvasElement>(null);
+  const drag = useRef<{
+    x: number;
+    y: number;
+    box: DOMRect;
+    v: FormatState;
+    mode: string;
+    moved: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    bitmap(src)
+      .then((img) => {
+        if (alive) setImgMeta({ img, w: img.width, h: img.height });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [src]);
+
+  const filter = buildFilter(v);
+  const width = 100 - v.left - v.right;
+  const height = 100 - v.top - v.bottom;
+  const outW = imgMeta
+    ? Math.max(
+        1,
+        Math.round(
+          ((v.angle % 180 ? imgMeta.h * height : imgMeta.w * width) / 100),
+        ),
+      )
+    : 0;
+  const outH = imgMeta
+    ? Math.max(
+        1,
+        Math.round(
+          ((v.angle % 180 ? imgMeta.w * width : imgMeta.h * height) / 100),
+        ),
+      )
+    : 0;
+
+  useEffect(() => {
+    const target = previewCanvas.current;
+    if (!target || !imgMeta) return;
+    const rendered = drawFormatted(imgMeta.img, v, 260);
+    target.width = rendered.width;
+    target.height = rendered.height;
+    const ctx = target.getContext("2d");
+    ctx.clearRect(0, 0, target.width, target.height);
+    ctx.drawImage(rendered, 0, 0);
+  }, [imgMeta, v]);
+
+  const pushHistory = (snapshot: FormatState) => {
+    setPast((p) => [...p.slice(-24), snapshot]);
+    setFuture([]);
+  };
+
+  const patch = (o: Partial<FormatState>, record = false) => {
+    set((old) => {
+      if (record) pushHistory(old);
+      return { ...old, ...o };
+    });
+  };
+
+  function undo() {
+    if (!past.length) return;
+    const prev = past[past.length - 1];
+    setPast((p) => p.slice(0, -1));
+    setFuture((f) => [v, ...f]);
+    set(prev);
+  }
+
+  function redo() {
+    if (!future.length) return;
+    const next = future[0];
+    setFuture((f) => f.slice(1));
+    setPast((p) => [...p, v]);
+    set(next);
+  }
+
+  function applyAspect(ratio: number | null) {
+    setAspect(ratio);
+    if (!ratio || !imgMeta) return;
+    const imgRatio = imgMeta.w / imgMeta.h;
+    const cx = (v.left + (100 - v.right)) / 2;
+    const cy = (v.top + (100 - v.bottom)) / 2;
+    let wPct = width;
+    let hPct = (wPct * imgRatio) / ratio;
+    if (hPct > 100) {
+      hPct = 100;
+      wPct = (hPct * ratio) / imgRatio;
+    }
+    if (wPct > 100) {
+      wPct = 100;
+      hPct = (wPct * imgRatio) / ratio;
+    }
+    wPct = clamp(wPct, 2, 100);
+    hPct = clamp(hPct, 2, 100);
+    const left = clamp(Math.round(cx - wPct / 2), 0, Math.round(100 - wPct));
+    const top = clamp(Math.round(cy - hPct / 2), 0, Math.round(100 - hPct));
+    patch(
+      {
+        left,
+        right: Math.round(100 - left - wPct),
+        top,
+        bottom: Math.round(100 - top - hPct),
+      },
+      true,
+    );
+  }
+
   async function commit() {
     working(true);
     error("");
     try {
-      const img = await bitmap(src),
-        w = Math.max(1, Math.round((img.width * width) / 100)),
-        h = Math.max(1, Math.round((img.height * height) / 100));
+      const img = imgMeta?.img || (await bitmap(src));
+      const w = Math.max(1, Math.round((img.width * width) / 100));
+      const h = Math.max(1, Math.round((img.height * height) / 100));
       if (w * h > 32000000 || Math.max(w, h) > 16384)
         throw Error("Crop to a smaller area before applying.");
-      const out = v.angle % 180 ? canvas(h, w) : canvas(w, h),
-        ctx = out.getContext("2d");
-      ctx.translate(out.width / 2, out.height / 2);
-      ctx.rotate((v.angle * Math.PI) / 180);
-      ctx.scale(v.flip ? -1 : 1, 1);
-      ctx.filter = filter;
-      ctx.drawImage(
-        img,
-        (img.width * v.left) / 100,
-        (img.height * v.top) / 100,
-        w,
-        h,
-        -w / 2,
-        -h / 2,
-        w,
-        h,
-      );
+      const out = drawFormatted(img, v, 0);
       const url = out.toDataURL("image/png");
       if (url.length > 16000000 || !url.startsWith("data:image/png"))
         throw Error("The result is too large. Reduce the crop area.");
@@ -255,25 +543,67 @@ function FormatDialog({ src, apply, close }) {
       working(false);
     }
   }
-  function slider(key, label, min = 0, max = 100) {
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement && e.target.type !== "range")
+        return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+      } else if (mod && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        redo();
+      } else if (e.key === "Enter" && !busy) {
+        e.preventDefault();
+        commit();
+      } else if (!mod && e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        patch(
+          { angle: (v.angle + (e.shiftKey ? 270 : 90)) % 360 },
+          true,
+        );
+      } else if (!mod && e.key.toLowerCase() === "h") {
+        e.preventDefault();
+        patch({ flip: !v.flip }, true);
+      } else if (!mod && e.key.toLowerCase() === "v") {
+        e.preventDefault();
+        patch({ flipV: !v.flipV }, true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  function slider(
+    key: keyof FormatState,
+    label: string,
+    min = 0,
+    max = 100,
+    unit = "%",
+  ) {
     return (
       <label key={key}>
-        {label}
+        <span>{label}</span>
         <input
           type="range"
           aria-label={label}
           min={min}
           max={max}
-          value={v[key]}
+          value={v[key] as number}
+          onPointerDown={() => pushHistory(v)}
           onChange={(e) => patch({ [key]: +e.target.value })}
         />
         <output>
-          {v[key]}
-          {key === "hue" ? "°" : "%"}
+          {v[key] as number}
+          {unit}
         </output>
       </label>
     );
   }
+
   return (
     <Modal title="Picture Format" close={close}>
       <div className="pfBody">
@@ -291,32 +621,46 @@ function FormatDialog({ src, apply, close }) {
                 box,
                 v,
                 mode: (e.target as HTMLElement).dataset.handle || "draw",
+                moved: false,
               };
               e.currentTarget.setPointerCapture(e.pointerId);
             }}
             onPointerMove={(e) => {
               const d = drag.current;
               if (!d) return;
-              let x = clamp(
-                  Math.round((100 * (e.clientX - d.box.left)) / d.box.width),
-                  0,
-                  100,
-                ),
-                y = clamp(
-                  Math.round((100 * (e.clientY - d.box.top)) / d.box.height),
-                  0,
-                  100,
-                );
+              if (!d.moved) {
+                pushHistory(d.v);
+                d.moved = true;
+              }
+              const x = clamp(
+                Math.round((100 * (e.clientX - d.box.left)) / d.box.width),
+                0,
+                100,
+              );
+              const y = clamp(
+                Math.round((100 * (e.clientY - d.box.top)) / d.box.height),
+                0,
+                100,
+              );
               const a = d.v;
               if (d.mode === "move") {
-                const dx = clamp(Math.round(x - d.x), -a.left, a.right),
-                  dy = clamp(Math.round(y - d.y), -a.top, a.bottom);
+                const dx = clamp(Math.round(x - d.x), -a.left, a.right);
+                const dy = clamp(Math.round(y - d.y), -a.top, a.bottom);
                 patch({
                   left: a.left + dx,
                   right: a.right - dx,
                   top: a.top + dy,
                   bottom: a.bottom - dy,
                 });
+                return;
+              }
+              if (["t", "b", "l", "r"].includes(d.mode)) {
+                const next: Partial<FormatState> = {};
+                if (d.mode === "l") next.left = clamp(x, 0, 98 - a.right);
+                if (d.mode === "r") next.right = clamp(100 - x, 0, 98 - a.left);
+                if (d.mode === "t") next.top = clamp(y, 0, 98 - a.bottom);
+                if (d.mode === "b") next.bottom = clamp(100 - y, 0, 98 - a.top);
+                patch(next);
                 return;
               }
               const ox =
@@ -331,21 +675,37 @@ function FormatDialog({ src, apply, close }) {
                   : d.mode.includes("t")
                     ? 100 - a.bottom
                     : a.top;
-              if (Math.abs(ox - x) >= 2 && Math.abs(oy - y) >= 2)
+              let nx = x;
+              let ny = y;
+              if (aspect && imgMeta) {
+                const imgRatio = imgMeta.w / imgMeta.h;
+                const dx = Math.abs(nx - ox);
+                const dy = (dx * imgRatio) / aspect;
+                ny = oy + (ny >= oy ? dy : -dy);
+                if (ny < 0 || ny > 100) {
+                  ny = clamp(ny, 0, 100);
+                  const ndx = (Math.abs(ny - oy) * aspect) / imgRatio;
+                  nx = ox + (nx >= ox ? ndx : -ndx);
+                }
+                nx = clamp(Math.round(nx), 0, 100);
+                ny = clamp(Math.round(ny), 0, 100);
+              }
+              if (Math.abs(ox - nx) >= 2 && Math.abs(oy - ny) >= 2)
                 patch({
-                  left: Math.min(x, ox),
-                  right: 100 - Math.max(x, ox),
-                  top: Math.min(y, oy),
-                  bottom: 100 - Math.max(y, oy),
+                  left: Math.min(nx, ox),
+                  right: 100 - Math.max(nx, ox),
+                  top: Math.min(ny, oy),
+                  bottom: 100 - Math.max(ny, oy),
                 });
             }}
             onLostPointerCapture={() => (drag.current = null)}
+            onPointerUp={() => (drag.current = null)}
           >
             <img
               alt="Crop source"
               draggable={false}
               src={src}
-              style={{ filter }}
+              style={{ filter, opacity: v.opacity / 100 }}
             />
             <div
               className="pfCrop"
@@ -357,78 +717,186 @@ function FormatDialog({ src, apply, close }) {
                 height: height + "%",
               }}
             >
-              {["tl", "tr", "bl", "br"].map((k) => (
+              <span className="pfThirds" aria-hidden="true" />
+              {["tl", "tr", "bl", "br", "t", "b", "l", "r"].map((k) => (
                 <i key={k} data-handle={k} />
               ))}
             </div>
           </div>
-          <small>Drag to crop. Move the box or drag a corner.</small>
-          <div className="pfResult">
-            <img
-              alt="Result preview"
-              src={src}
-              style={{
-                filter,
-                clipPath:
-                  "inset(" +
-                  v.top +
-                  "% " +
-                  v.right +
-                  "% " +
-                  v.bottom +
-                  "% " +
-                  v.left +
-                  "%)",
-                transform:
-                  "rotate(" +
-                  v.angle +
-                  "deg) scaleX(" +
-                  (v.flip ? -1 : 1) +
-                  ")",
-              }}
-            />
+          <small>
+            Drag to crop, move the box, or drag corners and edges. Shortcuts: R rotate, H/V flip, Enter apply.
+          </small>
+          <div className="pfResultWrap">
+            <div className="pfResult">
+              <canvas ref={previewCanvas} aria-label="Result preview" />
+            </div>
+            {imgMeta && (
+              <div className="pfMeta">
+                <span>
+                  Output: <strong>{outW} × {outH} px</strong>
+                </span>
+                <span>
+                  Original: {imgMeta.w} × {imgMeta.h} px
+                </span>
+                {(v.angle !== 0 || v.straighten !== 0) && (
+                  <span>Rotation: {v.angle + v.straighten}°</span>
+                )}
+              </div>
+            )}
           </div>
         </div>
         <div className="pfControls">
-          <b>Crop</b>
-          {slider("left", "Left crop", 0, 98 - v.right)}
-          {slider("right", "Right crop", 0, 98 - v.left)}
-          {slider("top", "Top crop", 0, 98 - v.bottom)}
-          {slider("bottom", "Bottom crop", 0, 98 - v.top)}
-          <b>Color</b>
-          {slider("brightness", "Brightness", 0, 200)}
-          {slider("contrast", "Contrast", 0, 200)}
-          {slider("saturation", "Saturation", 0, 200)}
-          {slider("hue", "Hue", -180, 180)}
-          {slider("gray", "Grayscale")}
-          {slider("sepia", "Sepia")}
-          <div>
-            <button onClick={() => patch({ angle: (v.angle + 90) % 360 })}>
-              <RotateCw size={16} />
-              Rotate
+          <div className="pfTabs" role="tablist" aria-label="Format sections">
+            <button
+              role="tab"
+              aria-selected={activeTab === "crop"}
+              className={activeTab === "crop" ? "active" : ""}
+              onClick={() => setActiveTab("crop")}
+            >
+              Crop
             </button>
             <button
-              aria-pressed={v.flip}
-              onClick={() => patch({ flip: !v.flip })}
+              role="tab"
+              aria-selected={activeTab === "color"}
+              className={activeTab === "color" ? "active" : ""}
+              onClick={() => setActiveTab("color")}
             >
-              <FlipHorizontal size={16} />
-              Flip
+              Color
             </button>
+            <button
+              role="tab"
+              aria-selected={activeTab === "transform"}
+              className={activeTab === "transform" ? "active" : ""}
+              onClick={() => setActiveTab("transform")}
+            >
+              Transform
+            </button>
+          </div>
+
+          <div className="pfPanel">
+            <b>Crop</b>
+            <div className="pfChips" aria-label="Aspect ratio presets">
+              {ASPECT_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  aria-pressed={aspect === p.ratio}
+                  className={aspect === p.ratio ? "active" : ""}
+                  onClick={() => applyAspect(p.ratio)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            {slider("left", "Left crop", 0, 98 - v.right)}
+            {slider("right", "Right crop", 0, 98 - v.left)}
+            {slider("top", "Top crop", 0, 98 - v.bottom)}
+            {slider("bottom", "Bottom crop", 0, 98 - v.top)}
+
+            <b>Color</b>
+            <div className="pfChips" aria-label="Color presets">
+              {COLOR_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => patch(p.patch, true)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            {slider("brightness", "Brightness", 0, 200)}
+            {slider("contrast", "Contrast", 0, 200)}
+            {slider("saturation", "Saturation", 0, 200)}
+            {slider("hue", "Hue", -180, 180, "°")}
+            {slider("gray", "Grayscale")}
+            {slider("sepia", "Sepia")}
+            {slider("blur", "Blur", 0, 12, "px")}
+            {slider("opacity", "Opacity", 10, 100)}
+
+            <b>Transform</b>
+            {slider("straighten", "Straighten", -45, 45, "°")}
+            <div className="pfTransformBtns">
+              <button
+                type="button"
+                title="Rotate left (Shift+R)"
+                onClick={() => patch({ angle: (v.angle + 270) % 360 }, true)}
+              >
+                <RotateCcw size={15} />
+                Left
+              </button>
+              <button
+                type="button"
+                title="Rotate right (R)"
+                onClick={() => patch({ angle: (v.angle + 90) % 360 }, true)}
+              >
+                <RotateCw size={15} />
+                Rotate
+              </button>
+              <button
+                type="button"
+                title="Flip horizontally (H)"
+                aria-pressed={v.flip}
+                onClick={() => patch({ flip: !v.flip }, true)}
+              >
+                <FlipHorizontal size={15} />
+                Flip H
+              </button>
+              <button
+                type="button"
+                title="Flip vertically (V)"
+                aria-pressed={v.flipV}
+                onClick={() => patch({ flipV: !v.flipV }, true)}
+              >
+                <FlipVertical size={15} />
+                Flip V
+              </button>
+            </div>
           </div>
         </div>
       </div>
-      {err && <p role="alert">{err}</p>}
+      {err && <p className="pfErr" role="alert">{err}</p>}
       <footer>
-        <button onClick={() => set(original)}>Reset</button>
+        <div className="pfFooterLeft">
+          <button
+            type="button"
+            disabled={!past.length}
+            title="Undo (Ctrl+Z)"
+            aria-label="Undo format change"
+            onClick={undo}
+          >
+            <Undo2 size={15} />
+          </button>
+          <button
+            type="button"
+            disabled={!future.length}
+            title="Redo (Ctrl+Y)"
+            aria-label="Redo format change"
+            onClick={redo}
+          >
+            <Redo2 size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              pushHistory(v);
+              set(original);
+              setAspect(null);
+            }}
+          >
+            Reset
+          </button>
+        </div>
         <div className="grow" />
-        <button onClick={close}>Cancel</button>
-        <button disabled={busy} className="primary" onClick={commit}>
-          Apply picture
+        <button type="button" onClick={close}>Cancel</button>
+        <button type="button" disabled={busy} className="primary" onClick={commit}>
+          {busy ? "Applying…" : "Apply picture"}
         </button>
       </footer>
     </Modal>
   );
 }
+
 export function PictureTools({
   src,
   apply,
@@ -437,10 +905,10 @@ export function PictureTools({
   resize = null,
   dismiss = null,
 }) {
-  const [editing, show] = useState(false),
-    [rect, position] = useState<DOMRect>(null);
-  const [factor, scale] = useState(1),
-    drag = useRef(null);
+  const [editing, show] = useState(false);
+  const [rect, position] = useState<DOMRect>(null);
+  const [factor, scale] = useState(1);
+  const drag = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (!target) return;
     const node = target();
@@ -459,13 +927,16 @@ export function PictureTools({
           : next,
       );
     }
+    const openOnDblClick = () => show(true);
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     measure();
+    node.addEventListener("dblclick", openOnDblClick);
     window.addEventListener("scroll", measure, true);
     window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
+      node.removeEventListener("dblclick", openOnDblClick);
       window.removeEventListener("scroll", measure, true);
       window.removeEventListener("resize", measure);
     };
@@ -517,6 +988,12 @@ export function PictureTools({
                   height: rect.height * factor,
                 }}
               >
+                {factor !== 1 && (
+                  <span className="pfBadge" aria-live="polite">
+                    {Math.round(rect.width * factor)} ×{" "}
+                    {Math.round(rect.height * factor)} px ({Math.round(factor * 100)}%)
+                  </span>
+                )}
                 <button
                   className="pfResize"
                   title="Drag to resize picture"
@@ -544,8 +1021,8 @@ export function PictureTools({
                   }}
                   onPointerMove={(e) => {
                     if (!drag.current) return;
-                    const dx = (e.clientX - drag.current.x) / rect.width,
-                      dy = (e.clientY - drag.current.y) / rect.height;
+                    const dx = (e.clientX - drag.current.x) / rect.width;
+                    const dy = (e.clientY - drag.current.y) / rect.height;
                     scale(
                       clamp(
                         1 + (Math.abs(dx) > Math.abs(dy) ? dx : dy),

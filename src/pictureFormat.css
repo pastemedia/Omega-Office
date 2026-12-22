@@ -4,16 +4,17 @@
   background: var(--panel, #fff);
   color: inherit;
   border-radius: 18px;
-  max-height: 90vh;
-  max-width: 94vw;
-  box-shadow: 0 16px 60px #14233c40;
+  max-height: 92vh;
+  max-width: 95vw;
+  box-shadow: 0 18px 64px #14233c48;
+  overflow: hidden;
 }
 .pfModal::backdrop {
-  background: #13234166;
+  background: #13234170;
+  backdrop-filter: blur(2px);
 }
 .pfModal header,
 .pfModal footer,
-.pfControls > div,
 .pfBar {
   display: flex;
   align-items: center;
@@ -27,6 +28,12 @@
 }
 .pfModal footer {
   border-top: 1px solid #8883;
+  border-bottom: 0;
+}
+.pfFooterLeft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .pfModal button,
 .pfBar button {
@@ -36,16 +43,23 @@
 }
 .pfBody {
   display: grid;
-  grid-template-columns: minmax(280px, 460px) 305px;
+  grid-template-columns: minmax(300px, 500px) 330px;
+  max-height: calc(92vh - 122px);
 }
 .pfPreview {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 12px;
-  background: #899bbc16;
-  padding: 24px;
+  gap: 10px;
+  background: #899bbc18;
+  padding: 20px;
+  overflow: auto;
+}
+.pfPreview small {
+  opacity: 0.78;
+  text-align: center;
+  font-size: 12px;
 }
 .pfSource {
   position: relative;
@@ -53,67 +67,176 @@
   cursor: crosshair;
   touch-action: none;
   user-select: none;
+  border-radius: 6px;
+  box-shadow: 0 2px 12px #10203824;
+  background-image:
+    linear-gradient(45deg, #8882 25%, transparent 25%),
+    linear-gradient(-45deg, #8882 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #8882 75%),
+    linear-gradient(-45deg, transparent 75%, #8882 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
 .pfSource img {
   display: block;
   max-width: 100%;
-  max-height: 39vh;
+  max-height: 40vh;
   pointer-events: none;
 }
-.pfResult img {
-  display: block;
-  max-width: 100px;
-  max-height: 94px;
+.pfResultWrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--panel, #fff);
+  border: 1px solid #8883;
+  max-width: 100%;
 }
 .pfResult {
-  height: 102px;
+  min-width: 72px;
+  height: 76px;
   display: grid;
   place-items: center;
+}
+.pfResult canvas {
+  display: block;
+  max-width: 112px;
+  max-height: 74px;
+  border-radius: 4px;
+  box-shadow: 0 1px 6px #10203828;
+}
+.pfMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
 }
 .pfCrop {
   position: absolute;
   box-shadow:
-    0 0 0 100vw #09172d88,
-    inset 0 0 0 2px white;
+    0 0 0 100vw #09172d8c,
+    inset 0 0 0 2px #fff;
 }
 .pfCrop[data-handle="move"] {
   cursor: move;
+}
+.pfThirds {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, transparent 33.1%, #ffffff66 33.3%, transparent 33.6%, transparent 66.4%, #ffffff66 66.6%, transparent 66.9%),
+    linear-gradient(to bottom, transparent 33.1%, #ffffff66 33.3%, transparent 33.6%, transparent 66.4%, #ffffff66 66.6%, transparent 66.9%);
 }
 .pfCrop i {
   position: absolute;
   width: 12px;
   height: 12px;
-  background: white;
+  background: #fff;
   border: 2px solid #176bda;
+  border-radius: 2px;
+  box-shadow: 0 1px 4px #0004;
+}
+.pfCrop i[data-handle="tl"] {
+  top: -1px;
+  left: -1px;
   cursor: nwse-resize;
 }
-.pfCrop i[data-handle*="b"] {
-  bottom: 0;
-}
-.pfCrop i[data-handle*="t"] {
-  top: 0;
-}
-.pfCrop i[data-handle*="l"] {
-  left: 0;
-}
-.pfCrop i[data-handle*="r"] {
-  right: 0;
-}
-.pfCrop i[data-handle="tr"],
-.pfCrop i[data-handle="bl"] {
+.pfCrop i[data-handle="tr"] {
+  top: -1px;
+  right: -1px;
   cursor: nesw-resize;
 }
-.pfControls,
-.pfKeys {
-  padding: 12px 20px;
+.pfCrop i[data-handle="bl"] {
+  bottom: -1px;
+  left: -1px;
+  cursor: nesw-resize;
 }
-.pfControls b {
+.pfCrop i[data-handle="br"] {
+  bottom: -1px;
+  right: -1px;
+  cursor: nwse-resize;
+}
+.pfCrop i[data-handle="t"] {
+  top: -2px;
+  left: 50%;
+  width: 22px;
+  height: 7px;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+.pfCrop i[data-handle="b"] {
+  bottom: -2px;
+  left: 50%;
+  width: 22px;
+  height: 7px;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+.pfCrop i[data-handle="l"] {
+  left: -2px;
+  top: 50%;
+  width: 7px;
+  height: 22px;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+.pfCrop i[data-handle="r"] {
+  right: -2px;
+  top: 50%;
+  width: 7px;
+  height: 22px;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+.pfControls {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  border-left: 1px solid #8882;
+  padding: 12px 18px 18px;
+}
+.pfTabs {
+  display: none !important;
+}
+.pfPanel b {
   display: block;
-  margin: 9px 0;
+  margin: 12px 0 6px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.72;
+}
+.pfPanel b:first-child {
+  margin-top: 2px;
+}
+.pfChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.pfChips button {
+  padding: 3px 9px;
+  min-height: 26px;
+  font-size: 12px;
+  border-radius: 999px;
+  border: 1px solid #8884;
+  background: transparent;
+  cursor: pointer;
+}
+.pfChips button.active,
+.pfChips button[aria-pressed="true"] {
+  background: #176bda;
+  border-color: #176bda;
+  color: #fff;
 }
 .pfControls label {
   display: grid;
-  grid-template-columns: 78px 1fr 40px;
+  grid-template-columns: 78px 1fr 44px;
   gap: 6px;
   font-size: 13px;
   align-items: center;
@@ -128,6 +251,35 @@
 .pfControls output {
   text-align: right;
   font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.pfTransformBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pfTransformBtns button {
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+  border: 1px solid #8884;
+}
+.pfTransformBtns button[aria-pressed="true"] {
+  background: #176bda22;
+  border-color: #176bda;
+  color: #176bda;
+}
+.pfErr {
+  margin: 0;
+  padding: 8px 18px;
+  background: #b91c1c18;
+  color: #b91c1c;
+  font-size: 13px;
+}
+.pfKeys {
+  padding: 12px 20px;
 }
 .pfKeys > div {
   display: flex;
@@ -157,6 +309,20 @@
 .pfOutline {
   outline: 2px solid #1972ec;
   pointer-events: none;
+  border-radius: 2px;
+}
+.pfBadge {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #102038d9;
+  color: #fff;
+  font: 600 11px/1.4 system-ui;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px #0004;
 }
 .pfOutline .pfResize {
   pointer-events: auto;
@@ -173,22 +339,75 @@
   background: #1972ec;
   cursor: nwse-resize;
   touch-action: none;
+  box-shadow: 0 1px 4px #0004;
+}
+.pfDropBanner {
+  position: fixed;
+  inset: 18px;
+  z-index: 700;
+  pointer-events: none;
+  border: 2.5px dashed #1972ec;
+  border-radius: 16px;
+  background: #1972ec14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font: 600 16px system-ui;
+  color: #1558b8;
+  backdrop-filter: blur(2px);
+}
+.pfDropLine {
+  position: fixed;
+  z-index: 590;
+  height: 3px;
+  border-radius: 99px;
+  background: #1972ec;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px #fff9, 0 2px 8px #1972ec66;
+}
+td.pfDropCell {
+  outline: 2.5px solid #1972ec !important;
+  outline-offset: -2px;
+  background-color: #1972ec18 !important;
 }
 @media screen {
   .sheetGrid .sheetPicture {
     pointer-events: auto;
     cursor: grab;
   }
+  .sheetGrid .sheetPicture:active {
+    cursor: grabbing;
+  }
   .page[contenteditable="true"] img {
     cursor: grab;
+  }
+  .pfMoving,
+  .pfMoving * {
+    cursor: grabbing !important;
   }
 }
 @media print {
   .pfBar,
   .pfOutline,
-  .pfModal {
+  .pfModal,
+  .pfDropBanner,
+  .pfDropLine {
     display: none !important;
   }
 }
-.pfMoving .pfBar,.pfMoving .pfOutline {display:none}
-.pfGhost {position:fixed;z-index:600;pointer-events:none;max-width:110px;max-height:85px;opacity:.7;box-shadow:0 2px 10px #1234}
+.pfMoving .pfBar,
+.pfMoving .pfOutline {
+  display: none;
+}
+.pfGhost {
+  position: fixed;
+  z-index: 600;
+  pointer-events: none;
+  max-width: 120px;
+  max-height: 90px;
+  opacity: 0.78;
+  border-radius: 6px;
+  box-shadow: 0 6px 20px #1234;
+  outline: 2px solid #1972ec;
+}

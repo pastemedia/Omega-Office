@@ -1,0 +1,30 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run build
+      - run: node tests/daxGroups.mjs
+      - run: node tests/macroNavigation.mjs
+      - run: node tests/arrayHelpers.mjs
+      - run: node tests/lookups.mjs
+      - run: node tests/financial.mjs
+      - run: node tests/textSplit.mjs
+      - run: node tests/namedFunctions.mjs
