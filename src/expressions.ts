@@ -15,6 +15,7 @@ type Eval = ((resolve: Resolve) => any) & {
   variable?: string;
   predicate?: string[];
   keep?: Eval;
+  modifier?: { name: string; args: Eval[] };
 };
 export function compileExpression(
   source: string,
@@ -216,6 +217,10 @@ export function compileExpression(
     const call: Eval = (f) => f(t, args);
     if (!scalar && t.toUpperCase() === "KEEPFILTERS" && args.length === 1)
       call.keep = args[0];
+    // Direct CALCULATE modifiers change the incoming filter context.
+    // Nested calls such as FILTER(ALL(Source), ...) still return tables.
+    if (!scalar && /^(ALL|ALLEXCEPT|ALLSELECTED|REMOVEFILTERS)$/i.test(t))
+      call.modifier = { name: t.toUpperCase(), args };
     return call;
   }
   const priority = new Map([

@@ -1,4 +1,4 @@
-# Omega Office 0.131.0
+# Omega Office 0.132.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,23 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## DAX report filters in Sheets 0.132
+
+For a report based on Orders, group by Product, split by Region and filter Stage to Paid. Enter these measures in **Data → Edit data model**.
+
+```text
+Net = SUM(Orders[Sales])
+Product total = CALCULATE([Net], ALLEXCEPT(Orders, Orders[Product]))
+Paid total = CALCULATE([Net], ALLSELECTED())
+All orders = CALCULATE([Net], REMOVEFILTERS())
+```
+
+Net shows paid sales in the current product and region. Product total includes all regions and stages for the current product. Paid total keeps the report selection across all rows and columns. All orders ignores the selection too. For a paid product total, keep both Product and Stage with `ALLEXCEPT(Orders, [Product], [Stage])`.
+
+In CALCULATE and CALCULATETABLE, ALL, ALLSELECTED and REMOVEFILTERS accept zero arguments, a source table or multiple source columns. Use ISFILTERED to test a direct filter and ISCROSSFILTERED to include filters from another field or linked report axis. These checks use report axes, the report selection and direct calculation filters. Arbitrary iterator contexts, multiple independent slicers and full Power Pivot relationship semantics are outside this implementation.
+
+Choose **XLSX with Omega reports** to preserve the definitions for refresh in Sheets. Excel sees worksheet values. These measures do not create an Excel binary data model.
 
 ## VBA dictionaries in Sheets 0.131
 

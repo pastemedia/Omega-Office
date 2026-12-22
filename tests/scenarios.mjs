@@ -1,3 +1,4 @@
+import { filterReport } from "./filterReport.mjs";
 import { groupLevels } from "./groupLevels.mjs";
 import { groupReport } from "./groupReport.mjs";
 import { sectionCounts } from "./sectionCounts.mjs";
@@ -70,6 +71,7 @@ export async function scenarios(p, dir, native = false) {
   await reportPackage(p, dir, native);
   await stockReport(p,dir,native);
   await cashReport(p,dir,native);
+  await filterReport(p,dir,native);
   await pivotReport(p,dir,native);
   await modernTransitions(p,dir,native);
   await sheets27(p, dir, native);

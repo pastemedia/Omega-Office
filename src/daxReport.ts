@@ -212,8 +212,36 @@ export function report(data, values, cfg) {
   // Remove just the requested report axis. A selection remains active for
   // ALLSELECTED, including a selection on the axis being ranked.
   function compute(rows, grouped: boolean, partitioned: boolean) {
-    const groupCol = linked ? undefined : cfg.group;
-    const splitCol = matrix && cfg.split < 100 ? cfg.split : undefined;
+    const groupCol = linked ? -1 : cfg.group;
+    const splitCol = matrix && cfg.split < 100 ? cfg.split : -2;
+    // Negative IDs distinguish related axes from source fields. Removing a
+    // source column leaves lookup axes alone. Clearing the table drops both.
+    const reportFields = [...fact.fields.keys(), -1, -2];
+    const selection = fact.rows !== allRows ? cfg.filter : undefined;
+    function modifierFields(modifier, resolve) {
+      const { name, args } = modifier;
+      const except = name === "ALLEXCEPT";
+      const isSource = (p) =>
+        p?.variable?.replace(/^'|'$/g, "").replaceAll("''", "'") ===
+        norm(cfg.source);
+      if (except && (args.length < 2 || !isSource(args[0])))
+        throw Error("Use ALLEXCEPT(Source, Source[Column], …)");
+      if (!except && (!args.length || (args.length === 1 && isSource(args[0]))))
+        return reportFields;
+      const fields = new Set<number>();
+      for (const p of args.slice(except ? 1 : 0)) {
+        if (!p.variable?.endsWith("]"))
+          throw Error(name + " expects source columns");
+        const col = p(resolve)?.col;
+        if (!Number.isInteger(col))
+          throw Error(name + " expects source columns");
+        fields.add(col);
+      }
+      return except
+        ? reportFields.filter((id) => !fields.has(id))
+        : [...fields];
+    }
+
     function peers(col: number | Set<number>, selected: boolean) {
       const replaces = (field) =>
         typeof col === "number" ? col === field : col.has(field);
@@ -248,7 +276,11 @@ export function report(data, values, cfg) {
     type Predicate = { fields: number[]; matches: (item: any[]) => boolean };
     const directScopes = new WeakMap<
       object,
-      { replaced: Set<number>; predicates: Predicate[] }
+      {
+        replaced: Set<number>;
+        predicates: Predicate[];
+        preserveSelection: boolean;
+      }
     >();
     const prior = new Map();
     return measures.map(([label], index) => {
@@ -476,12 +508,44 @@ export function report(data, values, cfg) {
                 : lookup.get(norm(row[cfg.many])))?.[ref.col] ?? null
             );
           }
+          if (params && (fn === "ISFILTERED" || fn === "ISCROSSFILTERED")) {
+            const context = directScopes.get(scope);
+            if (
+              row ||
+              params.length !== 1 ||
+              !params[0].variable ||
+              (scope !== rows && !context)
+            )
+              throw Error(
+                fn + " expects a source table or column in a report context",
+              );
+            const arg = params[0](resolve);
+            if (!Number.isInteger(arg?.col) && arg?.rows !== scope)
+              throw Error(fn + " expects a source table or column");
+            const active = new Set<number>();
+            const removed = context?.replaced;
+            if (grouped && !removed?.has(groupCol)) active.add(groupCol);
+            if (partitioned && !removed?.has(splitCol)) active.add(splitCol);
+            if (
+              selection != null &&
+              (!removed?.has(selection) || context?.preserveSelection)
+            )
+              active.add(selection);
+            for (const condition of context?.predicates ?? [])
+              for (const field of condition.fields) active.add(field);
+            if (fn === "ISCROSSFILTERED") return active.size > 0;
+            return arg.rows === scope
+              ? [...active].some((id) => id >= 0)
+              : active.has(arg.col);
+          }
           if (params && fn === "ISINSCOPE") {
             const col = params[0]?.(resolve)?.col;
             if (row || params.length !== 1 || !Number.isInteger(col))
               throw Error("ISINSCOPE expects a source column");
             return (
-              (grouped && col === groupCol) || (partitioned && col === splitCol)
+              !directScopes.get(scope)?.replaced.has(col) &&
+              ((grouped && col === groupCol) ||
+                (partitioned && col === splitCol))
             );
           }
           if (params && ["ALL", "ALLSELECTED", "REMOVEFILTERS"].includes(fn)) {
@@ -614,7 +678,7 @@ export function report(data, values, cfg) {
             }
             const source = peers(
               new Set([...replace, ...(outerScope?.replaced ?? [])]),
-              false,
+              !!outerScope?.preserveSelection && !replace.has(selection),
             );
             let expanded = windowRows(source, col, bounds);
             for (const predicate of outerScope?.predicates ?? []) {
@@ -662,7 +726,41 @@ export function report(data, values, cfg) {
             const conditions: Predicate[] = [],
               tables = [],
               replace = new Set<number>();
+            const outer = directScopes.get(scope);
+            const canExpand = scope === rows || !!outer;
+            let preserveSelection = outer?.preserveSelection ?? false;
+            let restoreSelection = false,
+              clearSelection = false,
+              hasModifier = false;
             for (const arg of params.slice(1)) {
+              if (arg.modifier) {
+                if (!canExpand) {
+                  // A table iterator can still reset the entire source without
+                  // reconstructing the lineage of its individual columns.
+                  if (
+                    arg.modifier.name !== "ALLEXCEPT" &&
+                    modifierFields(arg.modifier, resolve) === reportFields
+                  ) {
+                    const reset =
+                      arg.modifier.name === "ALLSELECTED" ? fact.rows : allRows;
+                    tables.push(() => ({ rows: reset }));
+                    continue;
+                  }
+                  throw Error(
+                    "Use column modifiers in a report or direct CALCULATE context",
+                  );
+                }
+                hasModifier = true;
+                for (const col of modifierFields(arg.modifier, resolve)) {
+                  replace.add(col);
+                  if (col === selection) {
+                    if (arg.modifier.name === "ALLSELECTED")
+                      restoreSelection = true;
+                    else clearSelection = true;
+                  }
+                }
+                continue;
+              }
               const condition = arg.keep ?? arg;
               if (!condition.predicate) {
                 if (arg.keep)
@@ -682,7 +780,10 @@ export function report(data, values, cfg) {
                     "Filter conditions require source columns. Save measures in VAR first.",
                   );
                 fields.push(col);
-                if (!arg.keep) replace.add(col);
+                if (!arg.keep) {
+                  replace.add(col);
+                  if (col === selection) clearSelection = true;
+                }
               }
               // Aggregate bounds, e.g. [Day] = MAX([Day]), refer to the
               // original context and are constant throughout the row scan.
@@ -710,16 +811,16 @@ export function report(data, values, cfg) {
                 },
               });
             }
-            const outer = directScopes.get(scope);
+            if (clearSelection) preserveSelection = false;
+            else if (restoreSelection) preserveSelection = true;
             const inherited =
               outer?.predicates.filter(
                 (p) => !p.fields.every((col) => replace.has(col)),
               ) ?? [];
             const replaced = new Set([...(outer?.replaced ?? []), ...replace]);
-            const canExpand = scope === rows || !!outer;
             let subset = scope;
             if (canExpand && replace.size) {
-              subset = peers(replaced, false);
+              subset = peers(replaced, preserveSelection);
               if (inherited.length) {
                 spend(subset.length);
                 subset = subset.filter((item) =>
@@ -755,11 +856,23 @@ export function report(data, values, cfg) {
               subset = subset.filter((item) =>
                 conditions.every((p) => p.matches(item)),
               );
-              if (canExpand && !tables.length)
-                directScopes.set(subset, {
-                  replaced,
-                  predicates: [...inherited, ...conditions],
-                });
+            }
+            if (
+              canExpand &&
+              !tables.length &&
+              (conditions.length || hasModifier)
+            ) {
+              // Never attach a derived context to the original rows. A
+              // matching set of records can have different direct filters.
+              if (!conditions.length) {
+                spend(subset.length);
+                subset = subset.slice();
+              }
+              directScopes.set(subset, {
+                replaced,
+                preserveSelection,
+                predicates: [...inherited, ...conditions],
+              });
             }
             const answer = params[0](forScope(subset));
             if (fn === "CALCULATETABLE" && !Array.isArray(answer?.rows))
@@ -828,7 +941,8 @@ export function report(data, values, cfg) {
                     : hi;
           }
           if (params && (fn === "XIRR" || fn === "XNPV")) {
-            if (row) throw Error("Use cash flow measures outside row expressions");
+            if (row)
+              throw Error("Use cash flow measures outside row expressions");
             return datedFlow(fn, params, resolve, forRow, spend);
           }
           if (fn === "DATEDIFF" && params?.length === 3) {

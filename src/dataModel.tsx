@@ -369,7 +369,11 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           ISEMPTY for empty tables and RANKX for ranking. Try
           RANKX(ALLSELECTED(Sales[Product]), [Revenue]) to rank products within
           a selection. Use ISINSCOPE to hide ranks on totals. ALL(Source)
-          restores every source row. Use RELATED with either lookup,
+          restores every source row. In CALCULATE, use ALLEXCEPT(Sales,
+          Sales[Product]) to keep the product filter, REMOVEFILTERS() to clear
+          all filters or ALLSELECTED() to total the report selection.
+          ISFILTERED checks direct filters and ISCROSSFILTERED includes related
+          axes. Use RELATED with either lookup,
           SELECTEDVALUE, SWITCH, PRODUCT or MEDIAN. Search by one or more keys
           with LOOKUPVALUE(Teams[Name], Teams[ID], Sales[TeamID], "Unknown")
           inside SUMX or CONCATENATEX. Use CONTAINS(Sales, Sales[Status],
