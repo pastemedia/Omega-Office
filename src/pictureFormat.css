@@ -400,14 +400,75 @@ td.pfDropCell {
 .pfMoving .pfOutline {
   display: none;
 }
+.pfDragOrigin {
+  opacity: 0.28 !important;
+  transition: opacity 120ms ease;
+}
+.pfDropCaret {
+  position: fixed;
+  z-index: 595;
+  width: 3px;
+  border-radius: 99px;
+  background: #1972ec;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px #fffc, 0 2px 8px #1972ec66;
+}
+.pfDropCaret::before,
+.pfDropCaret::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #1972ec;
+  border: 1.5px solid #fff;
+}
+.pfDropCaret::before {
+  top: -4px;
+}
+.pfDropCaret::after {
+  bottom: -4px;
+}
+.pfDropChip {
+  position: fixed;
+  z-index: 610;
+  pointer-events: none;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #102038e6;
+  color: #fff;
+  font: 600 12px/1.35 system-ui;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px #0004;
+}
+.pfGuide {
+  position: absolute;
+  z-index: 580;
+  pointer-events: none;
+  background: #e11d48;
+  opacity: 0.85;
+}
+.pfGuide.v {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.pfGuide.h {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
 .pfGhost {
   position: fixed;
   z-index: 600;
   pointer-events: none;
   max-width: 120px;
   max-height: 90px;
-  opacity: 0.78;
+  opacity: 0.82;
   border-radius: 6px;
-  box-shadow: 0 6px 20px #1234;
+  box-shadow: 0 8px 24px #10203844;
   outline: 2px solid #1972ec;
+  transform: translate3d(0, 0, 0);
 }

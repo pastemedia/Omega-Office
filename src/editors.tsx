@@ -237,17 +237,29 @@ export function Writer({
     document.execCommand(key, false, value);
     remember();
   }
-  const movingPicture=useRef<{img:HTMLImageElement,x:number,y:number,ghost?:HTMLImageElement,dropLine?:HTMLDivElement}>(null);
+  const movingPicture=useRef<{img:HTMLImageElement,x:number,y:number,ghost?:HTMLImageElement,dropLine?:HTMLDivElement,dropCaret?:HTMLDivElement}>(null);
   function stopPictureMove(){
+    movingPicture.current?.img?.classList.remove("pfDragOrigin");
     movingPicture.current?.ghost?.remove();
     movingPicture.current?.dropLine?.remove();
+    movingPicture.current?.dropCaret?.remove();
     movingPicture.current=null;
     document.body.classList.remove("pfMoving");
   }
   useEffect(()=>stopPictureMove,[]);
   function insertion(point?) {
     const root=el.current;
-    const r=point?(document as any).caretRangeFromPoint(point.x,point.y):range.current?.cloneRange();
+    let r:Range|null=null;
+    if(point){
+      if(typeof (document as any).caretRangeFromPoint==="function"){
+        r=(document as any).caretRangeFromPoint(point.x,point.y);
+      }else if(typeof (document as any).caretPositionFromPoint==="function"){
+        const pos=(document as any).caretPositionFromPoint(point.x,point.y);
+        if(pos){r=document.createRange();r.setStart(pos.offsetNode,pos.offset);r.collapse(true);}
+      }
+    }else{
+      r=range.current?.cloneRange()||null;
+    }
     if(r&&root.contains(r.startContainer)){r.collapse(true);return r}
     const end=document.createRange();end.selectNodeContents(root);end.collapse(false);return end;
   }
@@ -502,6 +514,7 @@ export function Writer({
               if(!d||!e.buttons)return;
               if(!d.ghost){
                 if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<4)return;
+                d.img.classList.add("pfDragOrigin");
                 const ghost=d.ghost=new Image();
                 ghost.src=d.img.src;ghost.className="pfGhost";ghost.alt="";
                 document.body.append(ghost);
@@ -509,24 +522,44 @@ export function Writer({
                 line.className="pfDropLine";
                 line.style.display="none";
                 document.body.append(line);
+                const caret=d.dropCaret=document.createElement("div");
+                caret.className="pfDropCaret";
+                caret.style.display="none";
+                document.body.append(caret);
                 document.body.classList.add("pfMoving");
               }
-              d.ghost.style.left=e.clientX+14+"px";
-              d.ghost.style.top=e.clientY+14+"px";
-              if(d.dropLine){
-                const hit=document.elementFromPoint(e.clientX,e.clientY);
-                if(el.current?.contains(hit)){
-                  const target=(hit as HTMLElement)?.closest("p,h1,h2,h3,h4,li,td,div.page");
-                  const rect=(target||el.current).getBoundingClientRect();
-                  const isPage=target===el.current;
-                  const top=isPage?e.clientY:rect.top+(e.clientY-rect.top>rect.height/2?rect.height:0);
-                  d.dropLine.style.display="block";
-                  d.dropLine.style.left=rect.left+"px";
-                  d.dropLine.style.top=top+"px";
-                  d.dropLine.style.width=Math.max(40,rect.width)+"px";
-                }else{
+              d.ghost.style.left=e.clientX+16+"px";
+              d.ghost.style.top=e.clientY+16+"px";
+              const stage=el.current?.closest(".manuscriptStage") as HTMLElement|null;
+              if(stage){
+                const sb=stage.getBoundingClientRect();
+                if(e.clientY<sb.top+48)stage.scrollTop-=14;
+                else if(e.clientY>sb.bottom-48)stage.scrollTop+=14;
+              }
+              const hit=document.elementFromPoint(e.clientX,e.clientY);
+              if(el.current?.contains(hit)){
+                const r=insertion({x:e.clientX,y:e.clientY});
+                const rect=r.getBoundingClientRect();
+                if(rect&&rect.height>0&&rect.width<4&&d.dropCaret&&d.dropLine){
                   d.dropLine.style.display="none";
+                  d.dropCaret.style.display="block";
+                  d.dropCaret.style.left=rect.left-1+"px";
+                  d.dropCaret.style.top=rect.top+"px";
+                  d.dropCaret.style.height=Math.max(18,rect.height)+"px";
+                }else if(d.dropLine&&d.dropCaret){
+                  d.dropCaret.style.display="none";
+                  const target=(hit as HTMLElement)?.closest("p,h1,h2,h3,h4,li,td,div.page");
+                  const br=(target||el.current).getBoundingClientRect();
+                  const isPage=target===el.current;
+                  const top=isPage?e.clientY:br.top+(e.clientY-br.top>br.height/2?br.height:0);
+                  d.dropLine.style.display="block";
+                  d.dropLine.style.left=br.left+"px";
+                  d.dropLine.style.top=top+"px";
+                  d.dropLine.style.width=Math.max(40,br.width)+"px";
                 }
+              }else{
+                if(d.dropLine)d.dropLine.style.display="none";
+                if(d.dropCaret)d.dropCaret.style.display="none";
               }
             }}
             onPointerUp={e=>{
@@ -1375,6 +1408,17 @@ export function Sheets({
 
   const [picIndex,pickPicture]=useState(-1);
   const pics=s.pictures||[], pic=pics[picIndex];
+  const movingSheetPic=useRef<{i:number,img:HTMLImageElement,x:number,y:number,ghost?:HTMLImageElement,chip?:HTMLDivElement,td?:HTMLElement}|null>(null);
+  function stopSheetPicMove(){
+    const m=movingSheetPic.current;
+    m?.img?.classList.remove("pfDragOrigin");
+    m?.ghost?.remove();
+    m?.chip?.remove();
+    m?.td?.classList.remove("pfDropCell");
+    movingSheetPic.current=null;
+    document.body.classList.remove("pfMoving");
+  }
+  useEffect(()=>stopSheetPicMove,[]);
   useEffect(()=>pickPicture(-1),[idx]);
   const patchPicture=patch=>change({pictures:pics.map((p,i)=>i===picIndex?{...p,...patch}:p)});
   function picSize(w,ratio){
@@ -1632,39 +1676,72 @@ export function Sheets({
       )}
       <div className="sheetBody"
         onPointerDownCapture={e=>{
-          const node=(e.target as HTMLElement).closest<HTMLElement>("[data-picture]");
-          pickPicture(node?+node.dataset.picture:-1);
+          const node=(e.target as HTMLElement).closest<HTMLImageElement>("[data-picture]");
+          const next=node?+node.dataset.picture:-1;
+          pickPicture(next);
+          if(node&&e.button===0&&!protectedSheet(s)&&pics[next]){
+            e.preventDefault();
+            node.setPointerCapture(e.pointerId);
+            movingSheetPic.current={i:next,img:node,x:e.clientX,y:e.clientY};
+          }
         }}
-        onDragStart={e=>{
-          const node=e.target as HTMLElement;
-          if(!node.matches("[data-picture]"))return;
-          if(protectedSheet(s))return e.preventDefault();
-          e.dataTransfer.setData("application/x-omega-cell-picture",node.dataset.picture);
-          e.dataTransfer.effectAllowed="move";
-        }}
-        onDragOver={e=>{
-          if(!e.dataTransfer.types.includes("application/x-omega-cell-picture"))return;
-          if(protectedSheet(s))return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect="move";
+        onPointerMove={e=>{
+          const d=movingSheetPic.current;
+          if(!d||!e.buttons)return;
+          if(!d.ghost){
+            if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<4)return;
+            d.img.classList.add("pfDragOrigin");
+            const ghost=d.ghost=new Image();
+            ghost.src=d.img.src;ghost.className="pfGhost";ghost.alt="";
+            document.body.append(ghost);
+            const chip=d.chip=document.createElement("div");
+            chip.className="pfDropChip";
+            chip.style.display="none";
+            document.body.append(chip);
+            document.body.classList.add("pfMoving");
+          }
+          d.ghost.style.left=e.clientX+16+"px";
+          d.ghost.style.top=e.clientY+16+"px";
+          const wrap=box.current as HTMLElement|null;
+          if(wrap){
+            const wb=wrap.getBoundingClientRect();
+            if(e.clientY<wb.top+44)wrap.scrollTop-=16;
+            else if(e.clientY>wb.bottom-44)wrap.scrollTop+=16;
+            if(e.clientX<wb.left+56)wrap.scrollLeft-=20;
+            else if(e.clientX>wb.right-44)wrap.scrollLeft+=20;
+          }
           const td=document.elementsFromPoint(e.clientX,e.clientY).find(n=>n.matches("td[data-cell]")) as HTMLElement|undefined;
-          e.currentTarget.querySelectorAll("td.pfDropCell").forEach(n=>{if(n!==td)n.classList.remove("pfDropCell")});
-          td?.classList.add("pfDropCell");
+          if(d.td&&d.td!==td)d.td.classList.remove("pfDropCell");
+          d.td=td;
+          if(td){
+            td.classList.add("pfDropCell");
+            if(d.chip){
+              d.chip.style.display="block";
+              d.chip.textContent="→ "+td.getAttribute("data-cell");
+              d.chip.style.left=e.clientX+16+"px";
+              d.chip.style.top=e.clientY-24+"px";
+            }
+          }else if(d.chip){
+            d.chip.style.display="none";
+          }
         }}
-        onDragLeave={e=>{
-          if(!e.currentTarget.contains(e.relatedTarget as Node))
-            e.currentTarget.querySelectorAll("td.pfDropCell").forEach(n=>n.classList.remove("pfDropCell"));
+        onPointerUp={e=>{
+          const d=movingSheetPic.current;
+          if(!d)return;
+          try{
+            if(d.ghost&&!protectedSheet(s)&&pics[d.i]){
+              const key=document.elementsFromPoint(e.clientX,e.clientY).find(n=>n.matches("td[data-cell]"))?.getAttribute("data-cell");
+              if(key&&key!==pics[d.i].key){
+                change({pictures:pics.map((p,i)=>i===d.i?{...p,key}:p)});
+                pickPicture(d.i);
+              }
+            }
+          }finally{stopSheetPicMove()}
         }}
-        onDragEnd={e=>{
-          e.currentTarget.querySelectorAll("td.pfDropCell").forEach(n=>n.classList.remove("pfDropCell"));
-        }}
-        onDrop={e=>{
-          e.currentTarget.querySelectorAll("td.pfDropCell").forEach(n=>n.classList.remove("pfDropCell"));
-          const raw=e.dataTransfer.getData("application/x-omega-cell-picture");
-          if(!raw||!pics[+raw]||protectedSheet(s))return;
-          e.preventDefault();e.stopPropagation();
-          const key=document.elementsFromPoint(e.clientX,e.clientY).find(n=>n.matches("td[data-cell]"))?.getAttribute("data-cell");
-          if(key)change({pictures:pics.map((p,i)=>i===+raw?{...p,key}:p)});
+        onLostPointerCapture={stopSheetPicMove}
+        onPointerCancel={stopSheetPicMove}
+        onDragStart={e=>{
+          if((e.target as HTMLElement).matches("[data-picture]"))e.preventDefault();
         }}>
         <AuditPane
           {...{ audit, setAudit, box, engine, idx, data, cell, calculated }}
@@ -2355,24 +2432,85 @@ export function SlideView({
                 : "item"
           }
           onPointerDown={(e) => {
-            if (!move) return;
+            if (!move || e.button !== 0) return;
             e.stopPropagation();
             select(i);
             e.currentTarget.setPointerCapture(e.pointerId);
-            drag.current = [e.clientX, e.clientY, it.x, it.y];
+            drag.current = [e.clientX, e.clientY, it.x, it.y, false, null];
           }}
-          onPointerUp={() => (drag.current = null)}
-          onPointerCancel={() => (drag.current = null)}
+          onPointerUp={() => {
+            const ui = drag.current?.[5];
+            ui?.chip?.remove(); ui?.v?.remove(); ui?.h?.remove();
+            document.body.classList.remove("pfMoving");
+            drag.current = null;
+          }}
+          onPointerCancel={() => {
+            const ui = drag.current?.[5];
+            ui?.chip?.remove(); ui?.v?.remove(); ui?.h?.remove();
+            document.body.classList.remove("pfMoving");
+            drag.current = null;
+          }}
+          onLostPointerCapture={() => {
+            const ui = drag.current?.[5];
+            ui?.chip?.remove(); ui?.v?.remove(); ui?.h?.remove();
+            document.body.classList.remove("pfMoving");
+            drag.current = null;
+          }}
           onPointerMove={(e) => {
             if (!drag.current || !e.buttons) return;
-            let [a, b, x, y] = drag.current,
-              k = width / e.currentTarget.parentElement!.clientWidth;
-            if(!drag.current[4]&&Math.hypot(e.clientX-a,e.clientY-b)<3)return;
-            move(i, {
-              x: Math.round(x + (e.clientX - a) * k),
-              y: Math.round(y + (e.clientY - b) * k),
-            },!drag.current[4]);
-            drag.current[4]=true;
+            const slideEl = e.currentTarget.parentElement!;
+            let [a, b, x, y, started, ui] = drag.current;
+            const k = width / slideEl.clientWidth;
+            let dx = (e.clientX - a) * k;
+            let dy = (e.clientY - b) * k;
+            if (!started && Math.hypot(e.clientX - a, e.clientY - b) < 3) return;
+            if (!ui) {
+              document.body.classList.add("pfMoving");
+              const chip = document.createElement("div");
+              chip.className = "pfDropChip";
+              document.body.append(chip);
+              const v = document.createElement("div");
+              v.className = "pfGuide v"; v.style.display = "none";
+              const h = document.createElement("div");
+              h.className = "pfGuide h"; h.style.display = "none";
+              slideEl.append(v, h);
+              ui = { chip, v, h };
+              drag.current[5] = ui;
+            }
+            if (e.shiftKey) {
+              if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
+              else dx = 0;
+            }
+            let nx = Math.round(x + dx);
+            let ny = Math.round(y + dy);
+            const snap = 7;
+            let showV: number | null = null, showH: number | null = null;
+            if (!e.altKey) {
+              const vTargets = [0, width / 2, width];
+              for (const t of vTargets) {
+                if (Math.abs(nx + it.w / 2 - t) <= snap) { nx = Math.round(t - it.w / 2); showV = t; break; }
+                if (Math.abs(nx - t) <= snap) { nx = Math.round(t); showV = t; break; }
+                if (Math.abs(nx + it.w - t) <= snap) { nx = Math.round(t - it.w); showV = t; break; }
+              }
+              const hTargets = [0, height / 2, height];
+              for (const t of hTargets) {
+                if (Math.abs(ny + it.h / 2 - t) <= snap) { ny = Math.round(t - it.h / 2); showH = t; break; }
+                if (Math.abs(ny - t) <= snap) { ny = Math.round(t); showH = t; break; }
+                if (Math.abs(ny + it.h - t) <= snap) { ny = Math.round(t - it.h); showH = t; break; }
+              }
+            }
+            // Keep at least 24 units visible on canvas so items can't get lost off-slide.
+            nx = Math.max(24 - it.w, Math.min(width - 24, nx));
+            ny = Math.max(24 - it.h, Math.min(height - 24, ny));
+            ui.v.style.display = showV !== null ? "block" : "none";
+            if (showV !== null) ui.v.style.left = (showV / width) * 100 + "%";
+            ui.h.style.display = showH !== null ? "block" : "none";
+            if (showH !== null) ui.h.style.top = (showH / height) * 100 + "%";
+            ui.chip.textContent = `${nx}, ${ny}`;
+            ui.chip.style.left = e.clientX + 16 + "px";
+            ui.chip.style.top = e.clientY + 16 + "px";
+            move(i, { x: nx, y: ny }, !started);
+            drag.current[4] = true;
           }}
           style={{
             ...objectOrientation(it),
