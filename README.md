@@ -1,4 +1,4 @@
-# Omega Office 0.145.3
+# Omega Office 0.145.4
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -29,7 +29,7 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
-## MP4 export in Video 0.145.3
+## MP4 export in Video 0.145.4
 
 Music and narration are limited to the duration of the rendered frames. The Windows test decodes the result with the included FFmpeg executable and checks motion and audio near both ends of a one-second clip.
 

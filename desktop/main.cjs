@@ -362,12 +362,13 @@ ipcMain.handle("end", async (_, cancel) => {
   const { dir, proc, done, dest, out } = job;
   try {
     if (cancel) proc.kill();
-    else proc.stdin.end();
-    const pending = setTimeout(() => {
-      console.warn("Waiting for FFmpeg exit", proc.exitCode, proc.stdin.writableFinished);
-    }, 15000);
+    else {
+      // On Windows the child reads from a duplex named pipe. Ending just
+      // the writable side can leave FFmpeg waiting for EOF on its reader.
+      // Each frame has already completed its write before end is invoked.
+      proc.stdin.end(() => proc.stdin.destroy());
+    }
     const error = await done;
-    clearTimeout(pending);
     if (!cancel) {
       if (error) throw Error(error);
       await atomicSave(dest, null, out);
