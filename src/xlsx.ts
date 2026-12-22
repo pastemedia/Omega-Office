@@ -125,6 +125,7 @@ export async function workbook(
   values,
   arrays = [],
   withReports = false,
+  functions: { name: string; formula: string }[] = [],
 ) {
   const totals = new Map<string, ReturnType<typeof totalColumns>>();
   for (const sheet of sheets)
@@ -132,6 +133,7 @@ export async function workbook(
       if (t.totalsRow) totals.set(t.name, totalColumns(sheet, t));
   const dynamic = arrays.some((a) => Object.keys(a).length);
   if (
+    !functions.length &&
     !totals.size &&
     !withReports &&
     !dynamic &&
@@ -188,6 +190,37 @@ export async function workbook(
       )
       .map(([k, v]) => k + '="' + esc(v).replaceAll('"', "&quot;") + '"');
     return "<" + name + " " + pairs.join(" ") + "/>";
+  }
+  if (functions.length) {
+    const path = "xl/workbook.xml";
+    const doc = new DOMParser().parseFromString(
+      await read(path),
+      "application/xml",
+    );
+    let names = doc.getElementsByTagNameNS("*", "definedNames")[0];
+    const root = doc.documentElement;
+    if (!names) {
+      names = doc.createElementNS(root.namespaceURI, "definedNames");
+      root.insertBefore(
+        names,
+        Array.from(root.children).find((el) =>
+          [
+            "calcPr",
+            "oleSize",
+            "customWorkbookViews",
+            "pivotCaches",
+            "extLst",
+          ].includes(el.localName),
+        ) ?? null,
+      );
+    }
+    for (const f of functions) {
+      const node = doc.createElementNS(root.namespaceURI, "definedName");
+      node.setAttribute("name", f.name);
+      node.textContent = f.formula;
+      names.appendChild(node);
+    }
+    z.file(path, new XMLSerializer().serializeToString(doc));
   }
   if (sheets[0].structure) {
     const path = "xl/workbook.xml";
@@ -457,6 +490,27 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
   const tags = (node, name) =>
     Array.from<Element>(node.getElementsByTagNameNS("*", name));
   const book = await parse("xl/workbook.xml");
+  // ExcelJS treats defined names as cell ranges. Extract workbook LAMBDAs
+  // first to avoid losing them or creating bogus ranges from their bodies.
+  const functions = [];
+  let skippedFunctions = false;
+  for (const node of tags(book, "definedName")) {
+    const formula = node.textContent.trim().replace(/^=/, "");
+    if (!/^(?:_xlfn\.)?LAMBDA\s*\(/i.test(formula)) continue;
+    const name = node.getAttribute("name");
+    if (
+      node.hasAttribute("localSheetId") ||
+      !name ||
+      functions.length >= 256 ||
+      formula.length > 8191
+    )
+      skippedFunctions = true;
+    else functions.push({ name, formula });
+    node.remove();
+    changed = true;
+  }
+  if (changed)
+    zip.file("xl/workbook.xml", new XMLSerializer().serializeToString(book));
   const attrs = (el: Element) =>
     el &&
     Object.fromEntries(
@@ -583,6 +637,8 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
   }
   return {
     notes,
+    functions,
+    skippedFunctions,
     sparks,
     structure,
     protections,

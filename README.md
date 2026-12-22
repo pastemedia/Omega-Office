@@ -1,4 +1,4 @@
-# Omega Office 0.103.0
+# Omega Office 0.104.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,6 +27,14 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Workbook functions in Omega Office 0.104
+
+Open **Sheets → Formulas → Workbook functions**. Enter `LineTotal` as the name and `=LAMBDA(qty,rate,qty*rate)` as the definition. Choose **Add function**. On any worksheet, `=LineTotal(10,4)` returns 40. To price multiple lines at once, enter `=MAP(A1:A5,B1:B5,LineTotal)` with room below for the results.
+
+Use **Manage function** to update a definition or confirm deletion. Changes recalculate callers across sheets. Deleting a function breaks cells that call it. Save as XLSX to retain workbook-level LAMBDA names alongside named ranges. For fixed references use an explicit worksheet and absolute address, such as `Rates!$A$1`. Rename worksheet updates explicit sheet references in definitions. Check references after moving, inserting or deleting rows and columns.
+
+This release supports up to 256 workbook functions of up to 8,192 characters each. Worksheet-local functions and oversized definitions are omitted with an import warning. Recursive calls and optional parameters are unsupported. These functions use the offline formula evaluator and do not run VBA.
+
 ## Array formulas in Omega Office 0.103
 
 Choose **Formulas → Logical** in Sheets. With quantities in A1:A2 and unit prices in B1:B2, enter these formulas in separate unused columns. Leave room below and to the right for results.
@@ -54,7 +62,7 @@ In Sheets, choose **Formulas → Logical** or enter a formula directly. For a qu
 
 Local names can refer to earlier bindings. Nested functions capture the names visible where they were defined. XLSX export retains formulas, calculated values and supported spill ranges. Reopening a workbook recalculates these examples offline.
 
-The evaluator expands expressions with limits on depth, calls and total size. It supports directly invoked and LET-bound functions with required arguments. Recursive functions and workbook-defined LAMBDA functions remain unsupported. Bindings containing RAND, RANDBETWEEN, RANDARRAY or NOW return a value error because repeated evaluation could give inconsistent results.
+The evaluator expands expressions with limits on depth, calls and total size. It supports directly invoked and LET-bound functions with required arguments. Recursive functions remain unsupported. Bindings containing RAND, RANDBETWEEN, RANDARRAY or NOW return a value error because repeated evaluation could give inconsistent results.
 
 ## Rehearsal and hidden slides in Omega Office 0.101
 

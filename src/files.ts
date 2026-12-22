@@ -39,11 +39,20 @@ import {
 import Papa from "papaparse";
 import JSZip from "jszip";
 import { themeWriter } from "./themeExport";
+import {
+  validFunctions,
+  workbookFunctions,
+  functionLookup,
+} from "./workbookFunctions";
 import { localFormula } from "./localFormula";
 import { arrayFormula, calculator } from "./engine";
 export const addr = (x: number, y: number) => letter(x) + (y + 1);
-function excelFormula(text: string, writing: boolean) {
-  text = localFormula(text, writing ? "write" : "read");
+function excelFormula(
+  text: string,
+  writing: boolean,
+  functions?: ReadonlyMap<string, string>,
+) {
+  text = localFormula(text, writing ? "write" : "read", functions);
   // Excel writes the long form of a table's current-row selector to OOXML.
   if (writing && text.includes("[@"))
     text = text.replace(
@@ -502,6 +511,16 @@ export async function openFile(file: File) {
     const charts = await chartsOf(bytes);
     const normalized = await normalizeNotes(bytes);
     await wb.xlsx.load(normalized.bytes);
+    const functions = [];
+    for (const f of normalized.functions) {
+      const item = {
+        name: f.name,
+        formula: "=" + excelFormula(f.formula, false),
+      };
+      if (validFunctions([...functions, item])) functions.push(item);
+      else normalized.skippedFunctions = true;
+    }
+    const functionNames = new Set(functions.map((f) => f.name.toUpperCase()));
     if (!wb.worksheets.length) throw Error("Empty workbook");
     return project(
       1,
@@ -529,6 +548,11 @@ export async function openFile(file: File) {
           s.warning =
             (s.warning ? s.warning + " " : "") +
             "Some custom workbook data could not be restored. Check report settings before saving.";
+        if (!i && functions.length) s.functions = functions;
+        if (!i && normalized.skippedFunctions)
+          s.warning =
+            (s.warning ? s.warning + " " : "") +
+            "Some sheet-local, invalid or oversized functions were omitted.";
         s.names = {};
         for (const { name, ranges } of wb.definedNames.model) {
           if (ranges.length !== 1 || name.startsWith("_xlnm.")) continue;
@@ -651,7 +675,10 @@ export async function openFile(file: File) {
             if (
               f?.shareType === "array" &&
               f.ref &&
-              arrayFormula.test(s.cells[c.address])
+              (arrayFormula.test(s.cells[c.address]) ||
+                functionNames.has(
+                  /^=([^(]+)\(/.exec(s.cells[c.address])?.[1]?.toUpperCase(),
+                ))
             ) {
               const r = rectangle(f.ref.replaceAll("$", ""));
               if (r?.size <= 100000 && r.a === c.address)
@@ -1689,6 +1716,7 @@ export async function output(
   else if (ext === "ods") b = (await import("./legacy")).ods(d, calculate(d));
   else if (ext === "csv") b = csv(d[index]);
   else if (ext === "xlsx") {
+    const functions = functionLookup(d);
     const Excel = (await import("exceljs")).default;
     let wb = new Excel.Workbook(),
       arrays = [],
@@ -1800,7 +1828,7 @@ export async function output(
         c.value =
           String(v).startsWith("=") && s.formats?.[key] !== "@"
             ? {
-                formula: excelFormula(v.slice(1), true),
+                formula: excelFormula(v.slice(1), true, functions),
                 ...(arrays[i]?.[key]
                   ? { ref: arrays[i][key], shareType: "array" as const }
                   : {}),
@@ -1919,6 +1947,10 @@ export async function output(
       values,
       arrays,
       withReports,
+      workbookFunctions(d).map((f) => ({
+        name: f.name,
+        formula: excelFormula(f.formula.slice(1), true, functions),
+      })),
     );
   } else if (ext === "png")
     b = await (await fetch(await renderSlide(d[index]))).blob();

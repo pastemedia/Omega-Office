@@ -1,3 +1,4 @@
+import { functionLookup } from "./workbookFunctions";
 import { helpers } from "./arrayHelpers";
 import { localFormula } from "./localFormula";
 import { subtotalSources } from "./subtotal";
@@ -435,10 +436,11 @@ export function populate(
   dynamic?: DynamicReferences,
   calculateLocals = !!dynamic,
 ) {
+  const functions = functionLookup(sheets);
   const write = (addr, value) => {
     if (dynamic) value = dynamic.tables.expand(value, addr);
     if (calculateLocals && typeof value === "string" && value.startsWith("="))
-      value = localFormula(value);
+      value = localFormula(value, "calculate", functions);
     dynamic?.track(addr, value);
     h.setCellContents(addr, value);
   };
@@ -539,7 +541,12 @@ export function calculator() {
         const { start: a, end: b } = range,
           key = letter(a.col) + (a.row + 1);
         if (
-          arrayFormula.test(previous[a.sheet]?.cells[key] || "") &&
+          (arrayFormula.test(previous[a.sheet]?.cells[key] || "") ||
+            functionLookup(previous).has(
+              /^=([^(]+)\(/
+                .exec(previous[a.sheet]?.cells[key])?.[1]
+                ?.toUpperCase(),
+            )) &&
           (b.row - a.row + 1) * (b.col - a.col + 1) <= 100000
         ) {
           let last = b.row;
@@ -571,6 +578,7 @@ export function calculator() {
           (s, i) =>
             s.name !== sheets[i].name ||
             s.names !== sheets[i].names ||
+            s.functions !== sheets[i].functions ||
             s.rowSettings !== sheets[i].rowSettings ||
             s.filteredRows !== sheets[i].filteredRows,
         )

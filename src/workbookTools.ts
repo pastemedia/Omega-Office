@@ -1,3 +1,4 @@
+import { renameInDefinition } from "./workbookFunctions";
 import { rectangle, inside, intersects, parseCell } from "./ranges";
 import { letter, column, rowNum } from "./coordinates";
 import { createEngine, populate, autofill } from "./engine";
@@ -151,6 +152,18 @@ export function changeStructure(data, idx, action, cell, name = "") {
       const out = { ...a };
       if (action === "Rename") {
         if (i === idx) out.name = name;
+        if (a.functions) {
+          const functions = a.functions.map((f) => ({
+            ...f,
+            formula: renameInDefinition(f.formula, s.name, name),
+          }));
+          if (functions.some((f) => f.formula.length > 8192))
+            throw Error(
+              "The new sheet name would exceed the function length limit",
+            );
+          if (functions.some((f, j) => f.formula !== a.functions[j].formula))
+            out.functions = functions;
+        }
         if (
           [a.modelReport?.source, a.modelReport?.secondary].includes(s.name) ||
           (a.modelReport?.related === s.name &&

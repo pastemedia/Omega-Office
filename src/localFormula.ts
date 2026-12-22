@@ -8,7 +8,7 @@ const names = /^[\p{L}_\\][\p{L}\p{N}_.\\]*$/u;
 const lexical =
   /"(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^\]]*\]|\$?[\p{L}_\\][\p{L}\p{N}_.\\$]*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|\s+|./gu;
 const localCall = /\b(?:_xlfn\.)?(?:LET|LAMBDA)\s*\(/i;
-function validName(name: string) {
+export function validName(name: string) {
   const cell = /^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(name);
   return (
     name.length <= 255 &&
@@ -23,12 +23,21 @@ function plain(token: string) {
 export function localFormula(
   source: string,
   mode: "calculate" | "write" | "read" = "calculate",
+  functions?: ReadonlyMap<string, string>,
+  strict = false,
 ) {
-  if (typeof source !== "string" || !localCall.test(source)) return source;
+  if (
+    typeof source !== "string" ||
+    (!functions?.size && !localCall.test(source))
+  )
+    return source;
   const calc = mode === "calculate";
   if (source.length > 32768) return calc ? "=#VALUE!" : source;
-  const tokens = source.match(lexical) ?? [];
+  const tokens: string[] = source.match(lexical) ?? [];
   if (mode === "read") return tokens.map(plain).join("");
+  const sourceEnd = tokens.length;
+  const global: Scope = new Map();
+  const ends = new Map<number, number>();
   const end = new Map<number, number>(),
     commas = new Map<number, number[]>(),
     stack: number[] = [];
@@ -37,6 +46,26 @@ export function localFormula(
     throw Error("Unsupported local expression");
   };
   try {
+    // Append only referenced definitions, once per name, including forward
+    // references. Separate token intervals keep definitions out of cell text.
+    if (functions?.size) {
+      let total = source.length;
+      for (let i = 0; i < tokens.length; i++) {
+        const name = tokens[i].toUpperCase(),
+          formula = functions.get(name);
+        if (!formula || global.has(name)) continue;
+        if ((total += formula.length) > 65536) fail();
+        const parts = formula.slice(1).trim().match(lexical) ?? [];
+        const offset = tokens.length;
+        tokens.push(...parts);
+        const open = skip(offset + 1);
+        if (tokens[offset].toUpperCase() !== "LAMBDA" || tokens[open] !== "(")
+          fail();
+        global.set(name, { open, scope: global, prefix: tokens[i] });
+        ends.set(open, tokens.length - 1);
+      }
+      if (!global.size && !localCall.test(source)) return source;
+    }
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
       if (t === "(" || t === "{") {
@@ -51,6 +80,8 @@ export function localFormula(
       }
     }
     if (stack.length) fail();
+    if (strict && end.get(skip(2)) !== sourceEnd - 1) fail();
+    for (const [open, close] of ends) if (end.get(open) !== close) fail();
     function args(open: number) {
       const close = end.get(open) ?? fail();
       if (skip(open + 1) === close) return [];
@@ -236,8 +267,9 @@ export function localFormula(
       return text;
     }
     const start = source.startsWith("=") ? 1 : 0;
-    return source.slice(0, start) + render(start, tokens.length, new Map(), 0);
-  } catch {
+    return source.slice(0, start) + render(start, sourceEnd, global, 0);
+  } catch (e) {
+    if (strict) throw e;
     return calc ? "=#VALUE!" : source;
   }
 }

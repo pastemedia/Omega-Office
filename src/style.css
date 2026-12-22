@@ -2945,3 +2945,7 @@ body:has(.quiet) .dochead {
 .sampleSheet table { width:100%; }
 .sampleSheet td { font-size:2.5cqw; padding:1.25cqw; }
 .sampleSheet td:not(:first-child) { text-align:right; }
+.functionManager { border-block: 1px solid var(--line); padding: 8px 0; margin: 10px 0; }
+.functionManager textarea { width:100%; resize:vertical; font-family:Consolas,monospace; }
+.functionManager [role="alert"] { color: #cc5428; }
+.functionManager .row { flex-wrap:wrap; gap:5px; }

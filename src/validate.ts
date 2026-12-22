@@ -1,3 +1,4 @@
+import { validFunctions } from "./workbookFunctions";
 import { slideSize, validSlideSize } from "./slideSize";
 import { modelCells } from "./modelCatalog";
 import { tracks } from "./writerColumns";
@@ -190,7 +191,9 @@ export function validate(p) {
         d.length &&
         new Set(d.map((s) => s.name.toLowerCase())).size === d.length,
     );
+    valid(d.filter((s) => s.functions?.length).length <= 1);
     for (const s of d) {
+      if (s.functions != null) valid(validFunctions(s.functions));
       valid(
         s.name &&
           typeof s.name === "string" &&

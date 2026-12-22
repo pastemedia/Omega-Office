@@ -4,6 +4,7 @@ import { PictureInsert, ArrangePictures } from "./sheetPictures";
 import { SparkTools } from "./sparklines";
 import { AuditButtons } from "./sheetAudit";
 import { addChart } from "./sheetDesk";
+import { workbookFunctions } from "./workbookFunctions";
 import { formulaNames } from "./engine";
 import {
   ChartLine,
@@ -944,6 +945,8 @@ export function SheetRibbon(p) {
                         Object.keys(a.names || {}).map((k) => k.toLowerCase()),
                       ),
                     );
+                  for (const fn of workbookFunctions(data))
+                    existing.add(fn.name.toLowerCase());
                   for (let i = r.x; i <= r.right; i++) {
                     const header = String(values[r.y]?.[i] ?? "")
                       .trim()
@@ -963,6 +966,9 @@ export function SheetRibbon(p) {
                   change({ names });
                 })}
 
+                {action(FunctionSquare, "Workbook functions", () =>
+                  pane("Formulas", "Function name"),
+                )}
                 {action(FileText, "Name manager", () =>
                   pane("Formulas", "Range name"),
                 )}

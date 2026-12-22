@@ -63,6 +63,39 @@ try {
     }).join("") +
     "term_32)";
   assert.equal(localFormula(huge), "=#VALUE!");
+  const { changeStructure } = await server.ssrLoadModule(
+    "/src/workbookTools.ts",
+  );
+  const priced = {
+    name: "Press",
+    cells: { A1: "=Price(10)" },
+    functions: [
+      { name: "Price", formula: "=LAMBDA(n,n*Rates!$A$1)" },
+      { name: "Labelled", formula: '=LAMBDA(n,"Rates!"&n)' },
+    ],
+  };
+  const rates = { name: "Rates", cells: { A1: 7 } };
+  const renamed = changeStructure(
+    [priced, rates],
+    1,
+    "Rename",
+    "A1",
+    "Sam's rates",
+  );
+  assert.equal(
+    renamed[0].functions[0].formula,
+    "=LAMBDA(n,n*'Sam''s rates'!$A$1)",
+  );
+  assert.equal(renamed[0].functions[1].formula, priced.functions[1].formula);
+  assert.equal(calc.run(renamed)[0][0][0], 70);
+  assert.equal(
+    localFormula(
+      "=RepeatMe(3)",
+      "calculate",
+      new Map([["REPEATME", "=LAMBDA(n,RepeatMe(n))"]]),
+    ),
+    "=#VALUE!",
+  );
   calc.dispose();
   console.log(
     "LET, direct LAMBDA, lexical scope, spill ranges, edit, undo and expansion limits passed",
