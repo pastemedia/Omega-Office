@@ -396,6 +396,10 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           PREVIOUSMONTH([Date])). For snapshots, use
           OPENINGBALANCEMONTH([Stock], [Date]) or CLOSINGBALANCEYEAR([Stock],
           [Date],, "3/31"). Missing boundary dates return blank for SUM.
+          To find the latest recorded change, define Net = SUM([Amount]), then
+          use LASTNONBLANK([Date], [Net]) for its date and
+          LASTNONBLANKVALUE([Date], [Net]) for its value. Use FIRSTNONBLANK
+          and FIRSTNONBLANKVALUE for the earliest entry.
         </small>
         {selected && (
           <div>

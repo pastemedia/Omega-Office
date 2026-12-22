@@ -1,4 +1,4 @@
-# Omega Office 0.142.0
+# Omega Office 0.143.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,23 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## First and last recorded values in Sheets 0.143
+
+Use **Data → Edit data model** to compare the first and last observations in a group. Use a source column with numeric dates or consistently padded YYYY-MM-DD text. For stock counts grouped by Product, try these measures.
+
+```text
+All counts = SUM([Units])
+First count = FIRSTNONBLANK([Day],[All counts])
+Latest count = LASTNONBLANK([Day],[All counts])
+Opening units = FIRSTNONBLANKVALUE([Day],SUM([Units]))
+Closing units = LASTNONBLANKVALUE([Day],[All counts])
+Last per product = SUMX(VALUES([Product]),[Closing units])
+```
+
+A recorded zero counts. Multiple entries on the same day contribute to the same sum. On the grand total row, **Closing units** shows the count on the latest recorded day. **Last per product** adds each product’s latest count, including products counted earlier. The first two date expressions use a measure to evaluate the sum for each day. A bare SUM in FIRSTNONBLANK or LASTNONBLANK retains the outer filter context. The VALUE functions filter the expression for each candidate automatically.
+
+Choose **XLSX with Omega reports** to keep the editable measures in the workbook. These functions accept a single source column as their first argument. They run in Omega’s offline report engine and do not create a native Power Pivot binary model.
 
 ## Sort and remove duplicates in Sheets VBA 0.142
 

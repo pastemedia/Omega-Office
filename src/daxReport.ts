@@ -1,3 +1,4 @@
+import { nonblank } from "./daxNonblank";
 import { summarize, virtualFilter } from "./daxGroups";
 import { datedFlow, finance, financeNames } from "./daxFinance";
 import { lookupFunctions } from "./daxLookup";
@@ -298,6 +299,7 @@ export function report(data, values, cfg) {
         limit = index,
         depth = 0,
         locals = new Map<string, any>(),
+        candidate = null,
       ) {
         const projected = row && projections.get(row);
         const forRow = (item) =>
@@ -380,7 +382,14 @@ export function report(data, values, cfg) {
           }
           if (fn === "@LET" && params) {
             const bindings = new Map(locals);
-            const nested = evaluate(row, scope, limit, depth + 1, bindings);
+            const nested = evaluate(
+              row,
+              scope,
+              limit,
+              depth + 1,
+              bindings,
+              candidate,
+            );
             for (const p of params.slice(0, -1)) {
               if (!p.variable || p.variable === norm(cfg.source))
                 throw Error("Variable conflicts with source table");
@@ -617,7 +626,7 @@ export function report(data, values, cfg) {
           }
           if (params && fn === "COALESCE") {
             for (const p of params) {
-              const v = p(resolve);
+              const v = scalarDate(p(resolve));
               if (v != null) return v;
             }
             return null;
@@ -652,6 +661,40 @@ export function report(data, values, cfg) {
                 return pass;
               }),
             };
+          }
+          if (params && /^(FIRST|LAST)NONBLANK(VALUE)?$/.test(fn)) {
+            const col = params[0]?.(resolve)?.col;
+            if (row || params.length !== 2 || !Number.isInteger(col))
+              throw Error(fn + " expects a source column and an expression");
+            const outer = directScopes.get(scope);
+            return nonblank(
+              fn,
+              project(scope, col),
+              (item, includeKey) => {
+                const members = projections.get(item).members;
+                if (scope === rows || outer) {
+                  const key = norm(item[col]);
+                  directScopes.set(members, {
+                    replaced: outer?.replaced ?? new Set(),
+                    preserveSelection: !!outer?.preserveSelection,
+                    predicates: [
+                      ...(outer?.predicates ?? []),
+                      {
+                        fields: [col],
+                        matches: (record) => norm(record[col]) === key,
+                      },
+                    ],
+                  });
+                }
+                // The VALUE forms filter every expression by the key. In the
+                // table forms only a measure or CALCULATE transitions context.
+                const context = includeKey
+                  ? forScope(members)
+                  : evaluate(null, scope, limit, depth + 1, locals, members);
+                return params[1](context);
+              },
+              spend,
+            );
           }
           if (params && periodNames.has(fn)) {
             const balance = /^(OPENING|CLOSING)BALANCE/.test(fn);
@@ -751,6 +794,9 @@ export function report(data, values, cfg) {
             return params[0](forScope(expanded));
           }
           if (params && (fn === "CALCULATE" || fn === "CALCULATETABLE")) {
+            if (candidate && params.length)
+              return forScope(candidate)(token, params);
+            if (!row && params.length === 1) return params[0](resolve);
             if (row || params.length < 2)
               throw Error(
                 "Use " + fn + "(expression, FILTER(Source, condition))",
@@ -1033,9 +1079,14 @@ export function report(data, values, cfg) {
                 ([label]) => norm(label) === norm(m[2]),
               );
               if (at >= limit) throw Error("Use earlier measures only");
-              if (projected)
+              if (projected || candidate)
                 return programs[at](
-                  evaluate(null, projected.members, at, depth + 1),
+                  evaluate(
+                    null,
+                    projected?.members ?? candidate,
+                    at,
+                    depth + 1,
+                  ),
                 );
               return scope === rows
                 ? prior.get(norm(m[2]))
