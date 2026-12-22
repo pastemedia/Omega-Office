@@ -1,3 +1,4 @@
+import { VbaCollection } from "./vbaCollection";
 import { parameters, Parameter, missing, bindArguments } from "./vbaParameters";
 import { finder, findConstants, nothing } from "./vbaFind";
 import { copyRange, localFormula } from "./vbaCopy";
@@ -77,7 +78,7 @@ export function executeMacro(source, s, values) {
   if (/^(?:(?:private|public)\s+)?(?:sub|function)\s/i.test(lines[0])) {
     for (let i = 0; i < lines.length; i++) {
       const head = lines[i].match(
-        /^(?:(?:private|public)\s+)?(sub|function)\s+(\w+)\s*\((.*)\)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Date|Boolean))?$/i,
+        /^(?:(?:private|public)\s+)?(sub|function)\s+(\w+)\s*\((.*)\)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Date|Boolean|Collection))?$/i,
       );
       if (!head) throw Error("Expected Sub or Function declaration");
       const kind = head[1].toLowerCase(),
@@ -132,13 +133,18 @@ export function executeMacro(source, s, values) {
         proc.params.map((p, i) => {
           const input = ordered[i];
           if (p.rest) return [p.name, { value: input }];
-          if (input === missing || (p.range && input === nothing)) {
+          if (
+            input === missing ||
+            ((p.range || p.collection) && input === nothing)
+          ) {
             const slot = p.byRef && oldVars.get(aliases[i]);
             return [p.name, slot || { value: input }];
           }
           if (p.range) requireRange(input);
+          if (p.collection && !(input instanceof VbaCollection))
+            throw Error("Expected a Collection");
           const value =
-            p.range || input === null
+            p.range || input instanceof VbaCollection || input === null
               ? input
               : input instanceof WorksheetArray
                 ? p.byRef
@@ -192,6 +198,7 @@ export function executeMacro(source, s, values) {
     if (v === missing)
       throw Error("Check IsMissing before using an omitted Variant");
     if (v === nothing) throw Error("Object variable is Nothing");
+    if (v instanceof VbaCollection) throw Error("Use Collection.Item or Count");
     if (v instanceof WorksheetArray)
       throw Error("Use row and column indices for an array");
     if (v === null) return 0;
@@ -215,7 +222,9 @@ export function executeMacro(source, s, values) {
         if (id === "ismissing" && params?.length === 1)
           return params[0] === missing;
         if (id === "@is") {
-          for (const arg of params) if (arg !== nothing) requireRange(arg);
+          for (const arg of params)
+            if (arg !== nothing && !(arg instanceof VbaCollection))
+              requireRange(arg);
           return params[0] === params[1];
         }
         if ([".find", ".findnext", ".findprevious"].includes(id))
@@ -227,6 +236,16 @@ export function executeMacro(source, s, values) {
         if (id === "@with") {
           if (!vars.has(id)) throw Error("Use a leading dot inside With");
           return vars.get(id).value;
+        }
+        if (id.startsWith(".") && params?.[0] instanceof VbaCollection) {
+          if (id === ".count" && params.length === 1) return params[0].count;
+          if (id === ".item" && params.length === 2)
+            return params[0].item(scalar(params[1]));
+          throw Error("Expected Collection.Count or Collection.Item(index)");
+        }
+        if (params && vars.get(id)?.value instanceof VbaCollection) {
+          if (params.length !== 1) throw Error("Expected one Collection index");
+          return vars.get(id).value.item(scalar(params[0]));
         }
         if (id === ".end" && params?.length === 2)
           return nav.end(params[0], scalar(params[1]));
@@ -402,15 +421,18 @@ export function executeMacro(source, s, values) {
       if (line.length > 2048) throw Error("Statement too long");
       const bind = line.match(/^Set\s+(\w+)\s*=\s*(.+)$/i);
       if (bind) {
-        const ref = evaluate(bind[2]);
-        if (ref !== nothing) requireRange(ref);
+        const ref = /^New\s+Collection$/i.test(bind[2])
+          ? new VbaCollection(spend)
+          : evaluate(bind[2]);
+        if (ref !== nothing && !(ref instanceof VbaCollection))
+          requireRange(ref);
         assign(bind[1].toLowerCase(), ref);
         continue;
       }
       const group = line.match(/^With\s+(.+)$/i);
       if (group) {
         const ref = evaluate(group[1]);
-        requireRange(ref);
+        if (!(ref instanceof VbaCollection)) requireRange(ref);
         let j = i + 1,
           n = 1;
         for (; j < end; j++) {
@@ -487,6 +509,27 @@ export function executeMacro(source, s, values) {
           }
         }
         i = j;
+        continue;
+      }
+      const update = line.match(/^(Call\s+)?(\w*)\.(Add|Remove)\b\s*(.*)$/i);
+      if (update) {
+        const list = vars.get(update[2].toLowerCase() || "@with")?.value;
+        if (!(list instanceof VbaCollection))
+          throw Error("Expected a Collection");
+        const raw = update[1] ? update[4] : "(" + update[4] + ")";
+        if (!raw.startsWith("(")) throw Error("Use parentheses with Call");
+        list.change(
+          update[3].toLowerCase() === "remove",
+          raw,
+          (code) => {
+            const item = evaluate(code);
+            if (item instanceof WorksheetArray) return item.copy(spend);
+            if (item === missing || item instanceof Axis)
+              throw Error("Invalid Collection item");
+            return item;
+          },
+          scalar,
+        );
         continue;
       }
       // Match statement methods only outside quoted VBA strings.
@@ -617,6 +660,25 @@ export function executeMacro(source, s, values) {
         i = j;
         continue;
       }
+      const list = line.match(/^Dim\s+(\w+)\s+As\s+(New\s+)?Collection$/i);
+      if (list) {
+        // As New recreates its object on the first read after Set ... = Nothing.
+        const auto = !!list[2];
+        let instance: VbaCollection | typeof nothing = nothing;
+        vars.set(list[1].toLowerCase(), {
+          get value() {
+            if (auto && instance === nothing)
+              instance = new VbaCollection(spend);
+            return instance;
+          },
+          set value(next) {
+            if (next !== nothing && !(next instanceof VbaCollection))
+              throw Error("Expected a Collection");
+            instance = next;
+          },
+        });
+        continue;
+      }
       const declaration = line.match(
         /^(Dim|ReDim)\s+(Preserve\s+)?(\w+)\s*(\(.*\))\s*(?:As\s+Variant)?$/i,
       );
@@ -699,7 +761,10 @@ export function executeMacro(source, s, values) {
           throw Error("Missing matching Next");
         if (iterator) {
           const collection = evaluate(iterator[2]);
-          if (collection instanceof WorksheetArray) {
+          if (
+            collection instanceof WorksheetArray ||
+            collection instanceof VbaCollection
+          ) {
             for (const item of collection.items()) {
               spend();
               assign(iterator[1].toLowerCase(), item);
@@ -849,11 +914,12 @@ export function Macros({ s, values, change, notice }) {
         Case, While…Wend, Do…Loop (While or Until), Exit Do, Exit For, For…Next,
         single-line and block If statements, logical operators, Mod, arithmetic,
         formulas and basic formatting. Local Subs and Functions accept named
-        arguments, Optional defaults, IsMissing and ParamArray. Text operations
-        include Split, Join, Filter, Like, StrComp, InStrRev, Replace and Space.
-        Use Option Compare Text for case-insensitive matching. Date macros
-        support DateSerial, TimeSerial, DateAdd, DateDiff, DatePart, CDate,
-        IsDate and weekday names. No automatic execution or external access.
+        arguments, Optional defaults, IsMissing, ParamArray and Collection with
+        keyed Add, Item, Count and Remove. Text operations include Split, Join,
+        Filter, Like, StrComp, InStrRev, Replace and Space. Use Option Compare
+        Text for case-insensitive matching. Date macros support DateSerial,
+        TimeSerial, DateAdd, DateDiff, DatePart, CDate, IsDate and weekday
+        names. No automatic execution or external access.
       </p>
       <label>
         Import VBA source

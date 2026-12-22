@@ -613,6 +613,24 @@ End Sub`);
   for (const [key, expected] of [["O4","Print quote"],["O5","Flyers"],["O6","515"],["O7","300"]])
     assert.equal(await label(key).inputValue(), expected);
   console.log("VBA PrintQuote.bas import, named calls, skipped rate, missing discount, ParamArray, preview and apply passed");
+  await label("Import VBA source").setInputFiles(path.resolve("docs/JobCollection.bas"));
+  await p.waitForFunction(() =>
+    document.querySelector('[aria-label="VBA source"]')?.value.includes("PriorityJob"),
+  );
+  const queue = ["Print queue", "Rush cards", "Booklets", "Proof", "3", "Rush cards"];
+  const queueValues = () => Promise.all(queue.map((_, i) => label("O" + (9+i)).inputValue()));
+  const beforeQueue = await queueValues();
+  await click("Preview macro");
+  await p.getByText("6 cells targeted", {exact:true}).waitFor();
+  assert.deepEqual(await queueValues(),beforeQueue);
+  await click("Apply macro");
+  assert.deepEqual(await queueValues(),queue);
+  await editor.fill('Dim jobs As New Collection\njobs.Add 1, "job"\nRange("O9").Value = "changed"\njobs.Add 2, "JOB"');
+  await click("Preview macro");
+  await p.getByText("Expected a unique, nonempty Collection key").waitFor();
+  await p.locator(".toast").click();
+  assert.deepEqual(await queueValues(),queue);
+  console.log("VBA JobCollection.bas preview, ordered jobs, keyed lookup, apply and duplicate key rollback passed");
   await editor.fill(`For i = 2 To 6
   If Cells(i, 2).Value > 200 Then
     Cells(i, 14).Value = "Large"

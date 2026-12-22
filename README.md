@@ -1,4 +1,4 @@
-# Omega Office 0.114.0
+# Omega Office 0.115.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,14 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## VBA collections in Omega Office 0.115
+
+On a blank sheet, open **Formulas → VBA worksheet macros → Import VBA source** and choose [JobCollection.bas](docs/JobCollection.bas). Select **Preview macro** to review six writes. **Apply macro** fills O9:O14 with a queue heading, three jobs in priority order, the job count and the priority job.
+
+Use `Dim jobs As New Collection` or `Set jobs = New Collection`. Add items with optional keys, insert with Before or After and retrieve by one-based position or case-insensitive key. For example, after `jobs.Add "Booklets", "books"`, use `jobs.Add "Rush cards", "rush", Before:="books"`. Both `jobs(1)` and `jobs.Item("RUSH")` return Rush cards. Remove by position or key. Collection references work with With, For Each and procedure parameters.
+
+Collections exist for one run. Duplicate keys, missing lookups and changes to a collection during its own For Each loop stop the preview. The worksheet stays unchanged. Each run shares a 25,000-operation budget, including key searches and item shifts. Use a separate loop to remove items after enumeration. This subset does not load external COM objects or run workbook events.
 
 ## Trimming imported data in Omega Office 0.114
 
