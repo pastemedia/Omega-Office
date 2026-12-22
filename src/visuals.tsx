@@ -253,11 +253,17 @@ export function Visual({ v, values, change, remove, notice }) {
   const root = useRef(null),
     chart = useRef(null),
     drag = useRef(null),
+    observer = useRef<ResizeObserver | null>(null),
     [settings, show] = useState(false);
+  useEffect(() => () => {
+    observer.current?.disconnect();
+    observer.current = null;
+    chart.current?.dispose();
+    chart.current = null;
+  }, []);
   useEffect(() => {
-    let active = true,
-      observer;
-    import("echarts")
+    let active = true;
+    import("./chartRuntime")
       .then((ec) => {
         if (!active) return;
         const r = rectangle(v.ref),
@@ -269,18 +275,16 @@ export function Visual({ v, values, change, remove, notice }) {
               (_, i) => values[y]?.[r.x + i],
             ),
           );
-        const instance = (chart.current = ec.init(root.current));
-        instance.setOption(options(v, rows));
-        observer = new ResizeObserver(() => instance.resize());
-        observer.observe(root.current);
+        if (!chart.current) {
+          const instance = (chart.current = ec.init(root.current));
+          observer.current = new ResizeObserver(() => instance.resize());
+          observer.current.observe(root.current);
+        }
+        // Replace the option so a switch of chart type clears obsolete axes.
+        chart.current.setOption(options(v, rows), { notMerge: true });
       })
-      .catch((e) => notice(String(e)));
-    return () => {
-      active = false;
-      observer?.disconnect();
-      chart.current?.dispose();
-      chart.current = null;
-    };
+      .catch((e) => { if (active) notice(String(e)); });
+    return () => { active = false; };
   }, [
     v.kind,
     v.ref,

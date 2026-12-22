@@ -1,8 +1,8 @@
-# Omega Office 0.145.6
+# Omega Office 1.0.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
-**[Previous public preview (0.8.0)](https://github.com/pastemedia/Omega-Office/releases/tag/v0.8.0)** · [Build from source](#build-and-test) · [License](LICENSE)
+**[Download Windows x64 installer](https://github.com/pastemedia/Omega-Office/releases/download/v1.0.0/OmegaOffice-Setup-x64.exe)** · [Build from source](#build-and-test) · [License](LICENSE)
 
 ![Omega Office home with Writer, Sheets, Slides and Video](docs/home.png)
 
@@ -17,7 +17,11 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 
 For the portable version, extract the complete ZIP and run **Omega Office.exe**. For a per-user installation, run **OmegaOffice-Setup-x64.exe**. Verify the file against a separately authenticated SHA-256 digest before installing. Unsigned and self-signed builds can both produce unknown publisher or SmartScreen warnings.
 
-### Tested Windows downloads
+[Version 1.0.0 downloads and hashes](https://github.com/pastemedia/Omega-Office/releases/tag/v1.0.0) · [Release review](docs/Release-1.0.md)
+
+The v1 installer is self-signed. Windows can show an unknown publisher. Leave Windows protections enabled. The built-in update verifier requires a trusted publisher and rejects self-signed installers. Use the GitHub release page for manual downloads.
+
+### Testing new builds
 
 Under GitHub Actions, choose **Windows stability → Run workflow** and enable **Build and retain a tested self-signed Windows preview**. The Windows runner extracts the installer and portable ZIP, compares every file to the signed build and runs the desktop suite on the extracted installer payload. Only successful runs offer the preview artifact. Sign in to GitHub to download it within seven days. The ZIP includes the installer, portable ZIP, source, public certificate, build details and SHA-256 hashes. Compare the hashes with the Windows test log. This check does not exercise the installer wizard.
 
@@ -29,7 +33,7 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
-## MP4 export in Video 0.145.6
+## MP4 export in Video
 
 Music and narration are limited to the duration of the rendered frames. The Windows test decodes the result with the included FFmpeg executable and checks motion and audio near both ends of a one-second clip.
 
@@ -1441,7 +1445,7 @@ Projects autosave in the current user's local Electron profile using IndexedDB. 
 
 ## Compatibility
 
-This is an early preview with a subset of Office formats. Keep original documents. Complex layouts, embedded objects, advanced styling, charts, slide masters, animations, macros and some formula types do not round-trip. The importer simplifies complex tables, automatic numbering, themes and typography. Excel pivot caches are not imported. Chart import supports one basic bar, line or pie chart per sheet with simple cell ranges. Native Omega projects retain the editor state. Slides use fixed layouts and require manual line breaks. Very large media projects can exhaust memory or local storage. The Windows install, native file dialogs, printing and interoperability with Microsoft Office need testing on Windows.
+This release supports a subset of Office formats. Keep original documents. Complex layouts, embedded objects, advanced styling, charts, slide masters, animations, macros and some formula types do not round-trip. The importer simplifies complex tables, automatic numbering, themes and typography. Excel pivot caches are not imported. Chart import supports one basic bar, line or pie chart per sheet with simple cell ranges. Native Omega projects retain the editor state. Slides use fixed layouts and require manual line breaks. Very large media projects can exhaust memory or local storage. The Windows install, native file dialogs, printing and interoperability with Microsoft Office need testing on Windows.
 
 ## Build and test
 
@@ -1457,4 +1461,4 @@ For the cross-built installer use the checked Electron 42.11.18 win32-x64 archiv
 
 Run `node icons.mjs` to regenerate the original SVG, PNG and ICO icon families. All sample illustrations are generated locally. No Microsoft Office installation, cloud account, telemetry service or remote fonts are required.
 
-Omega Office source is licensed under GPL-3.0-or-later. See LICENSE and THIRD-PARTY.txt. HyperFormula 3.1.0 uses its GPLv3 option. Electron includes its own Chromium notices. FFmpeg is a separate executable from ffmpeg-static b6.0. Review the third-party licenses, collect and provide the exact corresponding third-party sources and build scripts, and check applicable codec distribution requirements before public binary redistribution. The preview is unsigned. The previous 0.8 release includes source archives for [HyperFormula 3.1.0](https://github.com/handsontable/hyperformula/tree/3.1.0) and [FFmpeg 6.0](https://github.com/FFmpeg/FFmpeg/tree/ea3d24bbe3c58b171e55fe2151fc7ffaca3ab3d2). See the [FFmpeg Windows configuration](docs/FFmpeg-build.txt) and [upstream distribution](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.0). The combined app uses GPLv3 because HyperFormula uses GPL-3.0-only. Component licenses are listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+Omega Office source is licensed under GPL-3.0-or-later. See LICENSE and THIRD-PARTY.txt. HyperFormula 3.1.0 uses its GPLv3 option. Electron includes its own Chromium notices. FFmpeg is a separate executable from ffmpeg-static b6.0. Review the third-party licenses, collect and provide the exact corresponding third-party sources and build scripts, and check applicable codec distribution requirements before public binary redistribution. The self-signed v1 Windows release includes source archives for [HyperFormula 3.1.0](https://github.com/handsontable/hyperformula/tree/3.1.0) and [FFmpeg 6.0](https://github.com/FFmpeg/FFmpeg/tree/ea3d24bbe3c58b171e55fe2151fc7ffaca3ab3d2). See the [FFmpeg Windows configuration](docs/FFmpeg-build.txt) and [upstream distribution](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.0). The combined app uses GPLv3 because HyperFormula uses GPL-3.0-only. Component licenses are listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).

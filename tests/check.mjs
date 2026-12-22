@@ -9,12 +9,14 @@ import { execFileSync } from "node:child_process";
 const require = createRequire(import.meta.url),
   dir = fs.mkdtempSync(path.join(tmpdir(), "omega-tests-"));
 const handlers = {};
+const sender = { mainFrame: {}, on() {}, setWindowOpenHandler() {} };
+const mainEvent = { sender, senderFrame: sender.mainFrame };
 require.cache[require.resolve("electron")] = {
   exports: {
-    BrowserWindow: null,
+    BrowserWindow: class { webContents = sender; isDestroyed() {return false} loadFile() {} on() {} },
     shell: null,
-    session: null,
-    app: { on() {}, getPath: () => dir, whenReady: () => ({ then() {} }) },
+    session: { defaultSession: { setPermissionRequestHandler() {}, setDisplayMediaRequestHandler() {} } },
+    app: { on() {}, getPath: () => dir, whenReady: () => ({ then(fn) {fn()} }) },
     ipcMain: { on() {}, handle: (k, v) => (handlers[k] = v) },
     dialog: {
       showSaveDialog: (_, args) => ({
@@ -24,6 +26,10 @@ require.cache[require.resolve("electron")] = {
   },
 };
 require("../desktop/main.cjs");
+for (const channel of ["save", "printBytes", "begin", "frame", "end"]) {
+  assert.throws(() => handlers[channel]({ sender, senderFrame: {} }), /Main window required/);
+  assert.throws(() => handlers[channel]({ ...mainEvent, sender: {} }), /Main window required/);
+}
 const browser = await chromium.launch({
   executablePath: process.env.CHROME || "/usr/bin/chromium",
   args: [],
@@ -77,7 +83,7 @@ try {
   await p.getByTitle("Insert table").click();
   await p.getByLabel("Paper").selectOption("Letter");
   await p.getByLabel("Page numbers").check();
-  await p.getByLabel("Columns").selectOption("2");
+  await p.getByRole("combobox", { name: "Columns", exact: true }).selectOption("2");
   await p.getByLabel("Header").fill("Studio journal");
   await p.getByLabel("Footer").fill("Confidential");
   await p.locator(".page").press("Control+End");
@@ -132,7 +138,7 @@ try {
     "Research notes",
   );
   assert.equal(await p.getByLabel("Paper").inputValue(), "Letter");
-  assert.equal(await p.getByLabel("Columns").inputValue(), "2");
+  assert.equal(await p.getByRole("combobox", { name: "Columns", exact: true }).inputValue(), "2");
   assert.equal(await p.getByLabel("Header").inputValue(), "Studio journal");
   await p.getByTitle("Home").click();
   await click("Project Budget");
@@ -280,7 +286,7 @@ try {
     if (k === "begin" && args[1]) args[1] = Buffer.from(args[1], "base64");
     if (k === "begin" && args[3]) args[3] = Buffer.from(args[3], "base64");
     if (k === "begin" && args[6]) args[6] = Buffer.from(args[6], "base64");
-    return handlers[k](null, ...args);
+    return handlers[k](mainEvent, ...args);
   });
   await p.evaluate(() => {
     const b64 = (a) => {

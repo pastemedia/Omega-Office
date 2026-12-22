@@ -178,7 +178,15 @@ async function atomicSave(dest, bytes, source = null) {
     throw err;
   }
 }
-ipcMain.handle("printBytes", () =>
+function editorCommand(channel, run) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!win || win.isDestroyed() || event.sender !== win.webContents ||
+        event.senderFrame !== win.webContents.mainFrame)
+      throw Error("Main window required");
+    return run(event, ...args);
+  });
+}
+editorCommand("printBytes", () =>
   win.webContents.printToPDF({
     printBackground: true,
     preferCSSPageSize: true,
@@ -186,7 +194,7 @@ ipcMain.handle("printBytes", () =>
     generateDocumentOutline: true,
   }),
 );
-ipcMain.handle("save", async (_, name, data) => {
+editorCommand("save", async (_, name, data) => {
   const dest = await choose(name);
   if (dest)
     await atomicSave(
@@ -201,7 +209,7 @@ ipcMain.handle("save", async (_, name, data) => {
     );
   return !!dest;
 });
-ipcMain.handle(
+editorCommand(
   "begin",
   async (
     _,
@@ -350,7 +358,7 @@ ipcMain.handle(
     return true;
   },
 );
-ipcMain.handle(
+editorCommand(
   "frame",
   (_, bytes) =>
     new Promise((resolve, reject) => {
@@ -358,7 +366,7 @@ ipcMain.handle(
       job.proc.stdin.write(bytes, (e) => (e ? reject(e) : resolve(true)));
     }),
 );
-ipcMain.handle("end", async (_, cancel) => {
+editorCommand("end", async (_, cancel) => {
   if (!job) return;
   const { dir, proc, done, dest, out } = job;
   try {
