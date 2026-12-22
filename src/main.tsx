@@ -1021,9 +1021,9 @@ function App() {
                       Power Pivot copy
                     </button>
                   )}
-                  {p.type === 1 && p.data.some((s) => s.modelReport) && (
+                  {p.type === 1 && p.data.some((s) => s.modelReport || s.pivot) && (
                     <button
-                      title="Include editable Omega measures, filters and source references"
+                      title="Include editable Omega pivots, measures, filters and source references"
                       onClick={() => send("xlsx", true)}
                     >
                       XLSX with Omega reports
@@ -1110,7 +1110,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.119 · GPL v3 or later</p>
+            <p>Omega Office 0.120 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>

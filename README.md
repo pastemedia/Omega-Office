@@ -1,4 +1,4 @@
-# Omega Office 0.119.0
+# Omega Office 0.120.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,14 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Reopen and edit pivot summaries in 0.120
+
+In Sheets, put headings in row 1 and select **Pivot table**. Pick the fields, calculation and last source row. Use **Slicers** on the result to narrow the selection. Choose **Export → XLSX with Omega reports** to keep the settings with the visible cells. This option includes slicer values in the workbook.
+
+Reopen the workbook in Omega Sheets. After changing source cells, select the summary tab and choose **Refresh pivot**. Use **Edit pivot** to extend the last row, change the grouping or switch calculations. Both commands rebuild the output sheet, so keep manual notes on another sheet. For summaries based on other pivots, refresh the source first.
+
+Other spreadsheet apps see the saved results as cells. The settings use Omega custom XML, which other apps may remove when saving. This does not create native Excel PivotTables. Standard **XLSX** exports omit the settings. Invalid definitions are skipped on import and the saved cells remain available.
 
 ## Save worksheet edits with the original Power Pivot model in 0.119
 

@@ -1,3 +1,4 @@
+import { pivotDefinition } from "./pivotConfig";
 import { modelCells } from "./modelCatalog";
 import type JSZip from "jszip";
 import { rectangle } from "./ranges";
@@ -92,11 +93,19 @@ function definition(raw: any, target: string, names: Set<string>) {
 export async function saveReports(zip: JSZip, sheets: any[], types: string) {
   const names = new Set(sheets.map((s) => s.name));
   const reports = sheets
-    .filter((s) => s.modelReport)
-    .map((s) => ({
-      target: s.name,
-      config: definition(s.modelReport, s.name, names),
-    }));
+    .filter((s) => s.modelReport || s.pivot)
+    .map((s) =>
+      s.pivot
+        ? {
+            target: s.name,
+            kind: "pivot",
+            config: pivotDefinition(s.pivot, s.name, names),
+          }
+        : {
+            target: s.name,
+            config: definition(s.modelReport, s.name, names),
+          },
+    );
   if (!reports.length) return types;
   const payload = JSON.stringify(reports)
     .replaceAll("&", "&amp;")
@@ -209,7 +218,15 @@ export async function readReports(
         try {
           const { target, config } = entry;
           if (reports.has(target)) throw Error("Duplicate report");
-          reports.set(target, definition(config, target, names));
+          if (entry.kind === "pivot") {
+            reports.set(target, {
+              pivot: pivotDefinition(config, target, names),
+            });
+          } else if (entry.kind === undefined) {
+            reports.set(target, {
+              modelReport: definition(config, target, names),
+            });
+          } else skipped = true;
         } catch {
           skipped = true;
         }
@@ -218,6 +235,22 @@ export async function readReports(
       skipped = true;
       break;
     }
+  }
+  // A pivot can use another summary as input, but not its own output.
+  const checked = new Set<string>();
+  for (const target of reports.keys()) {
+    const chain = new Set<string>();
+    let next = target;
+    while (reports.get(next)?.pivot && !checked.has(next)) {
+      if (chain.has(next)) {
+        for (const name of chain) reports.delete(name);
+        skipped = true;
+        break;
+      }
+      chain.add(next);
+      next = reports.get(next).pivot.source;
+    }
+    for (const name of chain) checked.add(name);
   }
   return { reports, skipped };
 }

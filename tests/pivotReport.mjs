@@ -1,0 +1,114 @@
+import JSZip from "jszip";
+import Excel from "exceljs";
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+export async function pivotReport(p, dir, native = false) {
+  const click = (t) => p.getByText(t, { exact: true }).first().click();
+  const label = (t) => p.getByLabel(t, { exact: true });
+  const home = () => p.getByTitle("Home", { exact: true }).click();
+  const open = (name) =>
+    p.locator("main>input").setInputFiles(path.join(dir, name));
+  const save = async (label, name) => {
+    const file = path.join(dir, name + ".xlsx");
+    await p.getByLabel("Project name").fill(name);
+    await click("Export");
+    const dl = native ? null : p.waitForEvent("download");
+    await click(label);
+    if (dl) await (await dl).saveAs(file);
+    for (let n = 0; n < 150 && !fs.existsSync(file); n++) await delay(100);
+    return JSZip.loadAsync(fs.readFileSync(file));
+  };
+  const source = {
+    name: "Orders",
+    cells: {},
+    styles: {},
+    widths: [22, 19, 17, 20],
+    chart: "",
+  };
+  const rows = [
+    ["Job", "Copies", "Press", "Status"],
+    ["Books", 300, "Digital", "Printed"],
+    ["Labels", 500, "Offset", "Printed"],
+    ["Books", 100, "Digital", "Printed"],
+    ["Books", 900, "Offset", "Cancelled"],
+    ["Labels", 250, "Digital", "Printed"],
+    ["Books", 200, "Offset", "Printed"],
+  ];
+  rows.forEach((row, i) =>
+    row.forEach((value, j) => {
+      const key = "ABCD"[j] + (i + 1);
+      source.cells[key] = value;
+      source.styles[key] = i
+        ? { background: i % 2 ? "#eef6f8" : "#ffffff" }
+        : { background: "#175465", color: "#ffffff", fontWeight: "bold" };
+    }),
+  );
+  const tab = (t) =>
+    p.locator(".sheetTabs").getByText(t, { exact: true }).click();
+  fs.writeFileSync(
+    path.join(dir, "Orders.omega"),
+    JSON.stringify({ name: "Orders", type: 1, data: [source] }),
+  );
+  await open("Orders.omega");
+  await tab("Orders");
+  await click("Pivot table");
+  const field = (name) =>
+    p.locator(".dialog.pivot").getByLabel(new RegExp("^" + name));
+  await field("column").selectOption("2");
+  await field("Order").selectOption("Label");
+  await click("Create pivot");
+  assert.equal(await label("C2").inputValue(), "1100");
+  await click("Slicers");
+  await label("Slicer field").selectOption("3");
+  await p.locator(".slice10").getByText("Printed").click();
+  await click("Apply slicers");
+  assert.equal(await label("C2").inputValue(), "200");
+  assert.equal(await label("B4").inputValue(), "650");
+  const plain = await save("XLSX", "Plain orders");
+  assert.equal(plain.file("customXml/item1.xml"), null);
+  const zip = await save("XLSX with Omega reports", "Print-Pivot");
+  const xml = await zip.file("customXml/item1.xml").async("string");
+  assert.match(xml, /"filters":\{"3":\["Printed"\]\}/);
+  const wb = new Excel.Workbook();
+  await wb.xlsx.readFile(path.join(dir, "Print-Pivot.xlsx"));
+  assert.equal(wb.getWorksheet("Pivot 1").getCell("C4").value, 700);
+  await home();
+  await open("Print-Pivot.xlsx");
+  await tab("Orders");
+  await label("B2").fill("600");
+  await label("B2").blur();
+  await tab("Pivot 1");
+  await click("Refresh pivot");
+  assert.equal(await label("B4").inputValue(), "950");
+  assert.equal(await label("C4").inputValue(), "700");
+  await click("Edit pivot");
+  assert.equal(await field("Order").inputValue(), "Label");
+  assert.equal(await field("column").inputValue(), "2");
+  await field("Calculate").selectOption("Average");
+  await click("Update pivot");
+  assert.equal(await label("B2").inputValue(), "350");
+  assert.equal(await label("C2").inputValue(), "200");
+  if (!native && process.env.OMEGA_CAPTURE)
+    await p.screenshot({ path: path.join(dir, "report.png") });
+  await tab("Orders");
+  await click("Pivot table");
+  assert.equal(await field("Calculate").inputValue(), "Sum");
+  assert.equal(await field("column").inputValue(), "-1");
+  await click("Cancel");
+  await home();
+  zip.file("customXml/item1.xml", xml.replace('"column":2', '"column":16384'));
+  fs.writeFileSync(
+    path.join(dir, "InvalidPivot.xlsx"),
+    await zip.generateAsync({ type: "nodebuffer" }),
+  );
+  await open("InvalidPivot.xlsx");
+  await tab("Pivot 1");
+  assert.equal(await label("B4").inputValue(), "650");
+  assert.equal(await p.getByText("Edit pivot", { exact: true }).count(), 0);
+  await home();
+  console.log(
+    "Pivot XLSX source edit, slicers, totals, average, plain export and invalid field fallback passed",
+  );
+}

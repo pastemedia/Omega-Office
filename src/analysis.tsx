@@ -1,3 +1,4 @@
+import { operations, periods, orders } from "./pivotConfig";
 import { Slicers } from "./query";
 
 import {
@@ -62,10 +63,13 @@ export function summary(data, config, name) {
       .map((k) => raw[+k]);
   const groups = new Map<string, Map<string, number[]>>(),
     columns = new Set<string>();
+  const slicers = Object.entries<string[]>(config.filters || {})
+    .filter(([, values]) => values.length)
+    .map(([field, values]) => ({ field, allowed: new Set(values) }));
   for (const record of rows) {
     if (
-      Object.entries<any>(config.filters || {}).some(
-        ([i, arr]) => arr.length && !arr.includes(String(record?.[i] ?? "")),
+      slicers.some(
+        ({ field, allowed }) => !allowed.has(String(record?.[field] ?? "")),
       )
     )
       continue;
@@ -104,7 +108,12 @@ export function summary(data, config, name) {
   function set(x, y, v) {
     const key = addr(x, y);
     out.cells[key] = v;
-    if (!y) out.styles[key] = { fontWeight: "bold", background: "#c7f5e0" };
+    if (!y || (config.totals && y === groups.size + 1))
+      out.styles[key] = {
+        fontWeight: "bold",
+        background: y ? "#e0f3ee" : "#c7f5e0",
+        color: "#133f38",
+      };
   }
   set(0, 0, data[input].cells[addr(row, 0)] || "Group");
   [...columns].forEach((c, i) => set(i + 1, 0, c));
@@ -194,7 +203,7 @@ export function Analysis({
   notice,
 }) {
   const [active, toggle] = useState(false);
-  const [form, set] = useState({
+  const defaults = {
     row: 0,
     secondary: -1,
     period: "None",
@@ -204,15 +213,21 @@ export function Analysis({
     end: 1048576,
     sort: "Source",
     totals: true,
-  });
+  };
+  const [form, set] = useState(defaults);
   const [slicing, filter] = useState(false);
-  function build(refresh = false, filters = s.pivot?.filters) {
+  const inputSheet = s.pivot ? data.find((a) => a.name === s.pivot.source) : s;
+  function build(
+    refresh = false,
+    filters = s.pivot?.filters,
+    settings = s.pivot,
+  ) {
     try {
       let i = 1;
       while (data.some((a) => a.name.toLowerCase() === "pivot " + i)) i++;
       let result = summary(
         data,
-        refresh ? { ...s.pivot, filters } : { ...form, source: s.name },
+        refresh ? { ...settings, filters } : { ...form, source: s.name },
         refresh ? s.name : "Pivot " + i,
       );
       update(
@@ -249,6 +264,15 @@ export function Analysis({
       {s.pivot ? (
         <>
           <button onClick={() => build(true)}>Refresh pivot</button>
+          <button
+            onClick={() => {
+              if (!inputSheet) return notice("Source worksheet missing");
+              set({ ...defaults, ...s.pivot });
+              toggle(true);
+            }}
+          >
+            Edit pivot
+          </button>
           <button onClick={() => filter(true)}>Slicers</button>
           {slicing && (
             <Slicers
@@ -264,7 +288,7 @@ export function Analysis({
           className="chosen"
           onClick={() => {
             set({
-              ...form,
+              ...defaults,
               end: Object.keys(s.cells).reduce(
                 (m, k) => Math.max(m, rowNum(k)),
                 2,
@@ -276,11 +300,11 @@ export function Analysis({
           Pivot table
         </button>
       )}
-      {active && (
+      {active && inputSheet && (
         <div className="shade">
           <div className="dialog pivot">
             <h2>Pivot table</h2>
-            <small>{s.name} · Row 1 contains headings</small>
+            <small>{inputSheet.name} · Row 1 contains headings</small>
             <label>
               Last row
               <input
@@ -291,7 +315,10 @@ export function Analysis({
                 onChange={(e) =>
                   set({
                     ...form,
-                    end: Math.max(2, Math.min(1048576, +e.target.value)),
+                    end: Math.max(
+                      2,
+                      Math.min(1048576, Math.floor(+e.target.value)),
+                    ),
                   })
                 }
               />
@@ -306,9 +333,9 @@ export function Analysis({
                   {(k === "column" || k === "secondary") && (
                     <option value="-1">None</option>
                   )}
-                  {sheetColumns(s).map((i) => (
+                  {sheetColumns(inputSheet).map((i) => (
                     <option key={i} value={i}>
-                      {letter(i)} · {s.cells[addr(i, 0)]}
+                      {letter(i)} · {inputSheet.cells[addr(i, 0)]}
                     </option>
                   ))}
                 </select>
@@ -320,19 +347,7 @@ export function Analysis({
                 value={form.op}
                 onChange={(e) => set({ ...form, op: e.target.value })}
               >
-                {[
-                  "Sum",
-                  "Average",
-                  "Count",
-                  "Min",
-                  "Max",
-                  "Median",
-                  "Distinct numbers",
-                  "Product",
-                  "% of row total",
-                  "% of column total",
-                  "% of grand total",
-                ].map((o) => (
+                {operations.map((o) => (
                   <option key={o}>{o}</option>
                 ))}
               </select>
@@ -343,7 +358,7 @@ export function Analysis({
                 value={form.period}
                 onChange={(e) => set({ ...form, period: e.target.value })}
               >
-                {["None", "Month", "Quarter", "Year"].map((p) => (
+                {periods.map((p) => (
                   <option key={p}>{p}</option>
                 ))}
               </select>
@@ -354,9 +369,9 @@ export function Analysis({
                 value={form.sort}
                 onChange={(e) => set({ ...form, sort: e.target.value })}
               >
-                <option>Source</option>
-                <option>Label</option>
-                <option>Largest</option>
+                {orders.map((order) => (
+                  <option key={order}>{order}</option>
+                ))}
               </select>
             </label>
             <label>
@@ -369,8 +384,13 @@ export function Analysis({
             </label>
             <div className="row">
               <button onClick={() => toggle(false)}>Cancel</button>
-              <button className="primary" onClick={() => build()}>
-                Create pivot
+              <button
+                className="primary"
+                onClick={() =>
+                  s.pivot ? build(true, s.pivot.filters, form) : build()
+                }
+              >
+                {s.pivot ? "Update pivot" : "Create pivot"}
               </button>
             </div>
           </div>

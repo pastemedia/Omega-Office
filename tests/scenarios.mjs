@@ -1,3 +1,4 @@
+import { pivotReport } from "./pivotReport.mjs";
 import { facingPages } from "./facingPages.mjs";
 import { cashReport } from "./cashReport.mjs";
 import { trimOrders } from "./trimOrders.mjs";
@@ -63,6 +64,7 @@ export async function scenarios(p, dir, native = false) {
   await reportPackage(p, dir, native);
   await stockReport(p,dir,native);
   await cashReport(p,dir,native);
+  await pivotReport(p,dir,native);
   await modernTransitions(p,dir,native);
   await sheets27(p, dir, native);
   await writer32(p, dir, native);

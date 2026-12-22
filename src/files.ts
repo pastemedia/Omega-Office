@@ -622,7 +622,7 @@ export async function openFile(file: File, retainModel?: (original:File)=>void) 
               ? "For value edits use Export → Power Pivot copy while the original tab is open, or Edit a copy on the original file."
               : "The original exceeds the 64 MB limit for model-preserving copies.");
         const config = normalized.reportData.reports.get(ws.name);
-        if (config) s.modelReport = config;
+        if (config) Object.assign(s, config);
         if (!i && normalized.reportData.skipped)
           s.warning =
             (s.warning ? s.warning + " " : "") +
