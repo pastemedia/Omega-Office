@@ -1,3 +1,4 @@
+import { parameterTests } from "./macroParameters.mjs";
 import { searchTests } from "./macroFind.mjs";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
@@ -9,6 +10,7 @@ const server = await createServer({
 try {
   const { executeMacro } = await server.ssrLoadModule("/src/macros.tsx");
   searchTests(executeMacro);
+  parameterTests(executeMacro);
   const s = {
     cells: { A1: "Amount", A2: 15, A3: 0, A5: "bad", C1: 11, D1: 12 },
     styles: {},

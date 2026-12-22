@@ -4,6 +4,7 @@ import { logical, vbaInteger } from "./vbaStatements";
 // access data. Deferred arguments allow row iterators and lazy IF branches.
 type Resolve = (name: string, args: Eval[] | null) => any;
 type Eval = ((resolve: Resolve) => any) & {
+  label?: string;
   variable?: string;
   predicate?: string[];
   keep?: Eval;
@@ -11,6 +12,7 @@ type Eval = ((resolve: Resolve) => any) & {
 export function compileExpression(
   source: string,
   scalar?: (v: any) => any,
+  procedure?: (name: string) => boolean,
 ): Eval {
   if (source.length > 2048) throw Error("Expression exceeds 2048 characters");
   let tokens: string[] =
@@ -144,7 +146,7 @@ export function compileExpression(
     if (t === "(") {
       const a = parse(0, depth + 1);
       if (tokens[i++] !== ")") throw Error("Expected )");
-      return a;
+      return scalar ? (f) => a(f) : a;
     }
     if (t.startsWith('"') && t.length >= 2)
       return () => t.slice(1, -1).replaceAll('""', '"');
@@ -159,9 +161,18 @@ export function compileExpression(
       });
     i++;
     const args: Eval[] = [];
+    const userCall = scalar && procedure?.(t.toLowerCase());
     if (tokens[i] !== ")")
       while (true) {
-        if (
+        if (userCall && tokens[i + 1] === ":" && tokens[i + 2] === "=") {
+          const label = tokens[i].toLowerCase();
+          i += 3;
+          const item = parse(0, depth + 1);
+          item.label = label;
+          args.push(item);
+        } else if (userCall && [",", ")"].includes(tokens[i]))
+          args.push(() => undefined);
+        else if (
           !scalar &&
           t.toUpperCase() === "RANKX" &&
           args.length >= 2 &&
@@ -320,13 +331,20 @@ export function compileExpression(
 export function expression(
   source: string,
   scalar: (v: any) => any,
-  resolve: (name: string, args: any[] | null, names?: string[]) => any,
+  resolve: (
+    name: string,
+    args: any[] | null,
+    names?: string[],
+    labels?: string[],
+  ) => any,
+  procedure?: (name: string) => boolean,
 ) {
   const call: Resolve = (name, args) =>
     resolve(
       name,
       args === null ? null : args.map((a) => a(call)),
       args?.map((a) => a.variable),
+      args?.map((a) => a.label),
     );
-  return compileExpression(source, scalar)(call);
+  return compileExpression(source, scalar, procedure)(call);
 }

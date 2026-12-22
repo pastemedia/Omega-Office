@@ -1,3 +1,4 @@
+import { parameters, Parameter, missing, bindArguments } from "./vbaParameters";
 import { finder, findConstants, nothing } from "./vbaFind";
 import { copyRange, localFormula } from "./vbaCopy";
 import { like, comparison, compareConstants, textFunctions } from "./vbaText";
@@ -67,7 +68,7 @@ export function executeMacro(source, s, values) {
     string,
     {
       kind: string;
-      params: { name: string; byRef: boolean; range: boolean; date: boolean }[];
+      params: Parameter[];
       dateResult: boolean;
       body: string[];
     }
@@ -76,27 +77,12 @@ export function executeMacro(source, s, values) {
   if (/^(?:(?:private|public)\s+)?(?:sub|function)\s/i.test(lines[0])) {
     for (let i = 0; i < lines.length; i++) {
       const head = lines[i].match(
-        /^(?:(?:private|public)\s+)?(sub|function)\s+(\w+)\s*\(([^()]*)\)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Date|Boolean))?$/i,
+        /^(?:(?:private|public)\s+)?(sub|function)\s+(\w+)\s*\((.*)\)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Date|Boolean))?$/i,
       );
       if (!head) throw Error("Expected Sub or Function declaration");
       const kind = head[1].toLowerCase(),
         name = head[2].toLowerCase();
-      const params = head[3].trim()
-        ? head[3].split(",").map((p) => {
-            const m = p
-              .trim()
-              .match(
-                /^(?:(ByVal|ByRef)\s+)?(\w+)(?:\s+As\s+(?:String|Double|Long|Integer|Variant|Date|Boolean|Range))?$/i,
-              );
-            if (!m) throw Error("Expected a named parameter");
-            return {
-              name: m[2].toLowerCase(),
-              date: /\sAs\s+Date$/i.test(p.trim()),
-              range: /\sAs\s+Range$/i.test(p.trim()),
-              byRef: m[1]?.toLowerCase() !== "byval",
-            };
-          })
-        : [];
+      const params = parameters(head[3]);
       if (
         procedures.has(name) ||
         new Set(params.map((p) => p.name)).size !== params.length
@@ -119,11 +105,24 @@ export function executeMacro(source, s, values) {
     if (!entry) throw Error("Include a parameterless Sub");
   }
   let calls = 0;
-  function invoke(id: string, args: any[], kind: string, names: string[] = []) {
+  function invoke(
+    id: string,
+    args: any[],
+    kind: string,
+    names: string[] = [],
+    labels: string[] = [],
+  ) {
     spend();
     const proc = procedures.get(id);
-    if (!proc || proc.kind !== kind || proc.params.length !== args.length)
+    if (!proc || proc.kind !== kind)
       throw Error("Check " + kind + " " + id + " and its arguments");
+    const { ordered, aliases } = bindArguments(
+      proc.params,
+      args,
+      names,
+      labels,
+      spend,
+    );
     if (++calls > 16) throw Error("Procedure call depth exceeded");
     const oldLines = lines,
       oldVars = vars;
@@ -131,7 +130,12 @@ export function executeMacro(source, s, values) {
       lines = proc.body;
       vars = new Map(
         proc.params.map((p, i) => {
-          const input = args[i];
+          const input = ordered[i];
+          if (p.rest) return [p.name, { value: input }];
+          if (input === missing || (p.range && input === nothing)) {
+            const slot = p.byRef && oldVars.get(aliases[i]);
+            return [p.name, slot || { value: input }];
+          }
           if (p.range) requireRange(input);
           const value =
             p.range || input === null
@@ -144,16 +148,16 @@ export function executeMacro(source, s, values) {
           if (
             p.date &&
             p.byRef &&
-            oldVars.has(names[i]) &&
-            !oldVars.get(names[i]).date
+            oldVars.has(aliases[i]) &&
+            !oldVars.get(aliases[i]).date
           )
             throw Error("Pass a Date variable by reference");
           return [
             p.name,
             p.byRef &&
-            oldVars.has(names[i]) &&
+            oldVars.has(aliases[i]) &&
             (p.range || !(input instanceof SheetRange))
-              ? oldVars.get(names[i])
+              ? oldVars.get(aliases[i])
               : { value: p.date ? parseVbaDate(value) : value, date: p.date },
           ];
         }),
@@ -185,6 +189,8 @@ export function executeMacro(source, s, values) {
   }
   const search = finder(cells, formats, read, scalar, spend);
   function scalar(v) {
+    if (v === missing)
+      throw Error("Check IsMissing before using an omitted Variant");
     if (v === nothing) throw Error("Object variable is Nothing");
     if (v instanceof WorksheetArray)
       throw Error("Use row and column indices for an array");
@@ -201,177 +207,186 @@ export function executeMacro(source, s, values) {
   }
   const textCall = textFunctions(fold, spend, scalar);
   function evaluate(raw) {
-    return expression(raw, scalar, (name, params, names) => {
-      const id = name.toLowerCase();
-      if (id === "@is") {
-        for (const arg of params) if (arg !== nothing) requireRange(arg);
-        return params[0] === params[1];
-      }
-      if ([".find", ".findnext", ".findprevious"].includes(id))
-        return search(id, params);
-      if (id === "@compare" && params[2] === "like")
-        return like(params[0], params[1], fold, spend);
-      if (id === "@compare")
-        return comparison(params[0], params[1], params[2], fold);
-      if (id === "@with") {
-        if (!vars.has(id)) throw Error("Use a leading dot inside With");
-        return vars.get(id).value;
-      }
-      if (id === ".end" && params?.length === 2)
-        return nav.end(params[0], scalar(params[1]));
-      if ((id === ".formula" || id === ".formula2") && params.length === 1) {
-        const r = requireRange(params[0]);
-        const raw = (k, x, y) => cells[k] ?? read(k, x, y) ?? null;
-        return r.size === 1
-          ? raw(r.a, r.x, r.y)
-          : WorksheetArray.capture(r, raw, spend);
-      }
-      if ((id === ".value" || id === ".value2") && params.length === 1) {
-        const r = requireRange(params[0]);
-        if (r.size === 1) return read(r.a, r.x, r.y) ?? null;
-        return WorksheetArray.capture(r, read, spend);
-      }
-      if (id.startsWith("."))
-        return member(id, params[0], params.slice(1).map(scalar), scalar);
-      if (params && /^(?:application\.)?worksheetfunction\./.test(id))
-        return aggregate(id.split(".").at(-1), params, read, spend);
-      if (params && vars.get(id)?.value instanceof WorksheetArray)
-        return vars.get(id).value.get(params.map(scalar));
-      if (id === "isarray" && params?.length === 1)
-        return params[0] instanceof WorksheetArray;
-      if (
-        (id === "lbound" || id === "ubound") &&
-        (params?.length === 1 || params?.length === 2)
-      ) {
-        if (!(params[0] instanceof WorksheetArray))
-          throw Error("Expected an array");
-        return params[0].bound(
-          params.length === 1 ? 1 : scalar(params[1]),
-          id === "lbound",
-        );
-      }
-      if (params && id === "array")
-        return WorksheetArray.vector(
-          params.map((v) => (v === null ? null : scalar(v))),
-          base,
-          spend,
-        );
-      if (params && procedures.has(id))
-        return invoke(id, params, "function", names);
-      if (id === "range" && params?.length === 2) {
-        const from = requireRange(params[0]),
-          to = requireRange(params[1]);
-        return region(
-          Math.min(from.x, to.x),
-          Math.min(from.y, to.y),
-          Math.max(from.right, to.right) - Math.min(from.x, to.x) + 1,
-          Math.max(from.bottom, to.bottom) - Math.min(from.y, to.y) + 1,
-        );
-      }
-      if (
-        ["isempty", "isnumeric", "isdate"].includes(id) &&
-        params?.length === 1
-      ) {
-        let raw = params[0];
-        if (raw instanceof SheetRange) {
-          const r = requireRange(raw);
-          if (r.size !== 1) throw Error("Expected a single cell");
-          raw = read(r.a, r.x, r.y);
+    return expression(
+      raw,
+      scalar,
+      (name, params, names, labels) => {
+        const id = name.toLowerCase();
+        if (id === "ismissing" && params?.length === 1)
+          return params[0] === missing;
+        if (id === "@is") {
+          for (const arg of params) if (arg !== nothing) requireRange(arg);
+          return params[0] === params[1];
         }
-        if (id === "isdate") return vbaCalendar(id, [raw], clock);
-        if (id === "isempty") return raw == null;
-        return (
-          typeof raw === "number" ||
-          (typeof raw === "string" &&
-            raw.trim() !== "" &&
-            Number.isFinite(Number(raw)))
-        );
-      }
-      if (params) {
-        const result = textCall(id, params);
-        if (result !== undefined) return result;
-      }
-      const args = params?.map(scalar);
-      if (!args) {
-        if (vars.has(id)) return vars.get(id).value;
-        if (compareConstants.has(id)) return compareConstants.get(id);
-        if (dateConstants.has(id)) return dateConstants.get(id);
-        if (id === "nothing") return nothing;
-        if (findConstants.has(id)) return findConstants.get(id);
-        if (id === "rows") return new Axis(1048576);
-        if (id === "columns") return new Axis(COLUMNS);
-        if (id === "xlup") return -4162;
-        if (id === "xldown") return -4121;
-        if (id === "xltoleft") return -4159;
-        if (id === "xltoright") return -4161;
-        if (["true", "false"].includes(id)) return id === "true";
-      }
-      if (dateFunctions.has(id)) return vbaCalendar(id, args ?? [], clock);
-      if (
-        id === "cells" &&
-        args?.length === 2 &&
-        typeof args[1] === "string" &&
-        /^[a-z]{1,3}$/i.test(args[1])
-      )
-        args[1] = column(args[1].toUpperCase()) + 1;
-      if (id === "range" && args?.length === 1)
-        return reference(String(args[0]));
-      if (
-        id === "cells" &&
-        args?.length === 2 &&
-        args.every(Number.isSafeInteger)
-      )
-        return region(args[1] - 1, args[0] - 1);
-      if (
-        args &&
-        ["left", "right", "mid"].includes(id) &&
-        (args.length === 2 || (id === "mid" && args.length === 3))
-      ) {
-        const text = String(args[0]),
-          n = +args[1],
-          length = +(args[2] ?? text.length);
+        if ([".find", ".findnext", ".findprevious"].includes(id))
+          return search(id, params);
+        if (id === "@compare" && params[2] === "like")
+          return like(params[0], params[1], fold, spend);
+        if (id === "@compare")
+          return comparison(params[0], params[1], params[2], fold);
+        if (id === "@with") {
+          if (!vars.has(id)) throw Error("Use a leading dot inside With");
+          return vars.get(id).value;
+        }
+        if (id === ".end" && params?.length === 2)
+          return nav.end(params[0], scalar(params[1]));
+        if ((id === ".formula" || id === ".formula2") && params.length === 1) {
+          const r = requireRange(params[0]);
+          const raw = (k, x, y) => cells[k] ?? read(k, x, y) ?? null;
+          return r.size === 1
+            ? raw(r.a, r.x, r.y)
+            : WorksheetArray.capture(r, raw, spend);
+        }
+        if ((id === ".value" || id === ".value2") && params.length === 1) {
+          const r = requireRange(params[0]);
+          if (r.size === 1) return read(r.a, r.x, r.y) ?? null;
+          return WorksheetArray.capture(r, read, spend);
+        }
+        if (id.startsWith("."))
+          return member(id, params[0], params.slice(1).map(scalar), scalar);
+        if (params && /^(?:application\.)?worksheetfunction\./.test(id))
+          return aggregate(id.split(".").at(-1), params, read, spend);
+        if (params && vars.get(id)?.value instanceof WorksheetArray)
+          return vars.get(id).value.get(params.map(scalar));
+        if (id === "isarray" && params?.length === 1)
+          return params[0] instanceof WorksheetArray;
         if (
-          !Number.isSafeInteger(n) ||
-          n < (id === "mid" ? 1 : 0) ||
-          !Number.isSafeInteger(length) ||
-          length < 0
+          (id === "lbound" || id === "ubound") &&
+          (params?.length === 1 || params?.length === 2)
+        ) {
+          if (!(params[0] instanceof WorksheetArray))
+            throw Error("Expected an array");
+          return params[0].bound(
+            params.length === 1 ? 1 : scalar(params[1]),
+            id === "lbound",
+          );
+        }
+        if (params && id === "array")
+          return WorksheetArray.vector(
+            params.map((v) => (v === null ? null : scalar(v))),
+            base,
+            spend,
+          );
+        if (params && procedures.has(id))
+          return invoke(id, params, "function", names, labels);
+        if (id === "range" && params?.length === 2) {
+          const from = requireRange(params[0]),
+            to = requireRange(params[1]);
+          return region(
+            Math.min(from.x, to.x),
+            Math.min(from.y, to.y),
+            Math.max(from.right, to.right) - Math.min(from.x, to.x) + 1,
+            Math.max(from.bottom, to.bottom) - Math.min(from.y, to.y) + 1,
+          );
+        }
+        if (
+          ["isempty", "isnumeric", "isdate"].includes(id) &&
+          params?.length === 1
+        ) {
+          let raw = params[0];
+          if (raw instanceof SheetRange) {
+            const r = requireRange(raw);
+            if (r.size !== 1) throw Error("Expected a single cell");
+            raw = read(r.a, r.x, r.y);
+          }
+          if (id === "isdate") return vbaCalendar(id, [raw], clock);
+          if (id === "isempty") return raw == null;
+          return (
+            typeof raw === "number" ||
+            (typeof raw === "string" &&
+              raw.trim() !== "" &&
+              Number.isFinite(Number(raw)))
+          );
+        }
+        if (params) {
+          const result = textCall(id, params);
+          if (result !== undefined) return result;
+        }
+        const args = params?.map(scalar);
+        if (!args) {
+          if (vars.has(id)) return vars.get(id).value;
+          if (procedures.get(id)?.kind === "function")
+            return invoke(id, [], "function");
+          if (compareConstants.has(id)) return compareConstants.get(id);
+          if (dateConstants.has(id)) return dateConstants.get(id);
+          if (id === "nothing") return nothing;
+          if (findConstants.has(id)) return findConstants.get(id);
+          if (id === "rows") return new Axis(1048576);
+          if (id === "columns") return new Axis(COLUMNS);
+          if (id === "xlup") return -4162;
+          if (id === "xldown") return -4121;
+          if (id === "xltoleft") return -4159;
+          if (id === "xltoright") return -4161;
+          if (["true", "false"].includes(id)) return id === "true";
+        }
+        if (dateFunctions.has(id)) return vbaCalendar(id, args ?? [], clock);
+        if (
+          id === "cells" &&
+          args?.length === 2 &&
+          typeof args[1] === "string" &&
+          /^[a-z]{1,3}$/i.test(args[1])
         )
-          throw Error("Invalid substring position or length");
-        return id === "left"
-          ? text.slice(0, n)
-          : id === "right"
-            ? text.slice(Math.max(0, text.length - n))
-            : text.slice(n - 1, n - 1 + length);
-      }
-      if (args?.length === 1) {
-        if (id === "clng" || id === "cint") {
-          const n = vbaInteger(args[0]);
-          if (id === "cint" && (n < -32768 || n > 32767))
-            throw Error("Integer overflow");
-          return n;
+          args[1] = column(args[1].toUpperCase()) + 1;
+        if (id === "range" && args?.length === 1)
+          return reference(String(args[0]));
+        if (
+          id === "cells" &&
+          args?.length === 2 &&
+          args.every(Number.isSafeInteger)
+        )
+          return region(args[1] - 1, args[0] - 1);
+        if (
+          args &&
+          ["left", "right", "mid"].includes(id) &&
+          (args.length === 2 || (id === "mid" && args.length === 3))
+        ) {
+          const text = String(args[0]),
+            n = +args[1],
+            length = +(args[2] ?? text.length);
+          if (
+            !Number.isSafeInteger(n) ||
+            n < (id === "mid" ? 1 : 0) ||
+            !Number.isSafeInteger(length) ||
+            length < 0
+          )
+            throw Error("Invalid substring position or length");
+          return id === "left"
+            ? text.slice(0, n)
+            : id === "right"
+              ? text.slice(Math.max(0, text.length - n))
+              : text.slice(n - 1, n - 1 + length);
         }
-        if (id === "space") {
-          const n = Number(args[0]);
-          if (!Number.isSafeInteger(n) || n < 0 || n > 32767)
-            throw Error("Invalid space count");
-          return " ".repeat(n);
+        if (args?.length === 1) {
+          if (id === "clng" || id === "cint") {
+            const n = vbaInteger(args[0]);
+            if (id === "cint" && (n < -32768 || n > 32767))
+              throw Error("Integer overflow");
+            return n;
+          }
+          if (id === "space") {
+            const n = Number(args[0]);
+            if (!Number.isSafeInteger(n) || n < 0 || n > 32767)
+              throw Error("Invalid space count");
+            return " ".repeat(n);
+          }
+          if (id === "sqr" && +args[0] >= 0) return Math.sqrt(+args[0]);
+          if (id === "ltrim") return String(args[0]).trimStart();
+          if (id === "rtrim") return String(args[0]).trimEnd();
+          if (id === "strreverse")
+            return Array.from(String(args[0])).reverse().join("");
+          if (id === "int") return Math.floor(+args[0]);
+          if (id === "fix") return Math.trunc(+args[0]);
+          if (id === "sgn") return Math.sign(+args[0]);
+          if (id === "ucase") return String(args[0]).toUpperCase();
+          if (id === "lcase") return String(args[0]).toLowerCase();
+          if (id === "trim") return String(args[0]).trim();
+          if (id === "len") return String(args[0]).length;
+          if (id === "abs") return Math.abs(+args[0]);
         }
-        if (id === "sqr" && +args[0] >= 0) return Math.sqrt(+args[0]);
-        if (id === "ltrim") return String(args[0]).trimStart();
-        if (id === "rtrim") return String(args[0]).trimEnd();
-        if (id === "strreverse")
-          return Array.from(String(args[0])).reverse().join("");
-        if (id === "int") return Math.floor(+args[0]);
-        if (id === "fix") return Math.trunc(+args[0]);
-        if (id === "sgn") return Math.sign(+args[0]);
-        if (id === "ucase") return String(args[0]).toUpperCase();
-        if (id === "lcase") return String(args[0]).toLowerCase();
-        if (id === "trim") return String(args[0]).trim();
-        if (id === "len") return String(args[0]).length;
-        if (id === "abs") return Math.abs(+args[0]);
-      }
-      throw Error("Unsupported VBA name " + name);
-    });
+        throw Error("Unsupported VBA name " + name);
+      },
+      (id) => procedures.has(id),
+    );
   }
   function condition(code) {
     const test = value(code);
@@ -505,20 +520,29 @@ export function executeMacro(source, s, values) {
         });
         continue;
       }
-      const call = line.match(/^Call\s+(\w+)\s*(\(.*\))?$/i);
+      const explicit = line.match(/^Call\s+(\w+)\s*(\(.*\))?$/i);
+      const bare = line.match(/^(\w+)(?:\s+(.+))?$/);
+      const call =
+        explicit ||
+        (bare && procedures.get(bare[1].toLowerCase())?.kind === "sub"
+          ? bare
+          : null);
       if (call) {
-        if (!call[2] || /^\(\s*\)$/.test(call[2]))
-          invoke(call[1].toLowerCase(), [], "sub");
-        else {
-          const { args, rest } = argumentsAt(call[2]);
-          if (rest) throw Error("Invalid Call");
-          invoke(
-            call[1].toLowerCase(),
-            args.map(evaluate),
-            "sub",
-            args.map((a) => a.toLowerCase()),
-          );
-        }
+        const raw = explicit ? call[2] || "()" : "(" + (call[2] || "") + ")";
+        const { args, rest } = argumentsAt(raw);
+        if (rest) throw Error("Invalid Call");
+        if (args.length === 1 && !args[0]) args.pop();
+        const labels: string[] = [],
+          names: string[] = [];
+        const values = args.map((arg) => {
+          const named = arg.match(/^([a-z_]\w*)\s*:=\s*(.*)$/i);
+          const code = named ? named[2] : arg;
+          if (named && !code) throw Error("Expected named argument value");
+          labels.push(named?.[1].toLowerCase());
+          names.push(code.toLowerCase());
+          return code ? evaluate(code) : undefined;
+        });
+        invoke(call[1].toLowerCase(), values, "sub", names, labels);
         continue;
       }
       const exit = line.match(/^Exit\s+(Do|For|Sub|Function)$/i);
@@ -824,11 +848,12 @@ export function Macros({ s, values, change, notice }) {
         ReDim Preserve, Erase, WorksheetFunction aggregates, variables, Select
         Case, While…Wend, Do…Loop (While or Until), Exit Do, Exit For, For…Next,
         single-line and block If statements, logical operators, Mod, arithmetic,
-        formulas and basic formatting. Text operations include Split, Join,
-        Filter, Like, StrComp, InStrRev, Replace and Space. Use Option Compare
-        Text for case-insensitive matching. Date macros support DateSerial,
-        TimeSerial, DateAdd, DateDiff, DatePart, CDate, IsDate and weekday
-        names. No automatic execution or external access.
+        formulas and basic formatting. Local Subs and Functions accept named
+        arguments, Optional defaults, IsMissing and ParamArray. Text operations
+        include Split, Join, Filter, Like, StrComp, InStrRev, Replace and Space.
+        Use Option Compare Text for case-insensitive matching. Date macros
+        support DateSerial, TimeSerial, DateAdd, DateDiff, DatePart, CDate,
+        IsDate and weekday names. No automatic execution or external access.
       </p>
       <label>
         Import VBA source
@@ -870,7 +895,7 @@ export function Macros({ s, values, change, notice }) {
       )}
       <small>
         Review the code first. Preview runs Main or the first parameterless Sub
-        on the active sheet. Use Call and ByVal for helper procedures.
+        on the active sheet. Call helpers with positional or named arguments.
       </small>
       <textarea
         aria-label="VBA source"

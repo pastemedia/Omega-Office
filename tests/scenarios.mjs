@@ -595,6 +595,18 @@ End Sub`);
   assert.equal(await label("O1").inputValue(), "Press jobs");
   assert.equal(await label("O2").inputValue(), "2");
   console.log("VBA FindJobs.bas import, preview, FindNext wraparound and apply passed");
+  await label("Import VBA source").setInputFiles(path.resolve("docs/PrintQuote.bas"));
+  await p.waitForFunction(() =>
+    document.querySelector('[aria-label="VBA source"]')?.value.includes("ParamArray charges"),
+  );
+  const priorQuote = await label("O6").inputValue();
+  await click("Preview macro");
+  await p.getByText("4 cells targeted", { exact: true }).waitFor();
+  assert.equal(await label("O6").inputValue(), priorQuote);
+  await click("Apply macro");
+  for (const [key, expected] of [["O4","Print quote"],["O5","Flyers"],["O6","515"],["O7","300"]])
+    assert.equal(await label(key).inputValue(), expected);
+  console.log("VBA PrintQuote.bas import, named calls, skipped rate, missing discount, ParamArray, preview and apply passed");
   await editor.fill(`For i = 2 To 6
   If Cells(i, 2).Value > 200 Then
     Cells(i, 14).Value = "Large"

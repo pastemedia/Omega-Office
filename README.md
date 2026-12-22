@@ -1,4 +1,4 @@
-# Omega Office 0.110.0
+# Omega Office 0.111.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,14 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## VBA procedure arguments in Omega Office 0.111
+
+On a blank worksheet, open **Formulas → VBA worksheet macros → Import VBA source**, choose [PrintQuote.bas](docs/PrintQuote.bas) and select **Preview macro**. Review the four proposed writes before choosing **Apply macro**. The example writes a quote for flyers in O4:O7. The price in O6 is 515 for 250 copies at 2 each, less a discount of 25, plus three charges of 20, 15 and 5. The second calculation in O7 uses a rate of 3 with no discount and returns 300.
+
+Local procedures support positional and named arguments, including omitted positions such as `PrintCost(250, , 25)`. Use `IsMissing` to distinguish an omitted optional Variant from an explicit zero. Literal defaults may be numbers, strings, booleans, dates or Nothing for a Range. A direct variable passed ByRef receives changes even when arguments are given out of order. Parentheses around a scalar argument pass its evaluated value. Subs can be called with `Call WriteQuote(amount:=total, job:="Flyers")` or `WriteQuote amount:=total, job:="Flyers"`.
+
+A trailing `ParamArray charges() As Variant` collects positional values with a zero lower bound, including under Option Base 1. Keep ParamArray separate from optional parameters and named calls. The interpreter supports one selected source module, a parameterless entry Sub, up to 60 declared parameters per procedure and the existing preview limits. Full VBA type coercion, COM, events and external access remain unsupported.
 
 ## Referencing expanding ranges in Omega Office 0.110
 
