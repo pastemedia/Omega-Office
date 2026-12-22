@@ -855,6 +855,9 @@ export function SheetRibbon(p) {
                     "NOT",
                   ],
                   Text: [
+                    "ASC",
+                    "DBCS",
+                    "JIS",
                     "TEXT",
                     "TEXTJOIN",
                     "VALUE",
@@ -901,6 +904,10 @@ export function SheetRibbon(p) {
                     "ISTEXT",
                   ],
                   Math: [
+                    "RANDARRAY",
+                    "SEQUENCE",
+                    "ERF.PRECISE",
+                    "ERFC.PRECISE",
                     "AGGREGATE",
                     "SUBTOTAL",
                     "CONVERT",

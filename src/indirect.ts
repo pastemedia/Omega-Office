@@ -78,7 +78,7 @@ function resolve(text: string, a1: boolean, origin: SimpleCellAddress, sheets) {
 
 // Tokenize only calls and delimiters. Ignore quoted strings, sheet names,
 // escaped quotes and commas inside array constants and nested calls.
-const variableArray = /\b(?:GROUPBY|PIVOTBY|TRIMRANGE|TEXTSPLIT|UNIQUE|SEQUENCE|FILTER)\s*\(/i;
+const variableArray = /\b(?:GROUPBY|PIVOTBY|TRIMRANGE|TEXTSPLIT|UNIQUE|SEQUENCE|RANDARRAY|FILTER)\s*\(/i;
 const tokens = /"(?:[^"]|"")*"|'(?:[^']|'')*'|[A-Z_][A-Z0-9_.]*\s*\(|[(){},]/gi;
 function bind(
   formula: string,

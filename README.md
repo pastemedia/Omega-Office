@@ -1,4 +1,4 @@
-# Omega Office 0.134.0
+# Omega Office 0.135.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,16 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Sampling, engineering and Japanese text in Sheets 0.135
+
+Under **Formulas → Math**, choose **RANDARRAY**. With 4 in A1, enter `=RANDARRAY(A1,2,1,100,TRUE)` in B1 to draw eight whole numbers in B1:C4. Enter `=SUM(B1#)` in E1 to follow the sample as it changes. Keep the output area clear. Recalculation, reopening and export can generate new draws. To keep a sample, copy its values. The limit is 100,000 output cells per call. Whole-number bounds must fit the safe integer range.
+
+`=ERFC.PRECISE(8)` returns approximately 1.12243 × 10⁻²⁹. Use ERFC.PRECISE directly for small upper tails because subtracting ERF.PRECISE from 1 can lose the result. Formulas accept uppercase scientific notation such as `1E-20`.
+
+Under **Formulas → Text**, `=ASC("ＡＢＣ　ガパ")` gives `ABC ｶﾞﾊﾟ`. DBCS and JIS widen ASCII, spaces and halfwidth Japanese kana. The conversion uses a fixed Japanese mapping across Windows locales. It does not emulate every regional code page.
+
+Run `node tests/precise.mjs` for numerical, text and recalculation checks. The desktop suite also edits, exports and reopens an XLSX sampling sheet.
 
 ## Library backups 0.134
 

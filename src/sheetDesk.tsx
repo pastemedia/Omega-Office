@@ -539,6 +539,7 @@ export function Desk({
                       "(" +
                       ({
                         SEQUENCE: "5,1,1,1",
+                        RANDARRAY: "5,2,1,100,TRUE",
                         TEXTJOIN: '", ",TRUE,' + ref,
                         SORT: ref + ",1,1",
                         FILTER: ref + "," + ref + ">0",

@@ -1,3 +1,4 @@
+import "./precise.mjs";
 import { recovery } from "./recovery.mjs";
 import { preview } from "vite";
 import { chromium } from "playwright-core";

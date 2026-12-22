@@ -1,3 +1,4 @@
+import { sampleBook } from "./sampleBook.mjs";
 import { libraryBackup } from "./libraryBackup.mjs";
 import { morphSlides } from "./morphSlides.mjs";
 import { filterReport } from "./filterReport.mjs";
@@ -67,6 +68,7 @@ export async function scenarios(p, dir, native = false) {
   await optionalPricing(p, dir, native);
   await splitOrders(p, dir, native);
   await spillOrders(p, dir, native);
+  await sampleBook(p, dir, native);
   await trimOrders(p, dir, native);
   await groupReport(p,dir,native);
   await groupLevels(p,dir,native);

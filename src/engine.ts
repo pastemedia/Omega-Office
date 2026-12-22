@@ -1,3 +1,4 @@
+import { exponentSyntax } from "./precise";
 import "./groupBy";
 import { groupFormula } from "./groupFormula";
 import { expandTrim } from "./spillReferences";
@@ -454,6 +455,7 @@ export function populate(
         scopes.sheets,
         sheets[addr.sheet].name.toUpperCase(),
       );
+    if (typeof value === "string" && value.startsWith("=")) value = exponentSyntax(value);
     value = dynamic?.track(addr, value) ?? value;
     h.setCellContents(addr, value);
   };
