@@ -14,10 +14,6 @@ export function importCatalog(tables, sources: Map<string, any>) {
       t.rows.length &&
       (t.rows.length + 1) * t.headers.length <= modelCells
     ) {
-      t.s.importedLinks = {
-        ref: t.ref,
-        measures: "Rows = COUNTROWS(" + quote(t.s.name) + ")",
-      };
       t.s.modelCatalog = { links: [], measures: [] };
     }
   }
@@ -35,7 +31,7 @@ export function importCatalog(tables, sources: Map<string, any>) {
           !src?.s.modelCatalog ||
           !dst?.s.modelCatalog ||
           src === dst ||
-          ![true, 1].includes(get("IsActive")) ||
+          ![true, 1, false, 0].includes(get("IsActive")) ||
           get("Cardinality") !== "M:1"
         )
           continue;
@@ -48,6 +44,7 @@ export function importCatalog(tables, sources: Map<string, any>) {
           (_, i) => i !== one && typeof dst.rows[0][i] === "string",
         );
         const link = {
+          ...(!get("IsActive") ? { inactive: true } : {}),
           related,
           relatedRef,
           one,
@@ -57,15 +54,6 @@ export function importCatalog(tables, sources: Map<string, any>) {
         const links = src.s.modelCatalog.links;
         if (links.length >= 256) continue;
         links.push(link);
-        const preset = src.s.importedLinks;
-        if (!preset.related) Object.assign(preset, link);
-        else if (!preset.secondary && preset.related !== related)
-          Object.assign(preset, {
-            secondary: related,
-            secondaryRef: relatedRef,
-            one2: one,
-            many2: many,
-          });
       } else if (table.name === "Measures") {
         const src = lookup(get("TableName")),
           name = get("Name"),
@@ -107,6 +95,30 @@ export function importCatalog(tables, sources: Map<string, any>) {
       }
     }
   }
+  for (const { s, ref } of sources.values()) {
+    if (s.modelCatalog)
+      s.importedLinks = catalogPreset(s.name, ref, s.modelCatalog.links);
+  }
+}
+
+// Workbook defaults must never silently switch to a dormant relationship.
+export function catalogPreset(name: string, ref: string, links: any[]) {
+  const active = links.filter((link) => !link.inactive);
+  const first = active[0];
+  const next = active.find((link) => link.related !== first.related);
+  return {
+    ref,
+    measures: "Rows = COUNTROWS(" + quote(name) + ")",
+    ...first,
+    ...(next
+      ? {
+          secondary: next.related,
+          secondaryRef: next.relatedRef,
+          one2: next.one,
+          many2: next.many,
+        }
+      : {}),
+  };
 }
 
 export function withMeasure(

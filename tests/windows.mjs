@@ -33,7 +33,7 @@ import { scenarios } from "./scenarios.mjs";
 import { _electron as electron } from "playwright-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 if (process.platform !== "win32") throw Error("Run on a Windows x64 machine");
@@ -345,6 +345,27 @@ await run(async (p, app) => {
     .getByRole("dialog", { name: "Data model" })
     .getByText("Cancel", { exact: true })
     .click();
+  // Export before creating a report. The original binary is never needed
+  // again to recover the measure catalog from this offline snapshot.
+  const snapshot = path.join(profile, "Catalog from model.xlsx");
+  await p.getByLabel("Project name", { exact: true }).fill("Catalog from model");
+  await p.getByText("Export", { exact: true }).first().click();
+  await p.getByText("XLSX with Omega reports", { exact: true }).click();
+  for (let i = 0; i < 200 && !existsSync(snapshot); i++)
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(existsSync(snapshot));
+  await p.getByTitle("Home", { exact: true }).click();
+  await p.locator("main>input").setInputFiles(snapshot);
+  await table.click();
+  await p.getByText("Data", { exact: true }).first().click();
+  await p.getByText("Data model", { exact: true }).first().click();
+  assert.equal(await p.getByLabel("Model range").inputValue(), "A1:F501");
+  await p.getByLabel("Imported measure").selectOption({ label: "__XL_Count TheTable" });
+  await p.getByText("Add to preview", { exact: true }).click();
+  const modelDialog = p.getByRole("dialog", { name: "Data model" });
+  assert.equal(await modelDialog.locator("tr").last().locator("td").last().innerText(), "500");
+  await modelDialog.getByText("Cancel", { exact: true }).click();
+  console.log("Power Pivot binary to editable XLSX catalog, imported measure and 500-row recount passed");
   await p.getByTitle("Home", { exact: true }).click();
   const supplier = await fetch(
     "https://raw.githubusercontent.com/Hugoberry/pbixray/9a43a221bb36eac5b6dc256eb0cf22ac1fc93f12/data/Supplier%20Quality%20Analysis%20Sample-no-PV.xlsx",

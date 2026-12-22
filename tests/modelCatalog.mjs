@@ -69,7 +69,8 @@ try {
   ];
   const { data } = makeWorkbook({ name: "Orders", tables });
   const { modelCatalog, importedLinks, name } = data[0];
-  assert.equal(modelCatalog.links.length, 3);
+  assert.equal(modelCatalog.links.length, 4);
+  assert.equal(modelCatalog.links[3].inactive,true);
   assert.equal(importedLinks.secondary, "Regions");
   assert.equal(importedLinks.measures, "Rows = COUNTROWS('Shop Orders')");
   const list = modelCatalog.measures;

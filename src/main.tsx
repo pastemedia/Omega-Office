@@ -1035,9 +1035,9 @@ function App() {
                       XLSX + native PivotTables
                     </button>
                   )}
-                  {p.type === 1 && p.data.some((s) => s.modelReport || s.pivot) && (
+                  {p.type === 1 && p.data.some((s) => s.modelReport || s.pivot || s.modelCatalog) && (
                     <button
-                      title="Include editable Omega pivots, measures, filters and source references"
+                      title="Include editable Omega reports, imported measures and relationship presets"
                       onClick={() => send("xlsx", true)}
                     >
                       XLSX with Omega reports

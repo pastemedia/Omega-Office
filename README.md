@@ -1,4 +1,4 @@
-# Omega Office 0.143.0
+# Omega Office 0.144.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,14 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Reusable Power Pivot snapshots in Sheets 0.144
+
+Use **Import Power Pivot** to read the stored tables of a supported Excel workbook on Windows. Choose **Export → XLSX with Omega reports** to keep available measures and relationship choices, even before creating a report. Plain XLSX omits these Omega settings.
+
+Reopen the exported workbook and select **Data → Data model** on the source sheet. Choose a measure and **Add to preview** to include its dependencies. If the same lookup table has more than one key, use **Imported relationship** to switch between them. For example, compare monthly sales by order date and shipment date. The saved report remembers its choice. Creating a new report starts with the source model’s active relationships.
+
+The snapshot stores worksheet data and editable Omega metadata. It does not include Excel’s binary model, refresh its external sources or change the original workbook. Use the original file for native Power Pivot editing. Only supported many-to-one links and measure expressions are available. The combined Omega report metadata limit is 2 MB.
 
 ## First and last recorded values in Sheets 0.143
 

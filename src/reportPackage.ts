@@ -1,5 +1,5 @@
 import { pivotDefinition } from "./pivotConfig";
-import { modelCells } from "./modelCatalog";
+import { catalogPreset, modelCells } from "./modelCatalog";
 import type JSZip from "jszip";
 import { rectangle } from "./ranges";
 
@@ -90,10 +90,75 @@ function definition(raw: any, target: string, names: Set<string>) {
   cfg.measures = raw.measures;
   return cfg;
 }
+// Persist just the catalog, never the binary model or an arbitrary UI preset.
+// Resolve ranges and column indexes again when reading untrusted custom XML.
+function catalogDefinition(raw, target: string, names: Set<string>) {
+  const fail = () => {
+    throw Error("Invalid model catalog for " + target);
+  };
+  if (
+    !names.has(target) ||
+    !Array.isArray(raw?.links) ||
+    raw.links.length > 256 ||
+    !Array.isArray(raw.measures) ||
+    raw.measures.length > 512
+  )
+    fail();
+  function width(ref) {
+    const range = typeof ref === "string" && ref.length <= 24 && rectangle(ref);
+    if (
+      !range ||
+      range.y === range.bottom ||
+      range.size > modelCells ||
+      range.right - range.x >= 100
+    )
+      fail();
+    return range.right - range.x + 1;
+  }
+  const columns = width(raw.ref);
+  const index = (k, max) => Number.isInteger(k) && k >= 0 && k < max;
+  const links = raw.links.map(
+    ({ related, relatedRef, many, one, group, inactive = false }) => {
+      const fields = width(relatedRef);
+      if (
+        !names.has(related) ||
+        related === target ||
+        !index(many, columns) ||
+        !index(one, fields) ||
+        !index(group, fields) ||
+        typeof inactive !== "boolean"
+      )
+        fail();
+      return {
+        related,
+        relatedRef,
+        many,
+        one,
+        group,
+        ...(inactive ? { inactive } : {}),
+      };
+    },
+  );
+  const measures = raw.measures.map(({ name, formula, inferred }) => {
+    if (
+      typeof name !== "string" ||
+      !name.trim() ||
+      name.length > 256 ||
+      /[=\r\n\[\]]/.test(name) ||
+      typeof formula !== "string" ||
+      !formula.trim() ||
+      formula.length > 6000 ||
+      typeof inferred !== "boolean"
+    )
+      fail();
+    return { name, formula, inferred };
+  });
+  return { ref: raw.ref, links, measures };
+}
 export async function saveReports(zip: JSZip, sheets: any[], types: string) {
   const names = new Set(sheets.map((s) => s.name));
   const reports = sheets
-    .filter((s) => s.modelReport || s.pivot)
+    .filter((s) => s.modelReport || s.pivot || s.modelCatalog)
     .map((s) =>
       s.pivot
         ? {
@@ -101,10 +166,24 @@ export async function saveReports(zip: JSZip, sheets: any[], types: string) {
             kind: "pivot",
             config: pivotDefinition(s.pivot, s.name, names),
           }
-        : {
-            target: s.name,
-            config: definition(s.modelReport, s.name, names),
-          },
+        : s.modelCatalog && !s.modelReport
+          ? {
+              target: s.name,
+              kind: "catalog",
+              config: catalogDefinition(
+                {
+                  ref: s.importedLinks?.ref,
+                  links: s.modelCatalog.links,
+                  measures: s.modelCatalog.measures,
+                },
+                s.name,
+                names,
+              ),
+            }
+          : {
+              target: s.name,
+              config: definition(s.modelReport, s.name, names),
+            },
     );
   if (!reports.length) return types;
   const payload = JSON.stringify(reports)
@@ -218,7 +297,17 @@ export async function readReports(
         try {
           const { target, config } = entry;
           if (reports.has(target)) throw Error("Duplicate report");
-          if (entry.kind === "pivot") {
+          if (entry.kind === "catalog") {
+            const { ref, links, measures } = catalogDefinition(
+              config,
+              target,
+              names,
+            );
+            reports.set(target, {
+              modelCatalog: { links, measures },
+              importedLinks: catalogPreset(target, ref, links),
+            });
+          } else if (entry.kind === "pivot") {
             reports.set(target, {
               pivot: pivotDefinition(config, target, names),
             });

@@ -271,6 +271,7 @@ export function validate(p) {
             links.every(
               (link) =>
                 typeof link?.related === "string" &&
+                (link.inactive == null || typeof link.inactive === "boolean") &&
                 typeof link.relatedRef === "string" &&
                 rectangle(link.relatedRef)?.size <= modelCells &&
                 [link.many, link.one, link.group].every(

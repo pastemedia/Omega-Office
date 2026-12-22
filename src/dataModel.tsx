@@ -59,11 +59,14 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
   const [message, warn] = useState("");
   const available = catalog?.measures ?? [];
   const selected = available[choice];
-  const links = (catalog?.links ?? []).filter((link) =>
+  const imported = (catalog?.links ?? []).filter((link) =>
     data.some((t) => t.name === link.related && !t.modelReport),
   );
+  const links = imported.filter((link) => !link.inactive);
   function primary(related: string) {
-    const link = links.find((item) => item.related === related);
+    const link =
+      links.find((item) => item.related === related) ??
+      imported.find((item) => item.related === related);
     patch({
       related,
       relatedRef: link?.relatedRef ?? "A1:B10",
@@ -75,7 +78,9 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
     });
   }
   function secondary(secondary: string) {
-    const link = links.find((item) => item.related === secondary);
+    const link =
+      links.find((item) => item.related === secondary) ??
+      imported.find((item) => item.related === secondary);
     patch({
       secondary,
       secondaryRef: link?.relatedRef ?? "A1:B10",
@@ -95,6 +100,56 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
   const left = fields(cfg.source, cfg.ref),
     right = cfg.related ? fields(cfg.related, cfg.relatedRef) : left;
   const extra = cfg.secondary ? fields(cfg.secondary, cfg.secondaryRef) : [];
+  function relationship(second: boolean) {
+    const name = second ? cfg.secondary : cfg.related;
+    const options = imported.filter((item) => item.related === name);
+    if (!name || (!options.some((item) => item.inactive) && options.length < 2))
+      return null;
+    const many = second ? cfg.many2 : cfg.many;
+    const one = second ? cfg.one2 : cfg.one;
+    const lookup = second ? extra : right;
+    const selected = options.findIndex(
+      (item) => item.many === many && item.one === one,
+    );
+    const label = second ? "Second relationship" : "Imported relationship";
+    return (
+      <label>
+        {label}
+        <select
+          aria-label={label}
+          value={selected}
+          onChange={(e) => {
+            const item = options[Number(e.target.value)];
+            if (!item) return;
+            patch(
+              second
+                ? {
+                    many2: item.many,
+                    one2: item.one,
+                    secondaryRef: item.relatedRef,
+                  }
+                : {
+                    many: item.many,
+                    one: item.one,
+                    relatedRef: item.relatedRef,
+                  },
+            );
+          }}
+        >
+          <option value={-1} disabled>
+            Custom keys
+          </option>
+          {options.map((item, i) => (
+            <option key={i} value={i}>
+              {left[item.many] ?? item.many + 1} → {name} ·{" "}
+              {lookup[item.one] ?? item.one + 1} (
+              {item.inactive ? "inactive in source" : "active in source"})
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
   const choices = React.useMemo(() => {
     const entries = new Map<string, string>();
     if (cfg.filter >= 0) {
@@ -216,10 +271,12 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
         className="dialog queryBox"
       >
         <h2>Data model</h2>
-        {links.length > 0 && (
+        {imported.length > 0 && (
           <small>
-            {links.length} imported relationships · Select a related table or
-            second lookup to fill its keys and range.
+            {links.length} imported relationships active in the source · Select
+            a related table or second lookup to fill its keys and range.
+            {imported.length > links.length &&
+              " Inactive alternatives apply only to this report."}
           </small>
         )}
         <div className="line10">
@@ -260,6 +317,8 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
               {pick("Many", "many", left)} → {pick("One", "one", right)}
             </>
           )}
+          {relationship(false)}
+          {relationship(true)}
           {pick("Group by", "group", right)}
           <label>
             Columns
@@ -371,23 +430,25 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           a selection. Use ISINSCOPE to hide ranks on totals. ALL(Source)
           restores every source row. In CALCULATE, use ALLEXCEPT(Sales,
           Sales[Product]) to keep the product filter, REMOVEFILTERS() to clear
-          all filters or ALLSELECTED() to total the report selection.
-          Group rows with SUMMARIZE(Sales, [Product], [Region]).
-          Use TREATAS inside CALCULATE to match selected values to other
-          source columns. For example, try{" "}
-          {'CALCULATE([Revenue], TREATAS({("Cards", "East")}, [Product], [Region]))'}.
-          ISFILTERED checks direct filters and ISCROSSFILTERED includes related
-          axes. Use RELATED with either lookup,
-          SELECTEDVALUE, SWITCH, PRODUCT or MEDIAN. Search by one or more keys
-          with LOOKUPVALUE(Teams[Name], Teams[ID], Sales[TeamID], "Unknown")
-          inside SUMX or CONCATENATEX. Use CONTAINS(Sales, Sales[Status],
-          "Paid") to check for a matching row. Statistical measures include
-          VAR.P, VAR.S, STDEV.P, STDEV.S, PERCENTILE.INC and PERCENTILE.EXC. Use
-          their X variants for row expressions, such as VARX.P(Sales,
-          Sales[Amount] * 2). PV, FV and PMT accept a periodic rate, period
-          count, cash flows and an optional payment timing (0 for end or 1 for
-          beginning). Calculate returns with XIRR(Flows, [Amount], [Date], 0.1, BLANK())
-          or present value with XNPV(Flows, [Amount], [Date], 0.08). For loans use
+          all filters or ALLSELECTED() to total the report selection. Group rows
+          with SUMMARIZE(Sales, [Product], [Region]). Use TREATAS inside
+          CALCULATE to match selected values to other source columns. For
+          example, try{" "}
+          {
+            'CALCULATE([Revenue], TREATAS({("Cards", "East")}, [Product], [Region]))'
+          }
+          . ISFILTERED checks direct filters and ISCROSSFILTERED includes
+          related axes. Use RELATED with either lookup, SELECTEDVALUE, SWITCH,
+          PRODUCT or MEDIAN. Search by one or more keys with
+          LOOKUPVALUE(Teams[Name], Teams[ID], Sales[TeamID], "Unknown") inside
+          SUMX or CONCATENATEX. Use CONTAINS(Sales, Sales[Status], "Paid") to
+          check for a matching row. Statistical measures include VAR.P, VAR.S,
+          STDEV.P, STDEV.S, PERCENTILE.INC and PERCENTILE.EXC. Use their X
+          variants for row expressions, such as VARX.P(Sales, Sales[Amount] *
+          2). PV, FV and PMT accept a periodic rate, period count, cash flows
+          and an optional payment timing (0 for end or 1 for beginning).
+          Calculate returns with XIRR(Flows, [Amount], [Date], 0.1, BLANK()) or
+          present value with XNPV(Flows, [Amount], [Date], 0.08). For loans use
           IPMT, PPMT, NPER, CUMIPMT or CUMPRINC. Convert annual rates using
           EFFECT and NOMINAL. For calendar measures, try YEAR(MAX([Date])),
           DATEDIFF(MIN([Date]), MAX([Date]), DAY) or NETWORKDAYS(MIN([Date]),
@@ -395,11 +456,11 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           TOTALYTD(SUM([Amount]), [Date]) with CALCULATE(SUM([Amount]),
           PREVIOUSMONTH([Date])). For snapshots, use
           OPENINGBALANCEMONTH([Stock], [Date]) or CLOSINGBALANCEYEAR([Stock],
-          [Date],, "3/31"). Missing boundary dates return blank for SUM.
-          To find the latest recorded change, define Net = SUM([Amount]), then
-          use LASTNONBLANK([Date], [Net]) for its date and
-          LASTNONBLANKVALUE([Date], [Net]) for its value. Use FIRSTNONBLANK
-          and FIRSTNONBLANKVALUE for the earliest entry.
+          [Date],, "3/31"). Missing boundary dates return blank for SUM. To find
+          the latest recorded change, define Net = SUM([Amount]), then use
+          LASTNONBLANK([Date], [Net]) for its date and LASTNONBLANKVALUE([Date],
+          [Net]) for its value. Use FIRSTNONBLANK and FIRSTNONBLANKVALUE for the
+          earliest entry.
         </small>
         {selected && (
           <div>
