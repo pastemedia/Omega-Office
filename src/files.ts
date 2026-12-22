@@ -1,3 +1,4 @@
+import { expandTrim } from "./spillReferences";
 import {spillSyntax} from "./spillReferences";
 import { folioFormat, folioStart, readFooter } from "./folio";
 import { applyFilter } from "./worksheetFilter";
@@ -55,6 +56,7 @@ function excelFormula(
   writing: boolean,
   functions?: ReadonlyMap<string, string>,
 ) {
+  if (writing) text = expandTrim(text);
   text = spillSyntax(text, writing);
   text = localFormula(text, writing ? "write" : "read", functions);
   // Excel writes the long form of a table's current-row selector to OOXML.
@@ -68,7 +70,7 @@ function excelFormula(
     );
 
   return text.replace(
-    /"(?:""|[^"])*"|\b(?:_xlfn\.(?:_xlws\.)?)?(?:AGGREGATE|SEQUENCE|PERCENTOF|UNIQUE|SORT|SORTBY|VALUETOTEXT|ARRAYTOTEXT|FILTER|TEXTJOIN|XLOOKUP|CONCAT|XMATCH|TEXTSPLIT|TEXTAFTER|TEXTBEFORE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL|PERMUTATIONA|BINOM\.DIST\.RANGE|NUMBERVALUE|PERCENTRANK\.INC|PERCENTRANK\.EXC|PERCENTILE\.INC|PERCENTILE\.EXC|QUARTILE\.INC|QUARTILE\.EXC|MODE\.SNGL|MODE\.MULT|RANK\.EQ|RANK\.AVG|FORECAST\.LINEAR|LET|LAMBDA|ISOMITTED|MAP|BYROW|BYCOL|REDUCE|SCAN|MAKEARRAY|IFS|SWITCH|MAXIFS|MINIFS)(?=\()/gi,
+    /"(?:""|[^"])*"|\b(?:_xlfn\.(?:_xlws\.)?)?(?:AGGREGATE|SEQUENCE|PERCENTOF|UNIQUE|SORT|SORTBY|VALUETOTEXT|ARRAYTOTEXT|FILTER|TEXTJOIN|XLOOKUP|CONCAT|XMATCH|TRIMRANGE|TEXTSPLIT|TEXTAFTER|TEXTBEFORE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL|PERMUTATIONA|BINOM\.DIST\.RANGE|NUMBERVALUE|PERCENTRANK\.INC|PERCENTRANK\.EXC|PERCENTILE\.INC|PERCENTILE\.EXC|QUARTILE\.INC|QUARTILE\.EXC|MODE\.SNGL|MODE\.MULT|RANK\.EQ|RANK\.AVG|FORECAST\.LINEAR|LET|LAMBDA|ISOMITTED|MAP|BYROW|BYCOL|REDUCE|SCAN|MAKEARRAY|IFS|SWITCH|MAXIFS|MINIFS)(?=\()/gi,
     (token) => {
       if (token.startsWith('"')) return token;
       const fn = token.replace(/^_xlfn\.(?:_xlws\.)?/i, "").toUpperCase();

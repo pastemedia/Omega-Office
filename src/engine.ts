@@ -1,6 +1,8 @@
+import { expandTrim } from "./spillReferences";
 import { arrayFormula } from "./spillReferences";
 export { arrayFormula };
 import "./textSplit";
+import "./trimRange";
 import "./recursiveLambda";
 import { functionScopes, isFunctionArray } from "./workbookFunctions";
 import { helpers } from "./arrayHelpers";
@@ -439,6 +441,7 @@ export function populate(
 ) {
   const scopes = functionScopes(sheets);
   const write = (addr, value) => {
+    if (typeof value === "string" && value.startsWith("=")) value = expandTrim(value);
     if (dynamic) value = dynamic.tables.expand(value, addr);
     if (calculateLocals && typeof value === "string" && value.startsWith("="))
       value = localFormula(

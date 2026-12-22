@@ -63,7 +63,11 @@ export function bindSpills(
     const value = h.getCellValue(start);
     if (value && typeof value === "object") return "#REF!";
     // One-cell dynamic outputs are stored as ordinary formula vertices.
-    if (!range && !arrayCall.test(source) && !directSpill.test(source))
+    if (
+      !range &&
+      !arrayCall.test(expandTrim(source)) &&
+      !directSpill.test(source)
+    )
       return "#REF!";
     const end = range?.end ?? start;
     const prefix =
@@ -79,7 +83,29 @@ export function bindSpills(
   return { found, expression };
 }
 const arrayCall =
-  /^=(TRANSPOSE|TEXTSPLIT|MAP|BYROW|BYCOL|MAKEARRAY|SCAN|LET|LAMBDA|MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
+  /^=(TRANSPOSE|TRIMRANGE|TEXTSPLIT|MAP|BYROW|BYCOL|MAKEARRAY|SCAN|LET|LAMBDA|MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
 export const arrayFormula = {
-  test: (value: string) => arrayCall.test(value) || hasSpill(value),
+  test: (value: string) => arrayCall.test(expandTrim(value)) || hasSpill(value),
 };
+
+// Both dots apply to both axes. A leading dot drops leading blanks,
+// a trailing dot drops trailing blanks. Leave quoted content untouched.
+const qualified = String.raw`(?:(?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?`;
+const endPoint = String.raw`(?:\$?[A-Z]{1,3}(?:\$?[1-9]\d{0,6})?|\$?[1-9]\d{0,6})`;
+const trimRef = new RegExp(
+  boundary +
+    String.raw`(${qualified}${endPoint})(\.:\.?|:\.)(${endPoint})(?![\p{L}\p{N}_.$!])|${literal}`,
+  "giu",
+);
+export function expandTrim(text: string) {
+  if (
+    typeof text !== "string" ||
+    (!text.includes(".:") && !text.includes(":."))
+  )
+    return text;
+  return text.replace(trimRef, (all, a, op, b) => {
+    if (!op) return all;
+    const mode = op === ".:" ? 1 : op === ":." ? 2 : 3;
+    return "TRIMRANGE(" + a + ":" + b + "," + mode + "," + mode + ")";
+  });
+}

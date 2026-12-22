@@ -1,4 +1,4 @@
-# Omega Office 0.113.0
+# Omega Office 0.114.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,14 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Trimming imported data in Omega Office 0.114
+
+In Sheets, put job names and quantities in B4:C6. Enter `=TRIMRANGE(A3:D12)` in F3 to display just the occupied rectangle. Enter `=SUM(F3#)` in J3 to total the quantities. Add a new job in B7:C7 and both results update.
+
+Use `=A3.:D12` for leading blanks, `=A3:.D12` for trailing blanks or `=A3.:.D12` for both. For independent row and column controls use `=TRIMRANGE(A3:D12,3,0)` to trim both ends of the rows and keep every column. The modes are 0 for neither end, 1 for leading, 2 for trailing and 3 for both.
+
+Sheets exports these operators as Excel TRIMRANGE formulas. Recalculation in Excel requires a version supporting that function. Omega returns a value array, displays interior empty cells as zero and reports `#VALUE!` for an empty trimmed result or more than 100,000 evaluated input cells. Whole-column references use the worksheet’s populated extent.
 
 ## Slide transitions in Omega Office 0.113
 

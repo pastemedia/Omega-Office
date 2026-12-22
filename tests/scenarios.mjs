@@ -1,3 +1,4 @@
+import { trimOrders } from "./trimOrders.mjs";
 import { modernTransitions } from "./modernTransitions.mjs";
 import { stockReport } from "./stockReport.mjs";
 import { spillOrders } from "./spillOrders.mjs";
@@ -55,6 +56,7 @@ export async function scenarios(p, dir, native = false) {
   await optionalPricing(p, dir, native);
   await splitOrders(p, dir, native);
   await spillOrders(p, dir, native);
+  await trimOrders(p, dir, native);
   await exitTiming(p, dir, native);
   await reportPackage(p, dir, native);
   await stockReport(p,dir,native);
