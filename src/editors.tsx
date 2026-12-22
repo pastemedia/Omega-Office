@@ -870,21 +870,22 @@ export function Sheets({
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
   const baseResults = useMemo(() => engine.run(data), [data]);
-  const baseValues = baseResults[idx] || [],
-    raw = useMemo(() => grid(s), [s]);
+  const baseValues = baseResults[idx] || [];
   const change = (o) =>
     update(data.map((a, i) => (i === idx ? { ...s, ...o } : a)));
   const validation = (k) =>
     rowNum(k) > 1 && s.rules?.[prefix(k)]?.check
       ? s.rules[prefix(k)]
       : s.validations?.[k];
-  const populated = useMemo(
-    () =>
-      [...new Set([...Object.keys(raw), ...Object.keys(baseValues)])]
-        .map(Number)
-        .sort((a, b) => a - b),
-    [raw, baseValues],
-  );
+  // Ordinary editing only needs the viewport. Enumerate sparse rows for
+  // filter, inspector and print operations, including generated spill rows.
+  const needsRows = !!(filter || mode || preview || printing);
+  const populated = useMemo(() => {
+    if (!needsRows) return [];
+    const rows = new Set([0, ...Object.keys(baseValues).map(Number)]);
+    for (const key of Object.keys(s.cells)) rows.add(rowNum(key) - 1);
+    return [...rows].sort((a, b) => a - b);
+  }, [needsRows, s.cells, baseValues]);
   const rowHidden = (y) =>
     s.rowSettings?.[y + 1]?.hidden || s.rowSettings?.[y + 1]?.filtered;
   const hasSubtotals = useMemo(
@@ -1174,7 +1175,8 @@ export function Sheets({
 
     let cells = { ...s.cells },
       column = colNum(cell);
-    let order = populated
+    const raw = grid(s);
+    let order = Object.keys(raw).map(Number)
       .slice(1)
       .filter((i) => raw[i].some((v) => v != null && v !== ""))
       .sort(

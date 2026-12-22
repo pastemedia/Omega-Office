@@ -1,4 +1,4 @@
-Omega Office 0.144.0 · GPL-3.0-or-later
+Omega Office 0.145.0 · GPL-3.0-or-later
 
 Includes a private CPython runtime, PBIXRay and dependencies. See resources/model-reader for licenses and sources.json.
 Includes a separate Ghostscript 10.08.1 executable, AGPL v3. See resources/press/SOURCE.txt and doc/COPYING.

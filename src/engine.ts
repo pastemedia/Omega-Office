@@ -1,3 +1,5 @@
+import {changedCell} from "./cellHistory";
+export {editedCells} from "./cellHistory";
 import "./pivotLookup";
 import { exponentSyntax } from "./precise";
 import "./groupBy";
@@ -431,13 +433,6 @@ function input(s, k) {
     return "'" + v;
   return v;
 }
-// Keep hints outside persisted data. Direct edits and their inverse can share a key.
-const edits = new WeakMap<object, { prior: WeakRef<object>; key: string }>();
-export function editedCells(cells, key, value) {
-  const next = { ...cells, [key]: value };
-  edits.set(next, { prior: new WeakRef(cells), key });
-  return next;
-}
 export function populate(
   h,
   sheets,
@@ -480,14 +475,7 @@ export function populate(
       const prev = previous[i];
       if (prev?.cells === s.cells && prev.formats === s.formats) return;
       if (prev && prev.formats === s.formats) {
-        const forward = edits.get(s.cells),
-          undo = edits.get(prev.cells);
-        const key =
-          forward?.prior.deref() === prev.cells
-            ? forward.key
-            : undo?.prior.deref() === s.cells
-              ? undo.key
-              : undefined;
+        const key = changedCell(prev.cells, s.cells);
         if (key !== undefined) {
           const next = input(s, key);
           if (next !== input(prev, key)) write(address(i, key), next);

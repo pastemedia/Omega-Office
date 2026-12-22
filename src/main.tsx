@@ -1,3 +1,4 @@
+import { historyEntry, restoreHistory } from "./cellHistory";
 import { LibraryBackup } from "./backupDialog";
 import { starters } from "./templates";
 import { TemplateDialog } from "./templateDialog";
@@ -369,7 +370,7 @@ function App() {
       });
     }
     if (history) {
-      past.current = [...past.current.slice(-39), p.data];
+      past.current = [...past.current.slice(-39), historyEntry(p.type, p.data, data)];
       future.current = [];
     }
     put({ ...p, data, time: Date.now() });
@@ -379,9 +380,10 @@ function App() {
       ? [past.current, future.current]
       : [future.current, past.current];
     if (a.length) {
-      b.push(p.data);
-      change(a.pop(), false);
-      index(0);
+      const restored = restoreHistory(a.pop(), p.data);
+      b.push(historyEntry(p.type, p.data, restored.data));
+      change(restored.data, false);
+      index(restored.index);
     }
   }
   async function load(files) {

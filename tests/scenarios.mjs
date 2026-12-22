@@ -1,3 +1,4 @@
+import { sheetHistory } from "./sheetHistory.mjs";
 import {catalogReport} from "./catalogReport.mjs";
 import {snapshotReport} from "./snapshotReport.mjs";
 import {rankOrders} from "./rankOrders.mjs";
@@ -87,6 +88,7 @@ export async function scenarios(p, dir, native = false) {
   await reportPackage(p, dir, native);
   await stockReport(p,dir,native);
   await cashReport(p,dir,native);
+  await sheetHistory(p,dir);
   await catalogReport(p,dir,native);
   await snapshotReport(p,dir,native);
   await pairReport(p, dir, native);
