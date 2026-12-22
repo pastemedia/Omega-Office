@@ -1,3 +1,4 @@
+import { finder, findConstants, nothing } from "./vbaFind";
 import { copyRange, localFormula } from "./vbaCopy";
 import { like, comparison, compareConstants, textFunctions } from "./vbaText";
 import {
@@ -182,7 +183,9 @@ export function executeMacro(source, s, values) {
     }
     return values[y]?.[x];
   }
+  const search = finder(cells, formats, read, scalar, spend);
   function scalar(v) {
+    if (v === nothing) throw Error("Object variable is Nothing");
     if (v instanceof WorksheetArray)
       throw Error("Use row and column indices for an array");
     if (v === null) return 0;
@@ -200,6 +203,12 @@ export function executeMacro(source, s, values) {
   function evaluate(raw) {
     return expression(raw, scalar, (name, params, names) => {
       const id = name.toLowerCase();
+      if (id === "@is") {
+        for (const arg of params) if (arg !== nothing) requireRange(arg);
+        return params[0] === params[1];
+      }
+      if ([".find", ".findnext", ".findprevious"].includes(id))
+        return search(id, params);
       if (id === "@compare" && params[2] === "like")
         return like(params[0], params[1], fold, spend);
       if (id === "@compare")
@@ -287,6 +296,8 @@ export function executeMacro(source, s, values) {
         if (vars.has(id)) return vars.get(id).value;
         if (compareConstants.has(id)) return compareConstants.get(id);
         if (dateConstants.has(id)) return dateConstants.get(id);
+        if (id === "nothing") return nothing;
+        if (findConstants.has(id)) return findConstants.get(id);
         if (id === "rows") return new Axis(1048576);
         if (id === "columns") return new Axis(COLUMNS);
         if (id === "xlup") return -4162;
@@ -377,7 +388,7 @@ export function executeMacro(source, s, values) {
       const bind = line.match(/^Set\s+(\w+)\s*=\s*(.+)$/i);
       if (bind) {
         const ref = evaluate(bind[2]);
-        requireRange(ref);
+        if (ref !== nothing) requireRange(ref);
         assign(bind[1].toLowerCase(), ref);
         continue;
       }
@@ -624,6 +635,10 @@ export function executeMacro(source, s, values) {
         /^Dim\s+(\w+)(?: As (Long|Integer|Double|String|Variant|Date|Boolean|Range))?$/i,
       );
       if (m) {
+        if (m[2]?.toLowerCase() === "range") {
+          assign(m[1].toLowerCase(), nothing);
+          continue;
+        }
         if (m[2]?.toLowerCase() === "date") {
           vars.set(m[1].toLowerCase(), { value: 0, date: true });
           continue;
@@ -802,18 +817,18 @@ export function Macros({ s, values, change, notice }) {
       <summary>VBA worksheet macros</summary>
       <p>
         Preview text you trust on the active sheet. Supports Range, Cells, Set,
-        With, For Each, Offset, Resize, End, Copy Destination, FillDown, FillUp,
-        FillLeft, FillRight, Formula reads, Rows.Count, Columns.Count, IsEmpty,
-        IsNumeric, two-dimensional Value and Value2 arrays, IsArray, LBound,
-        UBound, Array, ReDim Preserve, Erase, WorksheetFunction aggregates,
-        variables, Select Case, While…Wend, Do…Loop (While or Until), Exit Do,
-        Exit For, For…Next, single-line and block If statements, logical
-        operators, Mod, arithmetic, formulas and basic formatting. Text
-        operations include Split, Join, Filter, Like, StrComp, InStrRev, Replace
-        and Space. Use Option Compare Text for case-insensitive matching. Date
-        macros support DateSerial, TimeSerial, DateAdd, DateDiff, DatePart,
-        CDate, IsDate and weekday names. No automatic execution or external
-        access.
+        With, For Each, Offset, Resize, End, Find, FindNext, FindPrevious, Is
+        Nothing, Copy Destination, FillDown, FillUp, FillLeft, FillRight,
+        Formula reads, Rows.Count, Columns.Count, IsEmpty, IsNumeric,
+        two-dimensional Value and Value2 arrays, IsArray, LBound, UBound, Array,
+        ReDim Preserve, Erase, WorksheetFunction aggregates, variables, Select
+        Case, While…Wend, Do…Loop (While or Until), Exit Do, Exit For, For…Next,
+        single-line and block If statements, logical operators, Mod, arithmetic,
+        formulas and basic formatting. Text operations include Split, Join,
+        Filter, Like, StrComp, InStrRev, Replace and Space. Use Option Compare
+        Text for case-insensitive matching. Date macros support DateSerial,
+        TimeSerial, DateAdd, DateDiff, DatePart, CDate, IsDate and weekday
+        names. No automatic execution or external access.
       </p>
       <label>
         Import VBA source

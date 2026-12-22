@@ -566,6 +566,17 @@ End Sub`);
   console.log(
     "VBA PrintQueue.bas import, text filtering, Like, preview and apply passed",
   );
+  await label("Import VBA source").setInputFiles(path.resolve("docs/FindJobs.bas"));
+  await p.waitForFunction(() =>
+    document.querySelector('[aria-label="VBA source"]')?.value.includes("FindNext"),
+  );
+  await click("Preview macro");
+  await p.getByText("2 cells targeted", { exact: true }).waitFor();
+  assert.equal(await label("O2").inputValue(), "");
+  await click("Apply macro");
+  assert.equal(await label("O1").inputValue(), "Press jobs");
+  assert.equal(await label("O2").inputValue(), "2");
+  console.log("VBA FindJobs.bas import, preview, FindNext wraparound and apply passed");
   await editor.fill(`For i = 2 To 6
   If Cells(i, 2).Value > 200 Then
     Cells(i, 14).Value = "Large"

@@ -40,15 +40,45 @@ export function compileExpression(
       if (!/^[a-z_]\w*$/i.test(name || ""))
         throw Error("Expected a range property");
       const args: Eval[] = [result];
+      const slots =
+        name.toLowerCase() === "find"
+          ? [
+              "what",
+              "after",
+              "lookin",
+              "lookat",
+              "searchorder",
+              "searchdirection",
+              "matchcase",
+              "matchbyte",
+              "searchformat",
+            ]
+          : /^find(next|previous)$/i.test(name)
+            ? ["after"]
+            : null;
+      let named = false;
       if (tokens[i] === "(") {
         i++;
         if (tokens[i] !== ")")
           while (true) {
-            args.push(
-              [",", ")"].includes(tokens[i])
-                ? () => undefined
-                : parse(0, depth + 1),
-            );
+            if (slots && tokens[i + 1] === ":" && tokens[i + 2] === "=") {
+              named = true;
+              const slot = slots.indexOf(tokens[i].toLowerCase()) + 1;
+              if (!slot || args[slot])
+                throw Error("Unknown or repeated search argument " + tokens[i]);
+              i += 3;
+              args[slot] = parse(0, depth + 1);
+            } else {
+              if (named)
+                throw Error(
+                  "Use named arguments after the first named argument",
+                );
+              args.push(
+                [",", ")"].includes(tokens[i])
+                  ? () => undefined
+                  : parse(0, depth + 1),
+              );
+            }
             if (tokens[i] !== ",") break;
             i++;
           }
@@ -175,6 +205,7 @@ export function compileExpression(
     priority.set("||", 0.25);
   } else {
     priority.set("like", 1);
+    priority.set("is", 1);
     priority.set("^", 5);
     priority.set("\\", 3.75);
     priority.set("mod", 3.5);
@@ -194,6 +225,7 @@ export function compileExpression(
       const left = v,
         right = parse(priority.get(op), depth);
       v = (f) => {
+        if (scalar && op === "is") return f("@is", [left, right]);
         const a = unwrap(left(f));
         if (op === "&&" || op === "||") {
           const logical = (v) => {

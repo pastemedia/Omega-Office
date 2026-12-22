@@ -1,4 +1,4 @@
-# Omega Office 0.97.0
+# Omega Office 0.98.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,15 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## VBA range searches in Sheets 0.98
+
+In **Formulas → VBA worksheet macros**, import [FindJobs.bas](docs/FindJobs.bas). It counts cells beginning with PR- in N2:N50, regardless of case. Preview the two writes before applying them to O1 and O2. The macro checks for Nothing and stops when FindNext returns to the first matching address.
+
+- Use Find with positional or named arguments. For example, `Set hit = jobs.Find(What:="PR-*", LookAt:=xlWhole, LookIn:=xlValues)`.
+- Search by rows or columns, forward or backward. After must be one cell inside the range. The search starts beyond that cell and checks it last. FindNext and FindPrevious reuse the most recent criteria within the same preview.
+- Use `?` for one character, `*` for any sequence and `~` to escape a wildcard. MatchCase selects case-sensitive matching. With no previous settings, Find searches formula text or constants by row for partial matches.
+- xlValues searches calculated values before display formatting. Newly written formulas need to be applied before searching their results. MatchByte and SearchFormat are unsupported. Search work counts toward the macro limit. The standalone interpreter runs on the active sheet and never starts a macro on import.
 
 ## Linked report refresh and DAX lookups in Sheets 0.97
 

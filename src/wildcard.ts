@@ -1,6 +1,10 @@
 // Match Excel wildcards without compiling user-provided regular expressions.
-export function wildcard(pattern: string, spend: () => void) {
+export function wildcard(pattern: string, spend: () => void, partial = false) {
   const tokens = Array.from(pattern.matchAll(/~[~?*]|[\s\S]/gu), (m) => m[0]);
+  if (partial) {
+    tokens.unshift("*");
+    tokens.push("*");
+  }
   return (value: string) => {
     const text = Array.from(value);
     let i = 0,
