@@ -109,10 +109,21 @@ const layouts = {
   Section: [textBox("01", 64, 148, 36), textBox("Section title", 64, 210, 66)],
   Blank: [],
 };
-function Group({ name, children }) {
+function Group({ name, children, paged = false }) {
+  const grid = React.useRef<HTMLDivElement>(null);
+  function page(direction: number) {
+    const el = grid.current;
+    if (el) el.scrollTop += direction * el.clientHeight;
+  }
   return (
     <section aria-label={name}>
-      <div>{children}</div>
+      <div ref={grid}>{children}</div>
+      {paged && (
+        <aside className="prGalleryPages">
+          <button title="Previous transitions" onClick={() => page(-1)}><ChevronUp /></button>
+          <button title="More transitions" onClick={() => page(1)}><ChevronDown /></button>
+        </aside>
+      )}
       <small>{name}</small>
     </section>
   );
@@ -343,6 +354,15 @@ export function SlideRibbon(p) {
   const preview = () => present(true);
   const effects = tab === "Transitions";
   const currentEffect = s.transition ?? "Fade";
+  React.useLayoutEffect(()=>{
+    if(!effects)return;
+    const selected=document.querySelector<HTMLElement>('.prBand .prEffect[aria-pressed="true"]');
+    const gallery=selected?.parentElement;
+    if(gallery){
+      const dy=selected.getBoundingClientRect().top-gallery.getBoundingClientRect().top;
+      if(dy<0||dy+selected.offsetHeight>gallery.clientHeight)gallery.scrollTop+=dy;
+    }
+  },[effects,currentEffect]);
   const options = effectOptions(currentEffect);
   const screenshot =
     window.office?.writerCapture &&
@@ -706,6 +726,7 @@ export function SlideRibbon(p) {
             <>
               <Group name="Preview">{title("Preview", Play, preview)}</Group>
               <Group
+                paged={effects}
                 name={
                   effects ? "Transition to this slide" : "Entrance animation"
                 }

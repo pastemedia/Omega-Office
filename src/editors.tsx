@@ -1,3 +1,5 @@
+import {advanced} from "./advancedTransitions";
+import {playAdvanced} from "./slideMotion";
 import { printNumber, firstIncrement } from "./folio";
 import { tableEdit } from "./tableEdits";
 import { slideSize, resizeSlide } from "./slideSize";
@@ -2022,6 +2024,7 @@ export function SlideView({
   motion = false,
   cue = Infinity,
   previous = null,
+  outgoing = false,
   selected = -1,
   move = null,
 }: any) {
@@ -2037,6 +2040,7 @@ export function SlideView({
   useLayoutEffect(() => {
     if (!motion || matchMedia("(prefers-reduced-motion: reduce)").matches)
       return;
+    if(advanced.has(effect))return playAdvanced(stage.current,stage.current.parentElement.querySelector<HTMLElement>(".prOutgoing"),effect,option,s.speed??0.8);
     const animation = revealTiles(
       stage.current,
       effect,
@@ -2096,9 +2100,12 @@ export function SlideView({
       });
     });
   }, [motion, s, previous]);
-  return (
+  return (<>
+      {motion && advanced.has(effect) && previous && <SlideView s={previous} outgoing />}
     <div
-      className="slide"
+      className={outgoing ? "prOutgoing" : "slide"}
+      aria-hidden={outgoing||undefined}
+      data-advanced={motion && advanced.has(effect) || undefined}
       ref={stage}
       data-transition={motion ? effect : undefined}
       data-option={option}
@@ -2157,7 +2164,7 @@ export function SlideView({
               : undefined
           }
           className={
-            selected === i
+            outgoing ? "prOldItem" : selected === i
               ? "item marked"
               : together(it, s.items[selected])
                 ? "item grouped"
@@ -2215,7 +2222,7 @@ export function SlideView({
           )}
         </div>
       ))}
-    </div>
+    </div></>
   );
 }
 import { Rehearsal, visibleSlide } from "./rehearsal";

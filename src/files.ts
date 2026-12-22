@@ -6,7 +6,7 @@ import { groupXml } from "./slideGroups";
 import { layoutReader, placeObject } from "./pptxLayout";
 import { readColumns, gapTwips, tracks } from "./writerColumns";
 import { addSound, readSound } from "./transitionSound";
-import { readTransition, transitionXml } from "./transitions";
+import { selectTransition, readTransition, transitionXml } from "./transitions";
 import { readSlideTiming, addSlideTiming } from "./pptxTiming";
 import { sheetImages } from "./sheetPictures";
 import { parseDrawing, saveDrawings, Drawing } from "./drawingModel";
@@ -283,7 +283,7 @@ async function readSlides(file: File) {
     if (["0", "false", "off"].includes(attr(doc.documentElement, "show")))
       Object.assign(s, { hidden: true });
     readSlideTiming(doc, targets);
-    const transition = tags(doc, "transition")[0];
+    const transition = selectTransition(tags(doc, "transition"));
     Object.assign(
       s,
       readTransition(transition),

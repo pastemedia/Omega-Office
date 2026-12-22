@@ -1,3 +1,9 @@
+import {
+  advanced,
+  advancedXml,
+  readAdvanced,
+  p14,
+} from "./advancedTransitions";
 // Only fixed, known PresentationML elements may be written to a slide.
 const effects = new Map([
   ["None", "cut"],
@@ -24,7 +30,11 @@ const effects = new Map([
   ["Newsflash", "newsflash"],
   ["Random", "random"],
 ]);
-export const transitions = Array.from(effects.keys());
+export const transitions = [
+  ...Array.from(effects.keys()).slice(0, -1),
+  ...advanced.keys(),
+  "Random",
+];
 const sides = { l: "Left", r: "Right", u: "Up", d: "Down" };
 const corners = {
   lu: "Up left",
@@ -69,6 +79,13 @@ const choices = new Map<string, Record<string, string>>([
   ["Fade", black],
   ["None", black],
 ]);
+for (const [name, effect] of advanced)
+  choices.set(
+    name,
+    Object.fromEntries(
+      Object.entries(effect.options).map(([key, v]) => [key, v.label]),
+    ),
+  );
 const defaults = new Map([
   ["Cover", "lu"],
   ["Wipe", "r"],
@@ -141,8 +158,16 @@ export function transitionStyle(name: string, option: string) {
 }
 
 const omega = "https://github.com/pastemedia/Omega-Office/ns/slides";
-const p14 = "http://schemas.microsoft.com/office/powerpoint/2010/main";
+
 const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+export function selectTransition(nodes: Element[]) {
+  // An unknown newer choice must not hide a usable compatibility fallback.
+  return (
+    nodes.find((n) => readAdvanced(n.firstElementChild)) ??
+    nodes.find((n) => n.parentElement?.localName === "Fallback") ??
+    nodes[0]
+  );
+}
 export function readTransition(node?: Element) {
   const tag = node?.firstElementChild?.localName;
   const transition =
@@ -165,6 +190,7 @@ export function readTransition(node?: Element) {
   return {
     transition,
     transitionOption: readOption(transition, node.firstElementChild),
+    ...readAdvanced(node.firstElementChild),
     speed,
     advanceSeconds: advance >= 100 && advance <= 3600000 ? advance / 1000 : 0,
     advanceClick: !["0", "false"].includes(node.getAttribute("advClick")),
@@ -189,6 +215,12 @@ export function transitionXml(
   const timing =
     advance >= 100 && advance <= 3600000 ? ' advTm="' + advance + '"' : "";
   const click = advanceClick === false ? ' advClick="0"' : "";
+  const modern = advancedXml(transition, transitionOption);
+  if (modern) {
+    const start = `<p:transition spd="${spd}"${timing}${click}`;
+    const end = sound + "</p:transition>";
+    return `<mc:AlternateContent xmlns:mc="${mc}" xmlns:p14="${p14}"><mc:Choice Requires="p14">${start} p14:dur="${ms}">${modern}${end}</mc:Choice><mc:Fallback>${start}><p:fade/>${end}</mc:Fallback></mc:AlternateContent>`;
+  }
   return `<p:transition spd="${spd}"${timing}${click} xmlns:mc="${mc}" xmlns:p14="${p14}" ${extension} p14:dur="${ms}"><p:${effect}${optionXml(transition ?? "Fade", transitionOption)}/>${sound}</p:transition>`;
 }
 

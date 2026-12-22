@@ -765,3 +765,75 @@ dialog.practiceModal {
   width: 100vw;
   height: 100vh;
 }
+
+/* Keep the gallery within two rows while the timing controls stay in view. */
+.prBand section[aria-label="Transition to this slide"] > div {
+  display:grid;
+  grid-template-columns: repeat(auto-fit,minmax(112px,1fr));
+  grid-auto-rows:34px;
+  width:clamp(248px,43vw,860px);
+  overflow-y:auto;
+  scrollbar-width:thin;
+  max-height:72px;
+  align-self:stretch;
+  overscroll-behavior:contain;
+}
+.prBand section[aria-label="Transition to this slide"] .prEffect {
+  width:100%; height:34px; flex-direction:row; justify-content:flex-start;
+  gap:6px; text-align:left; font-size:11px;
+}
+.prBand section[aria-label="Transition to this slide"] .prEffect i {
+  width:28px; height:20px; flex:none;
+}
+.prEffect i[data-fx="Flip"], .prEffect i[data-fx="Cube"], .prEffect i[data-fx="Gallery"] {
+  background: linear-gradient(90deg,#2486b6 48%,#fff 49% 52%,#9cd9f4 53%);
+  clip-path:polygon(0 15%,50% 0,100% 15%,100% 85%,50% 100%,0 85%);
+}
+.prEffect i[data-fx="Flip"] { transform:skewY(-10deg) scaleX(.66) }
+.prEffect i[data-fx="Gallery"] { transform:perspective(26px) rotateY(-28deg) }
+.prEffect i[data-fx="Flash"] {background:radial-gradient(white 8%,#afdefa 40%,#2188c1)}
+.prEffect i[data-fx="Reveal"], .prEffect i[data-fx="Pan"] {background:linear-gradient(110deg,#1e87c6 50%,#dbedfa 52%)}
+.prEffect i[data-fx="Pan"] {background:linear-gradient(90deg,#f2fbff,#1989bd 88%,#fff 90%)}
+.prEffect i[data-fx="Switch"],.prEffect i[data-fx="Ferris Wheel"],.prEffect i[data-fx="Conveyor"] {
+  background:#2e93ce;transform:scale(.7);box-shadow:-6px -4px #afd8ef,6px 4px #174871
+}
+.prEffect i[data-fx="Ferris Wheel"] {transform:scale(.66) rotate(28deg)}
+.prEffect i[data-fx="Conveyor"] {transform:scale(.7) skew(-18deg)}
+.prEffect i[data-fx="Doors"] {background:linear-gradient(90deg,#2693cd 28%,#e7f7ff 29% 71%,#2693cd 72%)}
+.prEffect i[data-fx="Window"] {background:linear-gradient(#dbefff 26%,#2693cd 27% 73%,#dbefff 74%)}
+.prEffect i[data-fx="Ripple"] {background:repeating-radial-gradient(circle,#2791ca 0 2px,#cee9fc 3px 5px)}
+.prEffect i[data-fx="Glitter"],.prEffect i[data-fx="Honeycomb"] {background:radial-gradient(#268bc3 50%,transparent 54%) 0 0 / 7px 7px #dfedfb}
+.prEffect i[data-fx="Glitter"] {background-size:4px 4px}
+.prEffect i[data-fx="Shred"] {background:repeating-linear-gradient(-65deg,#268bc3 0 2px,#d2eafa 3px 5px)}
+.prEffect i[data-fx="Warp"],.prEffect i[data-fx="Fly Through"] {background:radial-gradient(#e5f3fb 25%,#267fac 27% 50%,#a8d8ee 52%)}
+.prEffect i[data-fx="Fly Through"] {border:4px solid #21668b}
+.prEffect i[data-fx="Vortex"],.prEffect i[data-fx="Reverse Wheel"] {background:repeating-conic-gradient(#2388bc 0deg 45deg,#c2e6fb 46deg 90deg)}
+.prEffect i[data-fx="Vortex"] {border-radius:50%;transform:skewX(15deg)}
+.present .prOutgoing {
+  position:absolute; pointer-events:none; opacity:0;
+  max-width:calc(100vh * var(--deck-ratio,1.77777778));
+}
+.present .slide[data-advanced] {animation:none}
+.present:has(.prOutgoing) {overflow:hidden}
+@media (prefers-reduced-motion:reduce) { .prOutgoing {display:none} }
+.prBand section:has(.prGalleryPages) {position:relative;padding-right:38px}
+.prBand .prGalleryPages {
+  position:absolute;right:6px;top:0;display:grid;gap:3px;
+}
+.prGalleryPages button {
+  border:1px solid var(--line);border-radius:5px;padding:3px;height:34px;
+}
+.prBand .prGalleryPages svg {width:16px;height:16px}
+.prBand section[aria-label="Transition to this slide"] > div {
+  scroll-snap-type:y mandatory;
+  grid-auto-flow:row;
+  grid-auto-columns:auto;
+  grid-template-rows:repeat(2,34px);
+  overflow-x:hidden;
+}
+.prBand section[aria-label="Transition to this slide"] .prEffect {
+  scroll-snap-align:start;
+}
+.prBand .prEffect[aria-pressed="true"] {
+  background:var(--peach);box-shadow:inset 0 0 0 1px var(--accent);
+}

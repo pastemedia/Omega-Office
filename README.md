@@ -1,4 +1,4 @@
-# Omega Office 0.112.0
+# Omega Office 0.113.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,12 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Slide transitions in Omega Office 0.113
+
+Select a slide and open **Transitions**. Use the gallery arrows to browse effects. Try **Cube**, choose **Up**, then select **Preview**. Use **Apply to all** to repeat the transition across your deck. Reduced motion disables animated previews without changing the saved presentation.
+
+Slides now reads and writes 19 additional PowerPoint 2010 effects, including Reveal, Ripple, Glitter and Fly Through. PPTX files include a fade for readers that only support older transitions. Local previews approximate the effects. PowerPoint may render motion, textures and 3D perspective differently. Slide transitions are separate from the Video editor’s Ken Burns motion.
 
 ## Inventory and financial snapshots in Omega Office 0.112
 
