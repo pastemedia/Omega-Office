@@ -88,10 +88,12 @@ function bind(
   const stack: { pos: number; open: number; name: string; commas: number[] }[] =
     [];
   let output = "";
+  let consumed = 0;
   for (const part of formula.split(
     new RegExp("(" + tokens.source + ")", "gi"),
   )) {
     if (!part) continue;
+    consumed += part.length;
     if (part.endsWith("(") || part === "{") {
       const name = part.slice(0, -1).trim().toUpperCase();
       stack.push({
@@ -114,6 +116,38 @@ function bind(
           output.slice(0, pos) +
           String(1 + (name === "ROW" ? origin.row : origin.col));
         continue;
+      }
+      // HyperFormula reserves spill rectangles before evaluating cells.
+      // Determine the dimensions separately, keeping the actual arguments
+      // as references so downstream formulas and tracing still work.
+      if (
+        name === "TEXTSPLIT" &&
+        pos === 1 &&
+        consumed === formula.trimEnd().length
+      ) {
+        const args = output.slice(open);
+        try {
+          const dims = h.calculateFormula(
+            "=HF.SPLITSHAPE(" + args + ")",
+            origin.sheet,
+          );
+          if (typeof dims === "string" && /^\d+,\d+$/.test(dims)) {
+            const [width, height] = dims.split(",").map(Number);
+            if (origin.col + width > 16384 || origin.row + height > 1048576)
+              return "=#SPILL!";
+            const cells = sheets[origin.sheet].cells;
+            for (let x = 0; x < width; x++) {
+              const col = letter(origin.col + x);
+              for (let y = x ? 0 : 1; y < height; y++) {
+                const value = cells[col + (origin.row + y + 1)];
+                if (value != null && value !== "") return "=#SPILL!";
+              }
+            }
+            output = "=HF.SPLITGRID(" + dims + "," + args;
+          }
+        } catch {
+          // Leave the original expression to return its own error.
+        }
       }
       if (name === "INDIRECT") {
         if (commas.length > 1) return "=#VALUE!";
@@ -167,10 +201,13 @@ export class DynamicReferences {
     if (
       typeof value === "string" &&
       value.startsWith("=") &&
-      /\bINDIRECT\s*\(/i.test(value)
-    )
-      this.entries.set(id, { address, source: value, bound: value });
-    else this.entries.delete(id);
+      /(?:\bINDIRECT|^=TEXTSPLIT)\s*\(/i.test(value)
+    ) {
+      // Defer unbounded results until all input and obstacle cells exist.
+      const bound = /^=TEXTSPLIT\s*\(/i.test(value) ? "=#VALUE!" : value;
+      this.entries.set(id, { address, source: value, bound });
+      return bound;
+    } else this.entries.delete(id);
   }
   refresh(h: HyperFormula, sheets, changes) {
     // Rebind only changed targets. Direct references then participate in

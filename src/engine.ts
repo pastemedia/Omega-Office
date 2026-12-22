@@ -1,3 +1,4 @@
+import "./textSplit";
 import "./recursiveLambda";
 import { functionScopes, isFunctionArray } from "./workbookFunctions";
 import { helpers } from "./arrayHelpers";
@@ -450,7 +451,7 @@ export function populate(
         scopes.sheets,
         sheets[addr.sheet].name.toUpperCase(),
       );
-    dynamic?.track(addr, value);
+    value = dynamic?.track(addr, value) ?? value;
     h.setCellContents(addr, value);
   };
   return h.batch(() =>
@@ -489,7 +490,7 @@ export function populate(
   );
 }
 export const arrayFormula =
-  /^=(MAP|BYROW|BYCOL|MAKEARRAY|SCAN|LET|LAMBDA|MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
+  /^=(TEXTSPLIT|MAP|BYROW|BYCOL|MAKEARRAY|SCAN|LET|LAMBDA|MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
 export function calculator() {
   let dynamic = new DynamicReferences();
   let h,

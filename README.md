@@ -1,4 +1,4 @@
-# Omega Office 0.107.0
+# Omega Office 0.108.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,14 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Split text into rows and columns in Omega Office 0.108
+
+In Sheets, put `Tags:Kraft:40/Labels:Gloss:80:Flat` in A1. Enter `=TEXTSPLIT(A1,":","/",FALSE,0,"Loose")` in B1. Each slash starts a row and each colon starts a column. The first row ends with “Loose” because the first order has no packing instruction.
+
+You can also use multiple separators, ignore empty fields and choose case-insensitive matching. Leave the output cells empty. If an entry blocks the result, move it and Sheets recalculates. XLSX export retains the formula and its calculated cells.
+
+Use TEXTSPLIT as the outer function for automatic resizing. Nested array results can have different dimensions from Excel. The calculation accepts up to 32,767 input characters, 128 delimiters per axis, 4,096 characters per escaped delimiter pattern and 100,000 output cells. Run `node tests/textSplit.mjs` for focused calculation checks.
 
 ## Writer table pagination in Omega Office 0.107
 

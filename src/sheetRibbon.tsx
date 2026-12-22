@@ -861,6 +861,7 @@ export function SheetRibbon(p) {
                     "NUMBERVALUE",
                     "TEXTBEFORE",
                     "TEXTAFTER",
+                    "TEXTSPLIT",
                     "DOLLAR",
                     "FIXED",
                     "LEFT",

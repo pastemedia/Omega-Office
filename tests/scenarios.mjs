@@ -1,3 +1,4 @@
+import { splitOrders } from "./splitOrders.mjs";
 import { keptRows } from "./keptRows.mjs";
 import { optionalPricing } from "./optionalPricing.mjs";
 import { functionScope } from "./functionScope.mjs";
@@ -49,6 +50,7 @@ export async function scenarios(p, dir, native = false) {
   await namedFunctions(p, dir, native);
   await functionScope(p, dir, native);
   await optionalPricing(p, dir, native);
+  await splitOrders(p, dir, native);
   await exitTiming(p, dir, native);
   await reportPackage(p, dir, native);
   await sheets27(p, dir, native);
