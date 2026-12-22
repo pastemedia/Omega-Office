@@ -1,4 +1,4 @@
-# Omega Office 0.141.0
+# Omega Office 0.142.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,12 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Sort and remove duplicates in Sheets VBA 0.142
+
+Open a **blank sheet** and select **Formulas → VBA worksheet macros → Import VBA source**. Choose [RankOrders.bas](docs/RankOrders.bas) and preview the changes. The sample writes six orders, sorts by stock, copies and customer, then keeps the largest run for each customer and stock combination. Apply it to see five orders totaling 1,300 copies. Undo restores the blank sheet.
+
+`Range.Sort` accepts up to three key columns, ascending or descending order, case sensitivity and numeric text options. `Range.RemoveDuplicates` accepts a single one-based column or an array of column numbers relative to the range. It keeps the first matching row, compacts the selection and clears the unused cells at the bottom. Use `Header:=xlYes` to preserve column labels. Sorting follows English text order. These operations support top-to-bottom ranges on the active sheet. Header guessing, horizontal sorting and custom sort lists are unsupported. Apply newly written formulas before using their calculated values as keys.
 
 ## Named spill ranges in Sheets 0.141
 

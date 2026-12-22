@@ -17,7 +17,7 @@ export function localFormula(value: unknown): asserts value is string {
 
 // Preserve spelling and whitespace. Quoted strings, numeric exponents,
 // dotted names and function calls like LOG10 must never move as cells.
-function relocate(value: string, dx: number, dy: number) {
+export function relocate(value: string, dx: number, dy: number) {
   localFormula(value);
   const token =
     /"(?:[^"]|"")*"|"|(?<![\p{L}\p{N}_.$\\])(?:\$?[a-z]{1,3}\$?[1-9]\d{0,6}|\$?[a-z]{1,3}\s*:\s*\$?[a-z]{1,3}|\$?[1-9]\d{0,6}\s*:\s*\$?[1-9]\d{0,6})(?![\p{L}\p{N}_.$\\]|\s*\()/giu;

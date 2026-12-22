@@ -1,3 +1,4 @@
+import { arrangeRows, rowConstants } from "./vbaRows";
 import { ApplicationError, worksheetCalls } from "./vbaFunctions";
 import { VbaDictionary } from "./vbaDictionary";
 import { VbaCollection } from "./vbaCollection";
@@ -46,6 +47,7 @@ export function executeMacro(source, s, values) {
   const cells = { ...s.cells },
     styles = { ...s.styles },
     formats = { ...s.formats },
+    extras = { ...s.extras },
     writes = new Set<string>();
   const clock = new Date();
   let budget = 25000;
@@ -363,6 +365,7 @@ export function executeMacro(source, s, values) {
           if (compareConstants.has(id)) return compareConstants.get(id);
           if (dateConstants.has(id)) return dateConstants.get(id);
           if (id === "nothing") return nothing;
+          if (rowConstants.has(id)) return rowConstants.get(id);
           if (findConstants.has(id)) return findConstants.get(id);
           if (id === "rows") return new Axis(1048576);
           if (id === "columns") return new Axis(COLUMNS);
@@ -598,7 +601,7 @@ export function executeMacro(source, s, values) {
       // Match statement methods only outside quoted VBA strings.
       const method = line
         .replace(/"(?:[^"]|"")*"/g, (text) => " ".repeat(text.length))
-        .match(/\.(Copy|FillDown|FillUp|FillLeft|FillRight)\b/i);
+        .match(/\.(Sort|RemoveDuplicates|Copy|FillDown|FillUp|FillLeft|FillRight)\b/i);
       if (method) {
         const target = line
           .slice(0, method.index)
@@ -608,6 +611,14 @@ export function executeMacro(source, s, values) {
         let args = line.slice(method.index + method[0].length).trim();
         if (args.startsWith("(") && args.endsWith(")"))
           args = args.slice(1, -1).trim();
+        if (operation === "sort" || operation === "removeduplicates") {
+          const src = target ? evaluate(target) : vars.get("@with")?.value;
+          arrangeRows(src, operation, args, {
+            s, cells, styles, formats, extras, values, read, writes,
+            changed, nav, spend, evaluate, scalar,
+          });
+          continue;
+        }
         if (operation === "copy") {
           args = args.replace(/^Destination\s*:=\s*/i, "");
           if (!args) throw Error("Supply a destination range for Copy");
@@ -977,7 +988,7 @@ export function executeMacro(source, s, values) {
   if (!writes.size) throw Error("No changes requested");
   return {
     keys: [...writes],
-    patch: { cells, styles, formats, macroSource: source },
+    patch: { cells, styles, formats, ...(s.extras ? { extras } : {}), macroSource: source },
   };
 }
 export function Macros({ s, values, change, notice }) {
@@ -992,7 +1003,7 @@ export function Macros({ s, values, change, notice }) {
       <p>
         Preview text you trust on the active sheet. Supports Range, Cells, Set,
         With, For Each, Offset, Resize, End, Find, FindNext, FindPrevious, Is
-        Nothing, Copy Destination, FillDown, FillUp, FillLeft, FillRight,
+        Nothing, Sort (up to three columns), RemoveDuplicates, Copy Destination, FillDown, FillUp, FillLeft, FillRight,
         Formula reads, Rows.Count, Columns.Count, IsEmpty, IsNumeric,
         two-dimensional Value and Value2 arrays, IsArray, LBound, UBound, Array,
         ReDim Preserve, Erase, WorksheetFunction totals, lookups, conditional
@@ -1100,6 +1111,7 @@ export function Macros({ s, values, change, notice }) {
               {k} · {String(s.cells[k] ?? "∅")} →{" "}
               {String(preview.patch.cells[k] ?? "∅")}{" "}
               {s.styles[k] !== preview.patch.styles[k] ||
+              s.extras?.[k] !== preview.patch.extras?.[k] ||
               s.formats?.[k] !== preview.patch.formats[k]
                 ? "· format"
                 : ""}

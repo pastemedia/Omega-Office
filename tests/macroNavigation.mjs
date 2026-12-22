@@ -1,3 +1,4 @@
+import {rowTests} from "./macroRows.mjs";
 import {worksheetTests} from "./macroWorksheet.mjs";
 import { dictionaryTests } from "./macroDictionary.mjs";
 import { collectionTests } from "./macroCollection.mjs";
@@ -13,6 +14,7 @@ const server = await createServer({
 try {
   const { executeMacro } = await server.ssrLoadModule("/src/macros.tsx");
   worksheetTests(executeMacro);
+  rowTests(executeMacro);
   searchTests(executeMacro);
   parameterTests(executeMacro);
   collectionTests(executeMacro);
