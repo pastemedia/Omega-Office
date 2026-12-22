@@ -1132,6 +1132,15 @@ export function SlideRibbon(p) {
                   );
                 })}
                 <input
+                  aria-label="Object name"
+                  title="For Morph, use the same unique name starting with !! on both slides"
+                  placeholder="Object name"
+                  maxLength={200}
+                  disabled={!item}
+                  value={item?.objectName || ""}
+                  onChange={(e) => patch({ objectName: e.target.value })}
+                />
+                <input
                   disabled={!item?.src}
                   aria-label="Image description"
                   value={item?.alt || ""}

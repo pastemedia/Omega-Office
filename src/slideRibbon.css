@@ -837,3 +837,8 @@ dialog.practiceModal {
 .prBand .prEffect[aria-pressed="true"] {
   background:var(--peach);box-shadow:inset 0 0 0 1px var(--accent);
 }
+.present [data-transition="Morph"] {animation:none}
+.prEffect i[data-fx="Morph"] {
+  background:radial-gradient(circle at 72% 48%,#126cad 0 26%,transparent 28%),
+             linear-gradient(35deg,#72c4ed 46%,#edf9ff 47%);
+}

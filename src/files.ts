@@ -1,3 +1,4 @@
+import { objectName } from "./morph";
 import { groupFormula } from "./groupFormula";
 import {needsSectionPdf,sectionPdf} from "./sectionPdf";
 import { expandTrim } from "./spillReferences";
@@ -229,6 +230,7 @@ async function readSlides(file: File) {
         underline: !!underline && underline !== "none",
         font: style.font || undefined,
         align: { ctr: "center", r: "right" }[style.align] || "left",
+        objectName: objectName(attr(tags(shape, "cNvPr")[0], "name")),
         alt: attr(tags(shape, "cNvPr")[0], "descr") || "",
         size: +style.attr("sz") * 0.01 || 32,
         color: style.textColor || "#182236",
@@ -2124,6 +2126,7 @@ export async function output(
         : { color: s.bg.replace("#", "") };
       for (let item of [...decoration(s), ...s.items]) {
         const opts = {
+            objectName: objectName(item.objectName) || undefined,
             rotate: item.rotate || 0,
             flipH: !!item.flipH,
             flipV: !!item.flipV,

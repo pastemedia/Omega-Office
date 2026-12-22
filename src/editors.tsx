@@ -1,3 +1,4 @@
+import {morph} from "./morph";
 import {advanced} from "./advancedTransitions";
 import {playAdvanced} from "./slideMotion";
 import { cssString, printNumber, firstIncrement } from "./folio";
@@ -2047,6 +2048,8 @@ export function SlideView({
   useLayoutEffect(() => {
     if (!motion || matchMedia("(prefers-reduced-motion: reduce)").matches)
       return;
+    if(effect==="Morph" && previous)
+      return morph(stage.current,stage.current.parentElement.querySelector<HTMLElement>(".prOutgoing"),previous,s,option);
     if(advanced.has(effect))return playAdvanced(stage.current,stage.current.parentElement.querySelector<HTMLElement>(".prOutgoing"),effect,option,s.speed??0.8);
     const animation = revealTiles(
       stage.current,
@@ -2108,7 +2111,7 @@ export function SlideView({
     });
   }, [motion, s, previous]);
   return (<>
-      {motion && advanced.has(effect) && previous && <SlideView s={previous} outgoing />}
+      {motion && (advanced.has(effect)||effect==="Morph") && previous && <SlideView s={previous} outgoing />}
     <div
       className={outgoing ? "prOutgoing" : "slide"}
       aria-hidden={outgoing||undefined}

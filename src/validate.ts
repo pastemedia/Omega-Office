@@ -446,6 +446,7 @@ export function validate(p) {
       valid(slide.artwork == null || Array.isArray(slide.artwork));
       for (let it of [...(slide.artwork ?? []), ...slide.items])
         valid(
+          (it.objectName == null || typeof it.objectName === "string") &&
           [it.duration, it.delay, it.hold, it.afterDuration].every(
             (v) => v == null || (Number.isFinite(v) && v >= 0),
           ) &&

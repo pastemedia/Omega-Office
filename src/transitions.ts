@@ -32,6 +32,7 @@ const effects = new Map([
 ]);
 export const transitions = [
   ...Array.from(effects.keys()).slice(0, -1),
+  "Morph",
   ...advanced.keys(),
   "Random",
 ];
@@ -46,6 +47,7 @@ const orientation = { horz: "Horizontal", vert: "Vertical" };
 const inOut = { in: "In", out: "Out" };
 const black = { "0": "Direct", "1": "Through black" };
 const choices = new Map<string, Record<string, string>>([
+  ["Morph", { byObject: "Objects", byWord: "Words", byChar: "Characters" }],
   ["Push", sides],
   ["Wipe", sides],
   ["Cover", { ...sides, ...corners }],
@@ -159,11 +161,16 @@ export function transitionStyle(name: string, option: string) {
 
 const omega = "https://github.com/pastemedia/Omega-Office/ns/slides";
 
+const p159 = "http://schemas.microsoft.com/office/powerpoint/2015/09/main";
+const isMorph = (node?: Element) =>
+  node?.namespaceURI === p159 && node.localName === "morph";
 const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 export function selectTransition(nodes: Element[]) {
   // An unknown newer choice must not hide a usable compatibility fallback.
   return (
-    nodes.find((n) => readAdvanced(n.firstElementChild)) ??
+    nodes.find(
+      (n) => isMorph(n.firstElementChild) || readAdvanced(n.firstElementChild),
+    ) ??
     nodes.find((n) => n.parentElement?.localName === "Fallback") ??
     nodes[0]
   );
@@ -191,6 +198,15 @@ export function readTransition(node?: Element) {
     transition,
     transitionOption: readOption(transition, node.firstElementChild),
     ...readAdvanced(node.firstElementChild),
+    ...(isMorph(node.firstElementChild)
+      ? {
+          transition: "Morph",
+          transitionOption: optionFor(
+            "Morph",
+            node.firstElementChild.getAttribute("option"),
+          ),
+        }
+      : {}),
     speed,
     advanceSeconds: advance >= 100 && advance <= 3600000 ? advance / 1000 : 0,
     advanceClick: !["0", "false"].includes(node.getAttribute("advClick")),
@@ -215,11 +231,14 @@ export function transitionXml(
   const timing =
     advance >= 100 && advance <= 3600000 ? ' advTm="' + advance + '"' : "";
   const click = advanceClick === false ? ' advClick="0"' : "";
-  const modern = advancedXml(transition, transitionOption);
+  const morph = transition === "Morph";
+  const modern = morph
+    ? `<p159:morph option="${optionFor("Morph", transitionOption)}"/>`
+    : advancedXml(transition, transitionOption);
   if (modern) {
     const start = `<p:transition spd="${spd}"${timing}${click}`;
     const end = sound + "</p:transition>";
-    return `<mc:AlternateContent xmlns:mc="${mc}" xmlns:p14="${p14}"><mc:Choice Requires="p14">${start} p14:dur="${ms}">${modern}${end}</mc:Choice><mc:Fallback>${start}><p:fade/>${end}</mc:Fallback></mc:AlternateContent>`;
+    return `<mc:AlternateContent xmlns:mc="${mc}" xmlns:p14="${p14}"><mc:Choice ${morph ? `xmlns:p159="${p159}" Requires="p159"` : 'Requires="p14"'}>${start} p14:dur="${ms}">${modern}${end}</mc:Choice><mc:Fallback>${start}><p:fade/>${end}</mc:Fallback></mc:AlternateContent>`;
   }
   return `<p:transition spd="${spd}"${timing}${click} xmlns:mc="${mc}" xmlns:p14="${p14}" ${extension} p14:dur="${ms}"><p:${effect}${optionXml(transition ?? "Fade", transitionOption)}/>${sound}</p:transition>`;
 }

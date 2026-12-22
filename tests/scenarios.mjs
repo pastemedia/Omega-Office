@@ -1,3 +1,4 @@
+import { morphSlides } from "./morphSlides.mjs";
 import { filterReport } from "./filterReport.mjs";
 import { groupLevels } from "./groupLevels.mjs";
 import { groupReport } from "./groupReport.mjs";
@@ -74,6 +75,7 @@ export async function scenarios(p, dir, native = false) {
   await filterReport(p,dir,native);
   await pivotReport(p,dir,native);
   await modernTransitions(p,dir,native);
+  await morphSlides(p,dir,native);
   await sheets27(p, dir, native);
   await writer32(p, dir, native);
   await writer25(p, dir, native);

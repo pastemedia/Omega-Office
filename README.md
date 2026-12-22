@@ -1,4 +1,4 @@
-# Omega Office 0.132.0
+# Omega Office 0.133.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,14 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Morph in Slides 0.133
+
+Duplicate a slide, move or resize an object on the copy, then choose **Transitions → Morph → Preview**. The destination slide controls the duration. Under **Effect options**, choose Objects, Words or Characters. For a word swap, try “Paper and Ink” on the first slide and “Ink and Paper” on the second.
+
+When several objects look alike, select one and set **Review → Object name** to a unique name beginning with two exclamation marks, such as `!!press`. Give its counterpart on the next slide the same name. Slides matches names within the same object type before comparing content and layer order. Use one occurrence of each name per slide.
+
+PPTX export includes the PowerPoint Morph option, duration, advance settings and a fade fallback for older viewers. The older Move effect keeps its original behavior. Omega playback approximates PowerPoint. It matches text within paired boxes and uses whole objects for rotated or flipped text, long passages or text beyond a 600-segment budget per transition. Fonts, complex scripts, media and changing shapes can render differently. Reduced motion skips the animation.
 
 ## DAX report filters in Sheets 0.132
 
