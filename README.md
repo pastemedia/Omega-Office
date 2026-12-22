@@ -1,4 +1,4 @@
-# Omega Office 0.126.0
+# Omega Office 0.127.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,14 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Section page counts in Writer 0.127
+
+Open **Word tools → Pagination** and enable **Include section page count**. A three-page chapter that restarts at 1 shows 1 / 3 on its opening page. Enable **Include page count** as well to show the document total, for example 1 / 3 · 6 total. The page label follows the numbering format and restart settings. Section and document lengths count physical pages.
+
+First and even pages have separate settings. In **Word tools → Sections**, unlink a footer to give it its own settings. Linked footers recalculate the count in each new section. Writer reads and writes live PAGE, SECTIONPAGES and NUMPAGES fields in DOCX. The editor normalizes field order and separators.
+
+For PDF, choose **Book layout → Export book PDF**. The standard print path omits section counts. For reliable counts use page-starting sections. When a continuous section shares a physical page, Book layout assigns that page to the section that started it. Booklet padding added for printing does not change the document total.
 
 ## First pages of chapters in Writer 0.126
 

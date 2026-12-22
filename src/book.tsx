@@ -1,4 +1,4 @@
-import { sectionFields, folioText } from "./folio";
+import { sectionFields, folioText, folioLabel } from "./folio";
 import { folioFormat, folioStart } from "./folio";
 import { hasTwoLines, inlineContent } from "./inlineFlow";
 import { addLocators } from "./referenceLists";
@@ -274,6 +274,9 @@ export function Book({ data, update, close, name, notice }) {
             firstFooter: data.firstFooter,
             firstNumbers: data.firstNumbers,
             firstPageCount: data.firstPageCount,
+            firstSectionCount: data.firstSectionCount,
+            sectionCount: data.sectionCount,
+            evenSectionCount: data.evenSectionCount,
             titlePage: data.titlePage,
           };
         const openings = new Set<number>([0]);
@@ -751,6 +754,11 @@ export function Book({ data, update, close, name, notice }) {
         }
         const last = Math.max(0, ...(opts.boxes ?? []).map((b) => b.page));
         while (count < last) page();
+        // Count physical leaves, including unnumbered section openings. Use
+        // the section object as identity even when all its footers are linked.
+        const lengths = new Map<object, number>();
+        for (const part of pageText)
+          lengths.set(part, (lengths.get(part) ?? 0) + 1);
         // The total is known only after flowing text and adding any blank leaves.
         host
           .querySelectorAll(".leaf")
@@ -762,10 +770,14 @@ export function Book({ data, update, close, name, notice }) {
                 section.firstHeader || "";
               footer.textContent = [
                 section.firstFooter,
-                section.firstNumbers
-                  ? leaf.dataset.folio +
-                    (section.firstPageCount ? " / " + count : "")
-                  : "",
+                folioLabel(
+                  leaf.dataset.folio,
+                  section.firstNumbers,
+                  section.firstPageCount,
+                  section.firstSectionCount,
+                  lengths.get(section),
+                  count,
+                ),
               ]
                 .filter(Boolean)
                 .join("   ·   ");
@@ -785,7 +797,14 @@ export function Book({ data, update, close, name, notice }) {
               even
                 ? (section.evenFooter ?? data.evenFooter)
                 : (section.footer ?? data.footer),
-              show ? leaf.dataset.folio + (total ? " / " + count : "") : "",
+              folioLabel(
+                leaf.dataset.folio,
+                show,
+                total,
+                even ? section.evenSectionCount : section.sectionCount,
+                lengths.get(section),
+                count,
+              ),
             ]
               .filter(Boolean)
               .join("   ·   ");

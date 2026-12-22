@@ -408,12 +408,15 @@ export async function openFile(file: File, retainModel?: (original:File)=>void) 
           if (type === "default") {
             fields.numbers = footer.numbers;
             fields.pageCount = footer.pageCount;
+            fields.sectionCount = footer.sectionCount;
           } else if(type==="first"){
             fields.firstNumbers=footer.numbers;
             fields.firstPageCount=footer.pageCount;
+            fields.firstSectionCount=footer.sectionCount;
           } else if (type === "even") {
             fields.evenNumbers = footer.numbers;
             fields.evenPageCount = footer.pageCount;
+            fields.evenSectionCount = footer.sectionCount;
           }
           return footer.footer;
         }
@@ -461,7 +464,7 @@ export async function openFile(file: File, retainModel?: (original:File)=>void) 
       for (const section of sectionNodes.slice(1)) {
         const attrs: Record<string, string> = {};
         if(hasTitle(section))attrs.titlePage="true";
-        for (const [name, key, , numbers, total] of runningParts) {
+        for (const [name, key, , numbers, total, local] of runningParts) {
           const even = name.startsWith("even");
           if (even && !layout.evenAndOddHeaders) continue;
           const fields = {};
@@ -476,6 +479,7 @@ export async function openFile(file: File, retainModel?: (original:File)=>void) 
           if (numbers) {
             attrs[numbers] = String(!!fields[numbers]);
             attrs[total] = String(!!fields[total]);
+            attrs[local] = String(!!fields[local]);
           }
         }
         sectionText.push(attrs);
@@ -1477,7 +1481,7 @@ export async function word(d: any, reviewer = "") {
   const art = d.watermark
     ? new Uint8Array(await (await fetch(stamp(d.watermark))).arrayBuffer())
     : null;
-  const footer = (text, numbers, total) =>
+  const footer = (text, numbers, total, local) =>
     new D.Footer({
       children: [
         new D.Paragraph({
@@ -1486,13 +1490,13 @@ export async function word(d: any, reviewer = "") {
             new D.TextRun({
               children: [
                 text || "",
-                ...(numbers
-                  ? [
-                      "  ",
-                      D.PageNumber.CURRENT,
-                      ...(total ? [" / ", D.PageNumber.TOTAL_PAGES] : []),
-                    ]
-                  : []),
+                ...(numbers || local || total ? ["  "] : []),
+                ...(numbers ? [D.PageNumber.CURRENT] : []),
+                ...(numbers && (local || total) ? [" / "] : []),
+                ...(local ? [D.PageNumber.TOTAL_PAGES_IN_SECTION] : []),
+                ...(local && total ? [" · "] : []),
+                ...(total ? [D.PageNumber.TOTAL_PAGES] : []),
+                ...(local && total ? [" total"] : []),
               ],
             }),
           ],
@@ -1749,13 +1753,14 @@ export async function word(d: any, reviewer = "") {
           },
           footers: i
             ? {
-                first:ds.sectionFirstFooter!==undefined?footer(ds.sectionFirstFooter,ds.firstNumbers==="true",ds.firstPageCount==="true"):undefined,
+                first:ds.sectionFirstFooter!==undefined?footer(ds.sectionFirstFooter,ds.firstNumbers==="true",ds.firstPageCount==="true",ds.firstSectionCount==="true"):undefined,
                 default:
                   ds.sectionFooter !== undefined
                     ? footer(
                         ds.sectionFooter,
                         ds.numbers === "true",
                         ds.pageCount === "true",
+                        ds.sectionCount === "true",
                       )
                     : undefined,
                 even:
@@ -1764,15 +1769,16 @@ export async function word(d: any, reviewer = "") {
                         ds.sectionEvenFooter,
                         ds.evenNumbers === "true",
                         ds.evenPageCount === "true",
+                        ds.evenSectionCount === "true",
                       )
                     : undefined,
               }
-            : d.numbers || d.footer || d.titlePage || d.firstFooter!=null || d.evenAndOddHeaders
+            : d.numbers || d.pageCount || d.sectionCount || d.footer || d.titlePage || d.firstFooter!=null || d.evenAndOddHeaders
               ? {
-                  first: d.titlePage||d.firstFooter!=null?footer(d.firstFooter,d.firstNumbers,d.firstPageCount):undefined,
-                  default: footer(d.footer, d.numbers, d.pageCount),
+                  first: d.titlePage||d.firstFooter!=null?footer(d.firstFooter,d.firstNumbers,d.firstPageCount,d.firstSectionCount):undefined,
+                  default: footer(d.footer, d.numbers, d.pageCount,d.sectionCount),
                   even: d.evenAndOddHeaders
-                    ? footer(d.evenFooter, d.evenNumbers, d.evenPageCount)
+                    ? footer(d.evenFooter, d.evenNumbers, d.evenPageCount,d.evenSectionCount)
                     : undefined,
                 }
               : undefined,

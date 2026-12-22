@@ -267,7 +267,7 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
                 Continuous sections may share a page.
               </small>
             )}
-            {runningParts.map(([name, key, caption, numbers, total]) => {
+            {runningParts.map(([name, key, caption, numbers, total, local]) => {
               if (name.startsWith("first") && hr.dataset.titlePage !== "true")
                 return null;
               if (name.startsWith("even") && !data.evenAndOddHeaders)
@@ -285,7 +285,7 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
                       aria-label={title + " link to previous"}
                       checked={linked}
                       onChange={(e) => {
-                        for (const prop of [key, numbers, total]) {
+                        for (const prop of [key, numbers, total, local]) {
                           if (!prop) continue;
                           if (e.target.checked) delete ds[prop];
                           else
@@ -318,7 +318,8 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
                           checked={ds[numbers] === "true"}
                           onChange={(e) => {
                             ds[numbers] = String(e.target.checked);
-                            if (!e.target.checked) ds[total] = "false";
+                            if (!e.target.checked)
+                              ds[total] = ds[local] = "false";
                             sync();
                           }}
                         />
@@ -336,6 +337,24 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
                           }}
                         />
                       </label>
+                      <label>
+                        Include section page count
+                        <input
+                          type="checkbox"
+                          aria-label={title + " section page count"}
+                          checked={ds[local] === "true"}
+                          onChange={(e) => {
+                            ds[local] = String(e.target.checked);
+                            if (e.target.checked) ds[numbers] = "true";
+                            sync();
+                          }}
+                        />
+                      </label>
+                      {ds[local] === "true" && (
+                        <small>
+                          Use Book layout to include section counts in PDF.
+                        </small>
+                      )}
                     </>
                   )}
                 </div>

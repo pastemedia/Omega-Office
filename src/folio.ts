@@ -53,17 +53,21 @@ export function firstIncrement(data, seeds: string[] = []) {
     : "";
 }
 
-// A field instruction can span several runs. Cached PAGE and NUMPAGES
+// A field instruction can span several runs. Cached PAGE, SECTIONPAGES and NUMPAGES
 // results between separate and end belong to the old document layout.
 export function readFooter(doc: Document) {
   const stack: { code: string; result: boolean; generated: boolean }[] = [];
   let numbers = false,
     pageCount = false,
+    sectionCount = false,
     text = "",
     suppress = 0;
   function field(code: string) {
-    const kind = /^\s*(PAGE|NUMPAGES)\b/i.exec(code)?.[1].toUpperCase();
+    const kind = /^\s*(PAGE|NUMPAGES|SECTIONPAGES)\b/i
+      .exec(code)?.[1]
+      .toUpperCase();
     if (kind === "PAGE") numbers = true;
+    if (kind === "SECTIONPAGES") sectionCount = true;
     if (kind === "NUMPAGES") pageCount = true;
     return !!kind;
   }
@@ -94,12 +98,20 @@ export function readFooter(doc: Document) {
   return {
     numbers,
     pageCount,
-    footer: text.replace(numbers && pageCount ? /\s*\/\s*$/ : /\s+$/, ""),
+    sectionCount,
+    footer: text.replace(
+      numbers && sectionCount && pageCount
+        ? /\s*\/\s*·\s*total\s*$/i
+        : numbers && (pageCount || sectionCount)
+          ? /\s*\/\s*$/
+          : /\s+$/,
+      "",
+    ),
   };
 }
 
 // Absence links a part to its predecessor. An empty string explicitly
-// suppresses inherited text. A footer owns its PAGE and NUMPAGES fields.
+// suppresses inherited text. A footer owns its PAGE, SECTIONPAGES and NUMPAGES fields.
 export const runningParts = [
   ["firstHeader", "sectionFirstHeader", "first header"],
   [
@@ -108,9 +120,10 @@ export const runningParts = [
     "first footer",
     "firstNumbers",
     "firstPageCount",
+    "firstSectionCount",
   ],
   ["header", "running", "header"],
-  ["footer", "sectionFooter", "footer", "numbers", "pageCount"],
+  ["footer", "sectionFooter", "footer", "numbers", "pageCount", "sectionCount"],
   ["evenHeader", "runningEven", "even header"],
   [
     "evenFooter",
@@ -118,18 +131,20 @@ export const runningParts = [
     "even footer",
     "evenNumbers",
     "evenPageCount",
+    "evenSectionCount",
   ],
 ] as const;
 export function sectionFields(previous, ds: DOMStringMap) {
   // First-page parts can link across a section that does not display them.
   // The title-page switch itself belongs only to the current section.
   const fields = { ...previous, titlePage: ds.titlePage === "true" };
-  for (const [name, key, , numbers, total] of runningParts) {
+  for (const [name, key, , numbers, total, local] of runningParts) {
     if (ds[key] === undefined) continue;
     fields[name] = ds[key];
     if (numbers) {
       fields[numbers] = ds[numbers] === "true";
-      fields[total] = fields[numbers] && ds[total] === "true";
+      fields[total] = ds[total] === "true";
+      fields[local] = ds[local] === "true";
     }
   }
   return fields;
@@ -255,4 +270,23 @@ export function openingMargins(
       number +
       "}",
   };
+}
+
+// Section length is independent of the printed page number and its format.
+export function folioLabel(
+  page: string,
+  show: boolean,
+  documentTotal: boolean,
+  sectionTotal: boolean,
+  length: number,
+  count: number,
+) {
+  const parts = [];
+  if (show) parts.push(page);
+  if (sectionTotal) parts.push(String(length));
+  if (documentTotal && !sectionTotal) parts.push(String(count));
+  return (
+    parts.join(" / ") +
+    (documentTotal && sectionTotal ? " · " + count + " total" : "")
+  );
 }

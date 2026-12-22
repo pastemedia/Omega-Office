@@ -567,6 +567,10 @@ export function WordTools({
               );
             })}
           <h3>Page numbering</h3>
+          <small>
+            Section counts appear in DOCX and Book layout. For PDF with section
+            counts, use Export book PDF.
+          </small>
           <label>
             Page numbers
             <input
@@ -575,6 +579,7 @@ export function WordTools({
               onChange={(e) =>
                 patch({
                   numbers: e.target.checked,
+                  sectionCount: e.target.checked && !!data.sectionCount,
                   pageCount: e.target.checked && data.pageCount,
                 })
               }
@@ -587,6 +592,17 @@ export function WordTools({
               checked={!!data.pageCount}
               onChange={(e) =>
                 patch({ pageCount: e.target.checked, numbers: true })
+              }
+            />
+          </label>
+          <label>
+            Include section page count
+            <input
+              type="checkbox"
+              aria-label="Include section page count"
+              checked={!!data.sectionCount}
+              onChange={(e) =>
+                patch({ sectionCount: e.target.checked, numbers: true })
               }
             />
           </label>
@@ -610,6 +626,8 @@ export function WordTools({
                   evenFooter: data.evenFooter ?? data.footer ?? "",
                   evenNumbers: data.evenNumbers ?? !!data.numbers,
                   evenPageCount: data.evenPageCount ?? !!data.pageCount,
+                  evenSectionCount:
+                    data.evenSectionCount ?? !!data.sectionCount,
                 })
               }
             />
@@ -639,6 +657,8 @@ export function WordTools({
                   onChange={(e) =>
                     patch({
                       evenNumbers: e.target.checked,
+                      evenSectionCount:
+                        e.target.checked && !!data.evenSectionCount,
                       evenPageCount: e.target.checked && data.evenPageCount,
                     })
                   }
@@ -652,6 +672,20 @@ export function WordTools({
                   onChange={(e) =>
                     patch({
                       evenPageCount: e.target.checked,
+                      evenNumbers: true,
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Include even section page count
+                <input
+                  type="checkbox"
+                  aria-label="Include even section page count"
+                  checked={!!data.evenSectionCount}
+                  onChange={(e) =>
+                    patch({
+                      evenSectionCount: e.target.checked,
                       evenNumbers: true,
                     })
                   }
@@ -680,6 +714,8 @@ export function WordTools({
                   onChange={(e) =>
                     patch({
                       firstNumbers: e.target.checked,
+                      firstSectionCount:
+                        e.target.checked && !!data.firstSectionCount,
                       firstPageCount: e.target.checked && !!data.firstPageCount,
                     })
                   }
@@ -695,6 +731,20 @@ export function WordTools({
                     patch({
                       firstNumbers: true,
                       firstPageCount: e.target.checked,
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Include first section page count
+                <input
+                  type="checkbox"
+                  aria-label="Include first section page count"
+                  checked={!!data.firstSectionCount}
+                  onChange={(e) =>
+                    patch({
+                      firstSectionCount: e.target.checked,
+                      firstNumbers: true,
                     })
                   }
                 />
