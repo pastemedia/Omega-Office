@@ -1,3 +1,4 @@
+import { measuringSections, sectionMargins } from "./sectionPdf";
 import { sectionFields, marginContent, openingMargins } from "./folio";
 import { folioStart, folioFormat, printNumber, firstIncrement } from "./folio";
 import { flowColumns } from "./columnFlow";
@@ -64,7 +65,8 @@ export function usePrintSections(el, data, book) {
       const root = el.current;
       if (
         !root ||
-        (!(data.columns > 1) &&
+        (!measuringSections() &&
+          !(data.columns > 1) &&
           !root.querySelector(
             ":scope > hr[data-section],:scope > hr[data-column-break]",
           ))
@@ -84,6 +86,15 @@ export function usePrintSections(el, data, book) {
       let fields = data;
       let counter = "page",
         format = data.pageFormat;
+      const chapters = [
+        {
+          part,
+          fields,
+          name: last,
+          restart: folioStart(data.pageStart) ?? 1,
+          format,
+        },
+      ];
       const seeds: string[] = [];
       function finish() {
         if (widths && !continuous && !part.querySelector("hr")) {
@@ -166,6 +177,7 @@ export function usePrintSections(el, data, book) {
             seeds.push(counter + " " + (restart - 1));
           }
           format = folioFormat(node.dataset.numberFormat) ?? format;
+          chapters.push({ part, fields, name: last, restart, format });
           const leaf = "omegaLeaf" + id;
           const increments = [counter === "page" ? "" : counter + " 1"];
           if (fields.titlePage) {
@@ -227,6 +239,13 @@ export function usePrintSections(el, data, book) {
       finish();
       if (seeds.length)
         style.textContent += firstIncrement({ ...data, numbers: true }, seeds);
+      if (measuringSections()) {
+        style.textContent += firstIncrement(
+          { numbers: true, pageStart: 1 },
+          seeds,
+        );
+        style.textContent += sectionMargins(root, chapters);
+      }
       root.classList.add("screenManuscript");
       // Append after the default Writer @page declaration in the body.
       document.body.append(style);

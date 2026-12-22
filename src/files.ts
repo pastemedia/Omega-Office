@@ -1,3 +1,4 @@
+import {needsSectionPdf,sectionPdf} from "./sectionPdf";
 import { expandTrim } from "./spillReferences";
 import { spillSyntax } from "./spillReferences";
 import { runningParts, folioFormat, folioStart, readFooter } from "./folio";
@@ -2186,7 +2187,10 @@ export async function output(
     b = await archive.generateAsync({ type: "blob", compression: "DEFLATE" });
   } else if (ext === "pdf") {
     if (!window.office) return window.print();
-    return window.office.save(p.name + ".pdf", null);
+    const bytes = p.type === 0 && window.office.printBytes && needsSectionPdf(d)
+      ? await sectionPdf(() => window.office.printBytes())
+      : null;
+    return window.office.save(p.name + ".pdf", bytes);
   } else throw Error("Unknown format");
   return download(p.name + "." + ext, b);
 }

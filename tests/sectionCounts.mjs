@@ -156,6 +156,85 @@ export async function sectionCounts(p, dir, native) {
   assert.equal(await label("Section 2 footer").inputValue(), "Press");
   assert.ok(await label("Section 2 footer section page count").isChecked());
   await close();
+  await p.evaluate(() => {
+    window.chapterLabels = [];
+    window.chapterListener = () => {
+      const rule = Array.from(document.querySelectorAll("style"))
+        .map((sheet) => sheet.textContent)
+        .join("")
+        .match(/@counter-style omegaPdfLabels\{[^}]*symbols:([^;]+)/);
+      if (rule)
+        window.chapterLabels.push(
+          Array.from(rule[1].matchAll(/"([^"]*)"/g), (m) =>
+            m[1].replace(/\\([a-f0-9]+) /g, (_, hex) =>
+              String.fromCodePoint(parseInt(hex, 16)),
+            ),
+          ),
+        );
+    };
+  });
+  async function desktopPdf(count) {
+    await p.evaluate(() => {
+      window.removeEventListener("beforeprint", window.chapterListener);
+      window.addEventListener("beforeprint", window.chapterListener);
+    });
+    const file = path.join(dir, name + ".pdf");
+    if (!native) {
+      await p.evaluate(() => {
+        window.office = {
+          printBytes: async () =>
+            new Uint8Array(await window.measureChapterPdf()),
+          save: async (name, bytes) =>
+            window.saveChapterPdf(name, Array.from(bytes)),
+        };
+      });
+    }
+    try {
+      await click("Export");
+      await click("PDF");
+      for (let i = 0; i < 160 && !fs.existsSync(file); i++) await delay(100);
+      const doc = await PDFDocument.load(fs.readFileSync(file));
+      assert.equal(doc.getPageCount(), count);
+      assert.ok(doc.getPages().every((page) => !page.node.Annots()?.size()));
+      const labels = await p.evaluate(() => window.chapterLabels.splice(0));
+      assert.deepEqual(labels, [
+        [
+          `i / 2 · ${count} total`,
+          "ii / 2",
+          `1 / 3 · ${count} total`,
+          "2 / 3",
+          `3 / 3 · ${count} total`,
+          ...(count === 6 ? ["1 / 1"] : ["1 / 2", "2 / 2 · 7 total"]),
+        ],
+      ]);
+      fs.renameSync(
+        file,
+        path.join(dir, count === 7 ? "Reflow.pdf" : "Original.pdf"),
+      );
+    } finally {
+      if (!native) await p.evaluate(() => delete window.office);
+    }
+  }
+  if (!native) {
+    await p.exposeFunction("measureChapterPdf", async () =>
+      Array.from(
+        await p.pdf({
+          preferCSSPageSize: true,
+          printBackground: true,
+          tagged: true,
+        }),
+      ),
+    );
+    await p.exposeFunction("saveChapterPdf", (filename, bytes) => {
+      fs.writeFileSync(
+        path.join(dir, path.basename(filename)),
+        Buffer.from(bytes),
+      );
+      return true;
+    });
+  }
+  await desktopPdf(6);
+
   await click("Book layout");
   await p.waitForFunction(
     () => document.querySelector(".book .primary")?.disabled === false,
@@ -194,6 +273,13 @@ export async function sectionCounts(p, dir, native) {
     .getByRole("button", { name: "On", exact: true })
     .click();
   await close();
+  await desktopPdf(7);
+  await p.evaluate(() => {
+    window.removeEventListener("beforeprint", window.chapterListener);
+    delete window.chapterLabels;
+    delete window.chapterListener;
+  });
+  fs.renameSync(path.join(dir, "Original.pdf"), path.join(dir, name + ".pdf"));
   await click("Book layout");
   await p.waitForFunction(
     () => document.querySelector(".book .primary")?.disabled === false,
@@ -215,6 +301,6 @@ export async function sectionCounts(p, dir, native) {
   await click("← Editor");
   await home();
   console.log(
-    "Live SECTIONPAGES, split instructions, cached results, linked footers, mixed totals, Roman numbering and six-page book PDF passed",
+    "Live SECTIONPAGES, split instructions, cached results, linked footers, mixed totals, Roman numbering, six-page book PDF and standard PDF reflow from six to seven pages passed",
   );
 }

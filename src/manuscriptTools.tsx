@@ -352,7 +352,7 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
                       </label>
                       {ds[local] === "true" && (
                         <small>
-                          Use Book layout to include section counts in PDF.
+                          Use desktop PDF export or Book layout for section counts.
                         </small>
                       )}
                     </>

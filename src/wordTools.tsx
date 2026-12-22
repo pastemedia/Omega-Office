@@ -568,8 +568,7 @@ export function WordTools({
             })}
           <h3>Page numbering</h3>
           <small>
-            Section counts appear in DOCX and Book layout. For PDF with section
-            counts, use Export book PDF.
+            Section totals appear in DOCX, desktop PDF export and Book layout.
           </small>
           <label>
             Page numbers

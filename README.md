@@ -1,4 +1,4 @@
-# Omega Office 0.127.0
+# Omega Office 0.128.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -29,13 +29,15 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
-## Section page counts in Writer 0.127
+## Section page counts in Writer 0.128
 
 Open **Word tools → Pagination** and enable **Include section page count**. A three-page chapter that restarts at 1 shows 1 / 3 on its opening page. Enable **Include page count** as well to show the document total, for example 1 / 3 · 6 total. The page label follows the numbering format and restart settings. Section and document lengths count physical pages.
 
 First and even pages have separate settings. In **Word tools → Sections**, unlink a footer to give it its own settings. Linked footers recalculate the count in each new section. Writer reads and writes live PAGE, SECTIONPAGES and NUMPAGES fields in DOCX. The editor normalizes field order and separators.
 
-For PDF, choose **Book layout → Export book PDF**. The standard print path omits section counts. For reliable counts use page-starting sections. When a continuous section shares a physical page, Book layout assigns that page to the section that started it. Booklet padding added for printing does not change the document total.
+In the Windows app, choose **Export → PDF** to use your regular paper sizes and margins. Writer measures the pages locally and prints again with the chapter totals. If the document changes during measurement or Writer cannot identify a section boundary, it stops before saving. Wait for images and fonts to load, then retry or use **Book layout → Export book PDF**.
+
+Use page-starting sections for independent counts. Standard desktop PDF export treats continuous sections as part of the current chapter. Browser and system print dialogs omit section totals. When a continuous section shares a physical page, Book layout assigns that page to the section that started it. Booklet padding added for printing does not change the document total.
 
 ## First pages of chapters in Writer 0.126
 
