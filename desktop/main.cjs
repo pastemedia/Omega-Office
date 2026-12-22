@@ -332,15 +332,17 @@ ipcMain.handle(
           : path.join(__dirname, "../vendor/ffmpeg.exe")
         : "ffmpeg",
       args,
-      { windowsHide: true },
+      { windowsHide: true, stdio: ["pipe", "ignore", "pipe"] },
     );
     let error = "";
     proc.stderr.on("data", (b) => (error = (error + b).slice(-800)));
     proc.stdin.on("error", () => {});
     const done = new Promise((resolve) => {
       proc.on("error", (e) => resolve(e.message));
-      proc.on("close", (code) =>
-        resolve(code ? error || "Encoder stopped" : ""),
+      // The output file belongs to FFmpeg. Once it exits successfully we
+      // can read the file without waiting for Windows pipe cleanup.
+      proc.once("exit", (code) =>
+        resolve(code === 0 ? "" : error || "Encoder stopped"),
       );
     });
     job = { dir, proc, done, dest, out };
@@ -361,7 +363,11 @@ ipcMain.handle("end", async (_, cancel) => {
   try {
     if (cancel) proc.kill();
     else proc.stdin.end();
+    const pending = setTimeout(() => {
+      console.warn("Waiting for FFmpeg exit", proc.exitCode, proc.stdin.writableFinished);
+    }, 15000);
     const error = await done;
+    clearTimeout(pending);
     if (!cancel) {
       if (error) throw Error(error);
       await atomicSave(dest, null, out);

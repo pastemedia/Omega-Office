@@ -298,6 +298,7 @@ await run(async (p, app) => {
       const file = path.join(tmpdir(), name, "out.mp4");
       if (existsSync(file)) console.log("MP4 staging bytes", statSync(file).size);
     }
+    console.log("FFmpeg processes", execFileSync("tasklist.exe", ["/fi", "imagename eq ffmpeg.exe", "/nh"], {encoding:"utf8"}));
     console.log("MP4 destination files", readdirSync(profile).filter(n => /mp4|\.tmp$/i.test(n)));
     throw error;
   }
