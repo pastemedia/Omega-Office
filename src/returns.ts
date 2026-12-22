@@ -4,6 +4,7 @@ export function internalReturn(
   values: number[],
   periods: number[],
   guess: number,
+  spend?: (cost: number) => void,
 ): number | null {
   if (!Number.isFinite(guess) || guess <= -1 || values.length < 2) return null;
   let positive = false,
@@ -23,6 +24,7 @@ export function internalReturn(
   if (!positive || !negative || minTime === maxTime) return null;
   const scaled = values.map((v) => v / max);
   const npv = (x: number) => {
+    spend?.(scaled.length);
     let total = 0,
       slope = 0,
       scale = 0;

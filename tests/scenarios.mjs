@@ -1,3 +1,4 @@
+import { cashReport } from "./cashReport.mjs";
 import { trimOrders } from "./trimOrders.mjs";
 import { modernTransitions } from "./modernTransitions.mjs";
 import { stockReport } from "./stockReport.mjs";
@@ -60,6 +61,7 @@ export async function scenarios(p, dir, native = false) {
   await exitTiming(p, dir, native);
   await reportPackage(p, dir, native);
   await stockReport(p,dir,native);
+  await cashReport(p,dir,native);
   await modernTransitions(p,dir,native);
   await sheets27(p, dir, native);
   await writer32(p, dir, native);

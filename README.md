@@ -1,4 +1,4 @@
-# Omega Office 0.115.0
+# Omega Office 0.116.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,21 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Investment and loan reports in Omega Office 0.116
+
+In Sheets, create a source named **Flows** with columns **Day**, **Project** and **Amount**. Enter investments as negative amounts and receipts as positive amounts. Use date serials or ISO dates without times. In **Data → Data model**, group by Project and enter these measures.
+
+```text
+Return pct = ROUND(100 * XIRR(Flows, [Amount], [Day], 0.1, BLANK()), 2)
+NPV at 10 pct = ROUND(XNPV(Flows, [Amount], [Day], 0.1), 2)
+```
+
+For a 10,000 investment on 1 January 2025 and receipts of 5,500 and 6,050 on the next two anniversaries, the annualized return is 10% and the present value net of investment is zero. The total row recalculates over all cash flows. Use **XLSX with Omega reports** to retain editable report definitions in Omega. Other readers see the saved worksheet values.
+
+XNPV discounts to the earliest transaction using a 365-day year. The evaluator skips blank amounts and combines same-day payments. XIRR needs both positive and negative net flows on different dates. Cash flows with multiple sign changes can have multiple solutions. The guess guides the search, and the optional final argument supplies a fallback when no solution is found.
+
+For loans, use **NPER** to estimate the number of payments, **IPMT** and **PPMT** to split a payment, and **CUMIPMT** and **CUMPRINC** to total a period range. Use matching rates and periods, such as `IPMT(0.12/12, 1, 36, 5000)` for the first month’s interest. Payment timing is 0 for end or 1 for beginning. **EFFECT** and **NOMINAL** convert between effective and nominal annual rates.
 
 ## VBA collections in Omega Office 0.115
 

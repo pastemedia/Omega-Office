@@ -178,6 +178,13 @@ export function compileExpression(
           tokens[i] === ","
         )
           args.push(() => null);
+        else if (
+          !scalar &&
+          tokens[i] === "," &&
+          ((/^(XIRR|NPER)$/i.test(t) && args.length === 3) ||
+            (/^(IPMT|PPMT)$/i.test(t) && args.length === 4))
+        )
+          args.push(() => undefined);
         else if (userCall && tokens[i + 1] === ":" && tokens[i + 2] === "=") {
           const label = tokens[i].toLowerCase();
           i += 3;

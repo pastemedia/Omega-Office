@@ -1,3 +1,4 @@
+import { datedFlow, finance, financeNames } from "./daxFinance";
 import { lookupFunctions } from "./daxLookup";
 import { modelCells } from "./modelCatalog";
 import { periodNames, periodBounds, dateIndex } from "./daxPeriods";
@@ -826,6 +827,10 @@ export function report(data, values, cfg) {
                     ? lo
                     : hi;
           }
+          if (params && (fn === "XIRR" || fn === "XNPV")) {
+            if (row) throw Error("Use cash flow measures outside row expressions");
+            return datedFlow(fn, params, resolve, forRow, spend);
+          }
           if (fn === "DATEDIFF" && params?.length === 3) {
             const [start, end, interval] = params;
             return calendar(
@@ -869,6 +874,7 @@ export function report(data, values, cfg) {
               );
             return row ? row[col] : { col };
           }
+          if (financeNames.has(name)) return finance(name, args);
           if (calendarNames.has(name))
             return calendar(name, args.map(scalarDate), spend);
           if (["TRUE", "FALSE"].includes(name) && !args.length)
