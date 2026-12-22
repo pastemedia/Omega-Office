@@ -1,4 +1,4 @@
-# Omega Office 0.128.0
+# Omega Office 0.129.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,22 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Live summaries in Sheets 0.129
+
+With product names in column A, shifts in B, copies in C and headings in row 2, enter either formula in an empty area.
+
+- `=GROUPBY(A2:A7,C2:C7,SUM,3,1,-2)` lists products by total copies, largest first.
+- `=PIVOTBY(A2:A7,B2:B7,C2:C7,SUM,3)` shows a column for each shift, with row and column totals.
+- `=GROUPBY(A3:A7,C3:C7,AVERAGE,0,0,1,C3:C7>100)` averages only runs over 100 copies.
+
+Leave space for the result to grow. If the formula starts in E2, `=ROWS(E2#)` counts all its output rows, including any headings and total. XLSX export includes cached values and a single-argument LAMBDA for the summary function. Use a spreadsheet version that supports GROUPBY and PIVOTBY to recalculate these formulas elsewhere.
+
+Supported functions include SUM, COUNT, COUNTA, AVERAGE, MEDIAN, MIN, MAX, PRODUCT, STDEV.S, STDEV.P, VAR.S and VAR.P. Use total depth 0 for none, 1 below or right, and -1 above or left. For explicit headers use 0 for none, 1 to skip source headings, 2 to generate labels or 3 to show source headings. Generated labels and automatic header detection can differ from Excel.
+
+GROUPBY supports multiple row fields as a flat key and multiple value columns. PIVOTBY supports one column field and one value column. Use a single signed sort index for a row field or GROUPBY value, and 1 or -1 for the column field. Hierarchical subtotals, lists of aggregators, relative percentages and custom aggregation expressions are outside this implementation. Each input range and output table is limited to 100,000 cells.
+
+Run `node tests/groupBy.mjs` for calculation checks. The desktop suite also imports, edits, saves and reopens a dispatch report.
 
 ## Section page counts in Writer 0.128
 

@@ -1,3 +1,5 @@
+import "./groupBy";
+import { groupFormula } from "./groupFormula";
 import { expandTrim } from "./spillReferences";
 import { arrayFormula } from "./spillReferences";
 export { arrayFormula };
@@ -441,7 +443,7 @@ export function populate(
 ) {
   const scopes = functionScopes(sheets);
   const write = (addr, value) => {
-    if (typeof value === "string" && value.startsWith("=")) value = expandTrim(value);
+    if (typeof value === "string" && value.startsWith("=")) value = groupFormula(expandTrim(value), "calculate");
     if (dynamic) value = dynamic.tables.expand(value, addr);
     if (calculateLocals && typeof value === "string" && value.startsWith("="))
       value = localFormula(

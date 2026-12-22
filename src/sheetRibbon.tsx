@@ -887,6 +887,8 @@ export function SheetRibbon(p) {
                     "MATCH",
                     "FILTER",
                     "TRIMRANGE",
+                    "GROUPBY",
+                    "PIVOTBY",
                     "SORT",
                   ],
                   Information: [
