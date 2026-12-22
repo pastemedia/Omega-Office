@@ -143,9 +143,10 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
     const id = parts.length + 1;
     const result = summary(sheets, cfg, s.name, values);
     const hasCols = column >= 0,
-      offset = hasCols ? 1 : 0;
+      matrix = hasCols && multi,
+      offset = matrix ? 2 : hasCols ? 1 : 0;
     const rows = shared[row].size,
-      cols = hasCols ? shared[column].size : measures.length;
+      cols = (hasCols ? shared[column].size : 1) * measures.length;
     const captions = measures.map((m) => m.op + " of " + headers[m.value]);
     const caption = captions[0];
     const labels = [...headers, ...captions].map((h) => h.toLowerCase());
@@ -163,13 +164,34 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
           '"/>',
       )
       .join("");
+    // The -2 field is Excel's Values axis. Later measures within a
+    // category reuse the first field from the previous column item.
     const valueAxis = multi
-      ? '<colFields count="1"><field x="-2"/></colFields><colItems count="' +
+      ? '<colFields count="' +
+        (matrix ? 2 : 1) +
+        '">' +
+        (matrix ? '<field x="' + column + '"/>' : "") +
+        '<field x="-2"/></colFields><colItems count="' +
         cols +
         '">' +
-        measures
-          .map((_, i) => '<i i="' + i + '"><x v="' + i + '"/></i>')
-          .join("") +
+        Array.from({ length: cols }, (_, x) => {
+          const i = x % measures.length;
+          const prefix =
+            matrix && !i
+              ? '<x v="' + Math.floor(x / measures.length) + '"/>'
+              : "";
+          return (
+            '<i i="' +
+            i +
+            '"' +
+            (matrix && i ? ' r="1"' : "") +
+            ">" +
+            prefix +
+            '<x v="' +
+            i +
+            '"/></i>'
+          );
+        }).join("") +
         "</colItems>"
       : '<colItems count="1"><i t="data"><x/></i></colItems>';
     let n = id;
@@ -179,13 +201,25 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
       n++;
     const ws = wb.addWorksheet("Excel Pivot " + n);
     const nr = rows + 1 + offset + Number(totals);
-    if (hasCols) ws.addRow([caption, headers[column]]);
+    if (matrix) {
+      ws.addRow([null, headers[column]]);
+      const groups = [...shared[column].keys()];
+      ws.addRow([
+        null,
+        ...groups.flatMap((label) =>
+          measures.map((_, i) => (i ? null : label)),
+        ),
+      ]);
+    } else if (hasCols) ws.addRow([caption, headers[column]]);
     const rowOrder: number[] = [];
     for (let y = 1; y <= nr - offset; y++) {
       const line = Array.from(
         { length: cols + 1 },
         (_, x) => result.cells[letter(x) + y] ?? null,
       );
+      if (matrix && y === 1)
+        for (let i = 1; i <= cols; i++)
+          line[i] = captions[(i - 1) % measures.length];
       if (!hasCols && y === 1) line[1] = caption;
       if (y > 1 && y <= rows + 1) rowOrder.push(shared[row].get(line[0])!);
       ws.addRow(line);
@@ -193,7 +227,11 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
     ws.columns.forEach((c, i) => {
       c.width = i ? 21 : 30;
     });
-    for (const y of [1, ...(hasCols ? [2] : []), ...(totals ? [nr] : [])]) {
+    for (const y of [
+      1,
+      ...(matrix ? [2, 3] : hasCols ? [2] : []),
+      ...(totals ? [nr] : []),
+    ]) {
       const line = ws.getRow(y);
       line.font = { bold: true, color: { argb: "FFFFFFFF" } };
       line.fill = {
@@ -337,7 +375,7 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
         pivotFields +
         "</pivotFields>" +
         axis("row", row, rows, totals) +
-        (hasCols ? axis("col", column, cols, false) : valueAxis) +
+        (hasCols && !multi ? axis("col", column, cols, false) : valueAxis) +
         '<dataFields count="' +
         measures.length +
         '">' +

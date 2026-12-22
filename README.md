@@ -1,4 +1,4 @@
-# Omega Office 0.124.0
+# Omega Office 0.125.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -29,13 +29,21 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Group multiple pivot values by column in 0.125
+
+In Sheets, open **Pivot table** and choose Product for Row, Press for Column and Sales for Value. Choose Average, then **Add value** and select Copies and Sum. Digital and Offset each get two columns. The grand average for each press uses that press's individual sales. **Largest** ranks each product using the first calculation across all presses.
+
+Use **XLSX with Omega reports** to keep slicers and percentages. Row, column and grand percentages each use the matching value field. For example, 80 digital copies out of 100 books is 80% of the row even when a neighboring column shows sales.
+
+For supported unfiltered reports, **XLSX + native PivotTables** adds a separate view with category and value headers. **Copy pivot** can import one category field with up to eight calculations. The editable copy groups the values under each category in source order. Multiple category levels, custom layout and calculated Excel measures remain unsupported.
+
 ## Compare several pivot values in 0.124
 
 In Sheets, choose **Pivot table**, pick a row field and leave **Column** set to **None**. Choose **Value** and **Calculate**, then **Add value** to compare up to eight calculations side by side. For example, compare Sum of Sales, Average of Sales, Sum of Copies and Count of Sales per product. **Largest** sorts by the first value. Grand averages use the contributing records, so groups of different sizes have the right weight.
 
-**Edit pivot** changes the field or calculation for each extra column. Remove the extra values to use a category column again. All values share the same source rows and slicers. Percentage denominators are calculated separately for each value.
+**Edit pivot** changes the field or calculation for each extra column. All values share the same source rows and slicers. Percentage denominators are calculated separately for each value.
 
-**XLSX with Omega reports** preserves these settings. For native export choose **XLSX + native PivotTables** with one ungrouped row field, no active slicers and numeric measures using Sum, Average, Count, Min, Max or Product. **Copy pivot** can also read those calculations from a supported worksheet PivotTable with Excel Values on either axis. The editable copy places values in columns. Multiple values together with a separate column category or calculated Excel measures remain unsupported.
+**XLSX with Omega reports** preserves these settings. For native export choose **XLSX + native PivotTables** with one ungrouped row field, no active slicers and numeric measures using Sum, Average, Count, Min, Max or Product. **Copy pivot** can also read those calculations from a supported worksheet PivotTable with Excel Values on either axis. The editable copy places values in columns.
 
 ## Named sources and PivotTable report filters in 0.123
 
@@ -49,7 +57,7 @@ Choose **Copy pivot** on a sheet with a supported native PivotTable. Sheets can 
 
 Open a workbook in Sheets and select a tab containing a native PivotTable. Choose **Copy pivot** beside the formula bar and select the report by name, source and calculation. Omega reads the current source cells and builds an editable summary on a new tab. Use **Edit pivot**, **Slicers** and **Refresh pivot** there. Save an Omega project or choose **XLSX with Omega reports** to retain this editable copy.
 
-- Supported inputs use a worksheet range with a single header row, one row field, an optional column field and one distinct numeric value field, or up to eight calculations without a column field. Sum, Average, Count, Min, Max and Product are supported. Check source headings before copying.
+- Supported inputs use a worksheet range with a single header row, one row field, an optional column field and up to eight calculations on distinct or shared numeric value fields. Sum, Average, Count, Min, Max and Product are supported. Check source headings before copying.
 - Manual item exclusions become slicer selections of up to 500 visible values per field. New categories may need to be selected manually. Date-only labels from supported date caches use YYYY-MM-DD. Layout, custom sorting, blank handling and totals may differ from Excel.
 - The original PivotTable tab remains a snapshot. Copying does not update an Excel cache in place. External sources, grouped fields, calculated measures, Power Pivot models and broken links are outside this importer. Keep the original file. Standard XLSX export writes saved cells only.
 - The importer checks up to 64 tables with up to 100 source fields and 250,000 cells per range. It reads internal definition parts up to 2 MiB each and 8 MiB combined.
@@ -58,7 +66,7 @@ Open a workbook in Sheets and select a tab containing a native PivotTable. Choos
 
 In Sheets, refresh your Omega summaries and choose **Export → XLSX + native PivotTables**. This creates an additional sheet for each pivot with an Excel PivotTable, worksheet source reference and cached records. The new views use current source values. Original tabs stay in place so existing formulas still point to the same cells. The export also includes Omega report settings.
 
-- Use unique text headings starting at A1, one text row field, an optional separate text column field and one numeric value field. Choose Sum, Average, Count, Min, Max or Product.
+- Use unique text headings starting at A1, one text row field, an optional separate text column field and up to eight numeric calculations. Choose Sum, Average, Count, Min, Max or Product.
 - For date groups, secondary fields or active slicers, use **XLSX with Omega reports**. The native export stops if a pivot is unsupported. Clearing slicers includes previously excluded records.
 - The cache includes all columns under the headings, including unused fields. Review the source before sharing. Limits are 100 columns per source, 250,000 combined source cells and 8 million characters of data across caches.
 - Sheets opens native PivotTable sheets as saved cells. Edit the original Omega summary to change its settings. Export from the original project to avoid adding another set of static copies. These are worksheet pivots and do not create a Power Pivot data model.

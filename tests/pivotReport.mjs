@@ -526,4 +526,136 @@ export async function pivotReport(p, dir, native = false) {
   console.log(
     "Four pivot values, weighted totals, native and Omega reopen, source edits, removal and filtered refresh passed",
   );
+  const matrix = {
+    name: "Production",
+    cells: {},
+    styles: {},
+    widths: [21, 19, 18, 19],
+    chart: "",
+  };
+  [
+    ["Product", "Sales", "Copies", "Press"],
+    ["Books", 100, 50, "Digital"],
+    ["Labels", 300, 90, "Offset"],
+    ["Books", 200, 30, "Digital"],
+    ["Books", 100, 20, "Offset"],
+    ["Labels", 200, 60, "Digital"],
+    ["Cards", 100, 50, "Digital"],
+  ].forEach((row, y) =>
+    row.forEach((v, x) => {
+      const k = "ABCD"[x] + (y + 1);
+      matrix.cells[k] = v;
+      matrix.styles[k] = y
+        ? { background: y % 2 ? "#edf6f4" : "#ffffff" }
+        : { fontWeight: "bold", color: "#ffffff", background: "#185c55" };
+    }),
+  );
+  fs.writeFileSync(
+    path.join(dir, "Press.omega"),
+    JSON.stringify({ name: "Press", type: 1, data: [matrix] }),
+  );
+  await open("Press.omega");
+  await tab("Production");
+  await click("Pivot table");
+  await field("column").selectOption("3");
+  await field("Calculate").selectOption("Average");
+  await click("Add value");
+  await label("Field 2").selectOption("2");
+  await label("Operation 2").selectOption("Sum");
+  await click("Create pivot");
+  await check({
+    B1: "Digital · Average of Sales",
+    C1: "Digital · Sum of Copies",
+    D1: "Offset · Average of Sales",
+    E1: "Offset · Sum of Copies",
+    B2: 150,
+    C2: 80,
+    D2: 100,
+    E2: 20,
+    D4: "",
+    E4: "",
+    B5: 150,
+    C5: 190,
+    D5: 200,
+    E5: 110,
+  });
+  if (!native && process.env.OMEGA_CAPTURE)
+    await p.screenshot({ path: path.join(dir, "matrix.png") });
+  const grouped = await save("XLSX + native PivotTables", "Press-Analysis");
+  const groupedXml = await grouped.file(pivotPath).async("string");
+  assert.match(
+    groupedXml,
+    /<location ref="A1:E7" firstHeaderRow="1" firstDataRow="3"/,
+  );
+  assert.match(
+    groupedXml,
+    /<colFields count="2"><field x="3"\/><field x="-2"\/><\/colFields><colItems count="4">/,
+  );
+  assert.equal(groupedXml.match(/<i i="1" r="1">/g).length, 2);
+  await home();
+  await open("Press-Analysis.xlsx");
+  await tab("Excel Pivot 1");
+  await check({
+    B2: "Digital",
+    D2: "Offset",
+    B3: "Average of Sales",
+    E3: "Sum of Copies",
+    B7: 150,
+    E7: 110,
+  });
+  await label("Copy pivot").selectOption("0");
+  await tab("Pivot 2");
+  await check({
+    B2: 150,
+    C2: 80,
+    D2: 100,
+    E2: 20,
+    D4: "",
+    E4: "",
+    B5: 150,
+    C5: 190,
+    D5: 200,
+    E5: 110,
+  });
+  await tab("Pivot 1");
+  await click("Edit pivot");
+  await field("Order").selectOption("Largest");
+  await click("Update pivot");
+  await check({ A2: "Labels", B2: 200, D2: 300, A3: "Books" });
+  await click("Edit pivot");
+  await field("Order").selectOption("Source");
+  await field("Calculate").selectOption("% of row total");
+  await label("Operation 2").selectOption("% of grand total");
+  await click("Update pivot");
+  await check({
+    B2: "75.00%",
+    D2: "25.00%",
+    C2: "26.67%",
+    E2: "6.67%",
+    B5: "60.00%",
+    C5: "63.33%",
+    D5: "40.00%",
+    E5: "36.67%",
+  });
+  await click("Edit pivot");
+  await field("Calculate").selectOption("% of column total");
+  await click("Update pivot");
+  await check({ B2: "50.00%", D2: "25.00%", B5: "100.00%", D5: "100.00%" });
+  await click("Slicers");
+  await p.locator(".slice10").getByText("Books", { exact: true }).click();
+  await click("Apply slicers");
+  await check({ B2: "100.00%", C2: "80.00%", D2: "100.00%", E2: "20.00%" });
+  await save("XLSX with Omega reports", "Filtered-Press");
+  await home();
+  await open("Filtered-Press.xlsx");
+  await tab("Production");
+  await label("C2").fill("150");
+  await label("C2").blur();
+  await tab("Pivot 1");
+  await click("Refresh pivot");
+  await check({ B2: "100.00%", C2: "90.00%", D2: "100.00%", E2: "10.00%" });
+  await home();
+  console.log(
+    "Grouped pivot values, weighted averages, empty groups, native copy, percentage bases, slicers and edited source refresh passed",
+  );
 }

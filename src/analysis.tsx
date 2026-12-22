@@ -88,8 +88,8 @@ export function summary(data, config, name, calculated = calculate(data)) {
     rows = Object.keys(raw)
       .filter((k) => +k > (config.bounds?.top ?? 0) && +k < end)
       .map((k) => raw[+k]);
-  const groups = new Map<string, Map<string, number[]>>(),
-    columns = new Set<string>();
+  const groups = new Map<string, Map<number, number[]>>(),
+    columns = new Map<string, number>();
   const slicers = Object.entries<string[]>(config.filters || {})
     .filter(([, values]) => values.length)
     .map(([field, values]) => ({ field, allowed: new Set(values) }));
@@ -133,11 +133,13 @@ export function summary(data, config, name, calculated = calculate(data)) {
       col = column < 0 ? op : category(column, record[column]);
     if (!groups.has(key)) groups.set(key, new Map());
     const g = groups.get(key)!;
+    if (!columns.has(col)) columns.set(col, columns.size * measures.length);
+    const start = columns.get(col)!;
+    const size = columns.size * measures.length;
+    if (size > 16383 || size * groups.size > 250000)
+      throw Error("Reduce pivot size with fewer groups or calculations");
     for (const [index, measure] of measures.entries()) {
-      const field = multi ? String(index) : col;
-      columns.add(field);
-      if (columns.size > 16383 || columns.size * groups.size > 250000)
-        throw Error("Reduce pivot size with fewer groups");
+      const field = start + index;
       const v = record[measure.value];
       if (
         v == null ||
@@ -162,75 +164,80 @@ export function summary(data, config, name, calculated = calculate(data)) {
       };
   }
   set(0, 0, data[input].cells[addr(row, config.bounds?.top ?? 0)] || "Group");
+  // Each category owns a contiguous block of measures. Numeric positions keep
+  // category names independent of captions, including duplicate-looking text.
+  const stride = measures.length;
+  const width = columns.size * stride;
   if (multi) out.widths = [20];
-  [...columns].forEach((c, i) => {
-    const m = measures[i];
-    const caption = multi
-      ? m.op +
-        " of " +
-        (data[input].cells[addr(m.value, config.bounds?.top ?? 0)] ||
-          letter(m.value))
-      : c;
-    set(i + 1, 0, caption);
-    if (multi) out.widths.push(Math.max(18, Math.min(42, caption.length + 4)));
-  });
+  for (const [category, start] of columns) {
+    measures.forEach((m, index) => {
+      const caption = multi
+        ? (column >= 0 ? category + " · " : "") +
+          m.op +
+          " of " +
+          (data[input].cells[addr(m.value, config.bounds?.top ?? 0)] ||
+            letter(m.value))
+        : category;
+      const x = start + index + 1;
+      set(x, 0, caption);
+      if (multi) {
+        out.widths.push(Math.max(18, Math.min(48, caption.length + 4)));
+        if ((start / stride) % 2) out.styles[addr(x, 0)].background = "#dbeafe";
+      }
+    });
+  }
   const ordered = [...groups];
-  const total = (g) =>
-    [...g.values()].flat().reduce((a, b) => a + (op === "Count" ? 1 : b), 0);
   if (config.sort === "Label") ordered.sort((a, b) => a[0].localeCompare(b[0]));
   if (config.sort === "Largest") {
     const scores = new Map(
-      ordered.map(([k, g]) => [
-        k,
-        multi ? (aggregate(op, g.get("0") ?? []) ?? -Infinity) : total(g),
-      ]),
+      ordered.map(([label, g]) => {
+        const entries: number[] = [];
+        for (const [x, vs] of g)
+          if (x % stride === 0) for (const v of vs) entries.push(v);
+        return [label, aggregate(op, entries) ?? -Infinity] as const;
+      }),
     );
     ordered.sort(([a], [b]) => scores.get(b) - scores.get(a));
   }
-  if (columns.size * groups.size > 250000)
-    throw Error("Reduce pivot size with fewer groups");
-  const columnTotals = new Map<string, number>();
-  if (multi || op === "% of column total")
-    for (const [, g] of ordered)
-      for (const [col, vs] of g)
-        columnTotals.set(
-          col,
-          (columnTotals.get(col) || 0) + vs.reduce((a, b) => a + b, 0),
-        );
-  const grand =
-    !multi && op === "% of grand total"
-      ? ordered.reduce((v, [, g]) => v + total(g), 0)
-      : 0;
-  if (config.totals) {
-    const sums = new Map<string, number[]>();
-    for (const [, g] of groups)
-      for (const [col, vs] of g) {
-        if (!sums.has(col)) sums.set(col, []);
-        for (const v of vs) sums.get(col).push(v);
+  const columnTotals = Array(width).fill(0);
+  const grand = Array(stride).fill(0);
+  const sums = new Map<number, number[]>();
+  const percentages = measures.some((m) => m.op.startsWith("%"));
+  for (const [, g] of ordered) {
+    for (const [x, vs] of g) {
+      if (percentages) {
+        const sum = vs.reduce((a, b) => a + b, 0);
+        columnTotals[x] += sum;
+        grand[x % stride] += sum;
       }
-    ordered.push(["Grand Total", sums]);
+      if (config.totals) {
+        if (!sums.has(x)) sums.set(x, []);
+        for (const v of vs) sums.get(x).push(v);
+      }
+    }
   }
+  if (config.totals) ordered.push(["Grand Total", sums]);
   ordered.forEach(([label, g], y) => {
     set(0, y + 1, label);
-    const rowTotal = op === "% of row total" ? total(g) : 0;
-    [...columns].forEach((c, i) => {
-      const vs = g.get(c) ?? [];
-      const operation = multi ? measures[i].op : op;
+    const rowTotals = Array(stride).fill(0);
+    if (percentages)
+      for (const [x, vs] of g)
+        rowTotals[x % stride] += vs.reduce((a, b) => a + b, 0);
+    for (let x = 0; x < width; x++) {
+      const vs = g.get(x) ?? [],
+        index = x % stride,
+        operation = measures[index].op;
       if (operation.startsWith("%")) {
-        const sum = vs.reduce((a, b) => a + b, 0);
-        // Each measure has its own denominator. Never add unlike units.
         const base =
           operation === "% of row total"
-            ? multi
-              ? sum
-              : rowTotal
-            : !multi && operation === "% of grand total"
-              ? grand
-              : columnTotals.get(c);
-        (out.formats ??= {})[addr(i + 1, y + 1)] = "0.00%";
-        set(i + 1, y + 1, base ? sum / base : null);
-      } else set(i + 1, y + 1, aggregate(operation, vs));
-    });
+            ? rowTotals[index]
+            : operation === "% of grand total"
+              ? grand[index]
+              : columnTotals[x];
+        (out.formats ??= {})[addr(x + 1, y + 1)] = "0.00%";
+        set(x + 1, y + 1, base ? vs.reduce((a, b) => a + b, 0) / base : null);
+      } else set(x + 1, y + 1, aggregate(operation, vs));
+    }
   });
   return out;
 }
@@ -439,7 +446,6 @@ export function Analysis({
               <label key={k}>
                 {k}
                 <select
-                  disabled={k === "column" && !!form.additional.length}
                   value={form[k]}
                   onChange={(e) => set({ ...form, [k]: +e.target.value })}
                 >
@@ -463,7 +469,8 @@ export function Analysis({
             </label>
             {form.additional.length > 0 && (
               <small>
-                Values appear side by side. Largest sorts by the first value.
+                Each column group shows all values. Largest sorts by the first
+                value.
               </small>
             )}
             {form.additional.map((entry, i) => (
@@ -500,10 +507,7 @@ export function Analysis({
                 </select>
               </div>
             ))}
-            {form.column >= 0 && (
-              <small>Set Column to None to add more values.</small>
-            )}
-            {form.additional.length < 7 && form.column < 0 && (
+            {form.additional.length < 7 && (
               <button
                 className="chosen"
                 onClick={() => {

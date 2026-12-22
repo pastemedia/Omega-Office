@@ -120,12 +120,8 @@ export const nativeOperations = [
 ];
 export function pivotValues(config: any): PivotValue[] {
   const { value, op, additional = [] } = config;
-  if (
-    !Array.isArray(additional) ||
-    additional.length > 7 ||
-    (additional.length && config.column >= 0)
-  )
-    throw Error("Use up to eight calculations with Column set to None.");
+  if (!Array.isArray(additional) || additional.length > 7)
+    throw Error("Use up to eight calculations.");
   const items = [{ value, op }, ...additional];
   const seen = new Set<string>();
   for (const item of items) {

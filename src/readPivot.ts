@@ -269,10 +269,7 @@ export function pivotReader(
       requireValid(axes.length === (measures.length > 1 ? 1 : 0));
       const rowFields = rows.filter(real),
         colFields = columns.filter(real);
-      requireValid(
-        rowFields.length === 1 &&
-          colFields.length <= (measures.length > 1 ? 0 : 1),
-      );
+      requireValid(rowFields.length === 1 && colFields.length <= 1);
       const row = integer(rowFields[0], "x");
       const column = colFields.length ? integer(colFields[0], "x") : -1;
       requireValid(
