@@ -1,3 +1,4 @@
+import { summarize, virtualFilter } from "./daxGroups";
 import { datedFlow, finance, financeNames } from "./daxFinance";
 import { lookupFunctions } from "./daxLookup";
 import { modelCells } from "./modelCatalog";
@@ -178,7 +179,10 @@ export function report(data, values, cfg) {
       "Choose fewer groups or columns (40 column groups and 50,000 results maximum).",
     );
   let budget = 3000000;
-  const projections = new WeakMap<object, { col: number; members: any[] }>();
+  const projections = new WeakMap<
+    object,
+    { fields: number[]; members: any[]; extra?: Map<string, any> }
+  >();
   function spend(cost = 1) {
     budget -= cost;
     if (budget < 0) throw Error("Report limit reached");
@@ -203,7 +207,7 @@ export function report(data, values, cfg) {
       rows: Array.from(groups.values(), (members) => {
         const item = [];
         item[col] = members[0][col];
-        projections.set(item, { col, members });
+        projections.set(item, { fields: [col], members });
         return item;
       }),
     };
@@ -273,7 +277,11 @@ export function report(data, values, cfg) {
 
     // A nested CALCULATE may replace one outer condition but must keep
     // filters on independent fields, including a matrix's other axis.
-    type Predicate = { fields: number[]; matches: (item: any[]) => boolean };
+    type Predicate = {
+      fields: number[];
+      matches: (item: any[]) => boolean;
+      restrict?: (active: number[]) => Predicate;
+    };
     const directScopes = new WeakMap<
       object,
       {
@@ -321,14 +329,36 @@ export function report(data, values, cfg) {
                 return a >= b;
             }
           }
+          if (fn === "@TUPLE") return { tuple: params.map((p) => p(resolve)) };
+          if (params && fn === "SUMMARIZE" && !row)
+            return summarize(
+              params,
+              resolve,
+              forScope,
+              projections,
+              norm,
+              spend,
+            );
+          if (params && fn === "TREATAS" && !row)
+            return virtualFilter(params, resolve, norm, spend);
           if (fn === "@LIST") {
+            const tuples = [];
             const keys = new Set();
             for (const p of params) {
               const x = p(resolve);
+              if (x?.tuple) {
+                tuples.push(x.tuple);
+                continue;
+              }
               if (x != null && typeof x === "object")
                 throw Error("IN lists require scalar values");
               spend(typeof x === "string" ? x.length + 1 : 1);
               keys.add(norm(x));
+            }
+            if (tuples.length) {
+              if (keys.size)
+                throw Error("Cannot mix tuples and individual values");
+              return { tuples };
             }
             return { keys };
           }
@@ -610,6 +640,8 @@ export function report(data, values, cfg) {
             if (row || params.length !== 2 || !Array.isArray(source))
               throw Error("Use FILTER(Source, condition)");
             return {
+              groupFields: input.groupFields,
+              extraCount: input.extraCount,
               projection: input.projection,
               expanded: input.expanded,
               rows: source.filter((item) => {
@@ -762,6 +794,23 @@ export function report(data, values, cfg) {
                 continue;
               }
               const condition = arg.keep ?? arg;
+              if (
+                condition.virtual ||
+                locals.get(condition.variable)?.virtual
+              ) {
+                const filter = condition(resolve);
+                if (!canExpand && !arg.keep)
+                  throw Error(
+                    "Use TREATAS at report level or inside KEEPFILTERS",
+                  );
+                conditions.push(filter);
+                if (!arg.keep)
+                  for (const col of filter.fields) {
+                    replace.add(col);
+                    if (col === selection) clearSelection = true;
+                  }
+                continue;
+              }
               if (!condition.predicate) {
                 if (arg.keep)
                   throw Error("KEEPFILTERS expects a direct column comparison");
@@ -814,9 +863,15 @@ export function report(data, values, cfg) {
             if (clearSelection) preserveSelection = false;
             else if (restoreSelection) preserveSelection = true;
             const inherited =
-              outer?.predicates.filter(
-                (p) => !p.fields.every((col) => replace.has(col)),
-              ) ?? [];
+              outer?.predicates.flatMap((p) => {
+                const keep = p.fields.filter((col) => !replace.has(col));
+                if (!keep.length) return [];
+                return [
+                  p.restrict && keep.length < p.fields.length
+                    ? p.restrict(keep)
+                    : p,
+                ];
+              }) ?? [];
             const replaced = new Set([...(outer?.replaced ?? []), ...replace]);
             let subset = scope;
             if (canExpand && replace.size) {
@@ -832,6 +887,10 @@ export function report(data, values, cfg) {
               const result = filter(forScope(subset));
               if (!Array.isArray(result?.rows))
                 throw Error("Use FILTER as the CALCULATE filter");
+              if (result.groupFields)
+                throw Error(
+                  "Wrap grouped columns in TREATAS to filter records",
+                );
               if (result.expanded) {
                 subset = result.expanded;
               }
@@ -967,6 +1026,8 @@ export function report(data, values, cfg) {
             if (qualifier && norm(qualifier) !== norm(cfg.source))
               throw Error("Use columns from " + cfg.source);
             if (!m) return { rows: scope };
+            if (!qualifier && projected?.extra?.has(norm(m[2])))
+              return projected.extra.get(norm(m[2]));
             if ((!row || projected) && !qualifier && prior.has(norm(m[2]))) {
               const at = measures.findIndex(
                 ([label]) => norm(label) === norm(m[2]),
@@ -982,7 +1043,7 @@ export function report(data, values, cfg) {
             }
             const col = fact.fields.map(norm).indexOf(norm(m[2]));
             if (col < 0) throw Error("Unknown column or measure " + token);
-            if (projected && col !== projected.col)
+            if (projected && !projected.fields.includes(col))
               throw Error(
                 "Use only the projected column or an earlier measure",
               );

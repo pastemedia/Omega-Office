@@ -372,6 +372,10 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           restores every source row. In CALCULATE, use ALLEXCEPT(Sales,
           Sales[Product]) to keep the product filter, REMOVEFILTERS() to clear
           all filters or ALLSELECTED() to total the report selection.
+          Group rows with SUMMARIZE(Sales, [Product], [Region]).
+          Use TREATAS inside CALCULATE to match selected values to other
+          source columns. For example, try{" "}
+          {'CALCULATE([Revenue], TREATAS({("Cards", "East")}, [Product], [Region]))'}.
           ISFILTERED checks direct filters and ISCROSSFILTERED includes related
           axes. Use RELATED with either lookup,
           SELECTEDVALUE, SWITCH, PRODUCT or MEDIAN. Search by one or more keys

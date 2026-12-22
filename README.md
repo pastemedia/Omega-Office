@@ -1,4 +1,4 @@
-# Omega Office 0.138.0
+# Omega Office 0.139.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,25 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Product and region comparisons in Sheets 0.139
+
+Use **Data → Edit data model** on a report with a source named Runs and fields Product, Region and Sales. Try these measures together.
+
+```dax
+Net = SUM([Sales])
+Pairs = COUNTROWS(SUMMARIZE(Runs,[Product],[Region]))
+Priority = COALESCE(CALCULATE([Net],KEEPFILTERS(TREATAS({("Books","East"),("Cards","West")},[Product],[Region]))),0)
+Largest pair = MAXX(SUMMARIZE(Runs,[Product],[Region],"Pair sales",[Net]),[Pair sales])
+```
+
+For the sample paid orders, Books in East account for 130 and Cards in West for 60. Priority totals 190 and excludes the other two combinations. Removing KEEPFILTERS replaces the matching axis filters, so every cell compares against the same paired total. SUMMARIZE groups the two East book orders before MAXX compares their combined value with other product and region pairs.
+
+Use **XLSX with Omega reports** to keep the measure definitions. Open the exported file in Sheets, edit the source and choose **Refresh report**. Other spreadsheet readers can read the saved results. This export stores report definitions as Omega metadata.
+
+SUMMARIZE groups source records by one or more distinct source columns and accepts named scalar expressions. TREATAS supports scalar lists, tuple lists, projected columns and grouped keys in CALCULATE and CALCULATETABLE. Supply the target columns in input order. Grouped keys used by TREATAS must omit named expressions. These operations currently target columns in one source table. Cross-model relationships and full DAX query syntax remain outside this implementation.
+
+Run `node tests/daxGroups.mjs` to check totals, duplicate and missing pairs, filter replacement, nested filters, TOPN and invalid arguments.
 
 ## VBA worksheet functions in Sheets 0.138
 

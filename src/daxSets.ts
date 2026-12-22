@@ -8,6 +8,10 @@ export function setOperation(
   normalize: (value: any) => any,
   spend: (cost?: number) => void,
 ) {
+  if (args.some((a) => a?.groupFields))
+    throw Error(
+      "Use a single projected column or full source rows for " + name,
+    );
   const first: ReportTable = args[0];
   if (!Array.isArray(first?.rows)) throw Error(name + " expects a table");
   const column = first.projection;

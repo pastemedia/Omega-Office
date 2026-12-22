@@ -15,6 +15,7 @@ type Eval = ((resolve: Resolve) => any) & {
   variable?: string;
   predicate?: string[];
   keep?: Eval;
+  virtual?: boolean;
   modifier?: { name: string; args: Eval[] };
 };
 export function compileExpression(
@@ -153,6 +154,15 @@ export function compileExpression(
     }
     if (t === "(") {
       const a = parse(0, depth + 1);
+      if (!scalar && tokens[i] === ",") {
+        const members = [a];
+        while (tokens[i] === ",") {
+          i++;
+          members.push(parse(0, depth + 1));
+        }
+        if (tokens[i++] !== ")") throw Error("Expected ) after tuple");
+        return (f) => f("@tuple", members);
+      }
       if (tokens[i++] !== ")") throw Error("Expected )");
       return scalar ? (f) => a(f) : a;
     }
@@ -216,6 +226,7 @@ export function compileExpression(
       }
     if (tokens[i++] !== ")") throw Error("Expected ) after " + t);
     const call: Eval = (f) => f(t, args);
+    if (!scalar && t.toUpperCase() === "TREATAS") call.virtual = true;
     if (!scalar && t.toUpperCase() === "KEEPFILTERS" && args.length === 1)
       call.keep = args[0];
     // Direct CALCULATE modifiers change the incoming filter context.

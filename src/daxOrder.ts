@@ -68,7 +68,13 @@ export function orderedTable(
   if (!Number.isSafeInteger(n))
     throw Error("TOPN requires an integer row count");
   if (n <= 0)
-    return { projection: input.projection, expanded: input.expanded, rows: [] };
+    return {
+      groupFields: input.groupFields,
+      extraCount: input.extraCount,
+      projection: input.projection,
+      expanded: input.expanded,
+      rows: [],
+    };
   const orders = [];
   const start = join ? 3 : 2;
   for (let i = start; i < params.length; i += 2)
@@ -96,6 +102,8 @@ export function orderedTable(
   while (end < entries.length && byKey(entries[end - 1], entries[end]) === 0)
     end++;
   return {
+    groupFields: input.groupFields,
+    extraCount: input.extraCount,
     projection: input.projection,
     expanded: input.expanded,
     rows: entries.slice(0, end).map((e) => e.item),

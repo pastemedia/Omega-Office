@@ -1,3 +1,4 @@
+import { pairReport } from "./pairReport.mjs";
 import {pressSummary} from "./pressSummary.mjs";
 import { proofing } from "./proofing.mjs";
 import { pivotDashboard } from "./pivotDashboard.mjs";
@@ -81,6 +82,7 @@ export async function scenarios(p, dir, native = false) {
   await reportPackage(p, dir, native);
   await stockReport(p,dir,native);
   await cashReport(p,dir,native);
+  await pairReport(p, dir, native);
   await filterReport(p,dir,native);
   await pivotDashboard(p, dir, native);
   await pivotReport(p,dir,native);
