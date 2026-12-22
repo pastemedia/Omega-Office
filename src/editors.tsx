@@ -1,3 +1,4 @@
+import {PictureTools,readPhoto,usePhotoDrop,useEditorKeys} from "./pictureFormat";
 import {morph} from "./morph";
 import {advanced} from "./advancedTransitions";
 import {playAdvanced} from "./slideMotion";
@@ -236,8 +237,47 @@ export function Writer({
     document.execCommand(key, false, value);
     remember();
   }
+  const movingPicture=useRef<HTMLImageElement>(null);
+  function insertion(point?) {
+    const root=el.current;
+    const r=point?(document as any).caretRangeFromPoint(point.x,point.y):range.current?.cloneRange();
+    if(r&&root.contains(r.startContainer)){r.collapse(true);return r}
+    const end=document.createRange();end.selectNodeContents(root);end.collapse(false);return end;
+  }
+  const photoPicker=usePhotoDrop(async(files,point)=>{
+    if(view==="Read"||book)return notice("Switch to Print view to insert pictures.");
+    const r=insertion(point),root=el.current;
+    const photos=await Promise.all(files.map(readPhoto));
+    if(!root.isConnected||!root.contains(r.startContainer))return;
+    for(const photo of photos){
+      const img=new Image();img.src=photo.src;img.alt=photo.alt;
+      img.style.width=Math.min(100,100*photo.w/570)+"%";
+      r.insertNode(img);r.setStartAfter(img);r.collapse(true);choose(img);
+    }
+    range.current=r;sync();
+  },notice);
+  useEditorKeys(e=>{
+    if(view==="Read"||book||!el.current?.contains(e.target as Node))return;
+    const alignment={l:"justifyLeft",e:"justifyCenter",r:"justifyRight",j:"justifyFull"}[e.key.toLowerCase()];
+    if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&alignment){
+      e.preventDefault();remember();cmd(alignment);
+    }
+    if(e.ctrlKey&&e.key==="Enter"){
+      e.preventDefault();remember();cmd("insertHTML",'<hr data-break="1"><p><br></p>');
+    }
+  });
+  useLayoutEffect(()=>{if(picture&&!el.current?.contains(picture))choose(null)},[data,picture]);
   return (
     <>
+      {photoPicker}
+      {picture&&!book&&view!=="Read"&&<PictureTools src={picture.src} target={()=>picture}
+        dismiss={()=>choose(null)} remove={()=>{picture.remove();choose(null);sync()}}
+        resize={factor=>{
+          const pct=picture.style.width.endsWith("%")?parseFloat(picture.style.width):100*picture.offsetWidth/(570/(data.columns||1));
+          picture.style.width=Math.min(100,Math.max(1,pct*factor))+"%";
+          picture.style.height="auto";picture.removeAttribute("height");sync();
+        }}
+        apply={src=>{picture.src=src;picture.style.height="auto";picture.removeAttribute("height");delete picture.dataset.drawing;sync()}}/>}
       {book && (
         <Book
           {...{ data, update, name, notice }}
@@ -397,7 +437,8 @@ export function Writer({
             data-heading={data.header || ""}
             data-footer={data.footer || ""}
             onClick={(e) => {
-              if (e.target instanceof HTMLImageElement) {
+              if (!(e.target instanceof HTMLImageElement)) choose(null);
+              else {
                 advancedMode(false);
                 reviewMode(false);
                 choose(e.target);
@@ -443,7 +484,21 @@ export function Writer({
                 h ? clean(h) : e.clipboardData.getData("text/plain"),
               );
             }}
-            onDrop={(e) => e.preventDefault()}
+            onDragStart={e=>{
+              if(e.target instanceof HTMLImageElement&&view!=="Read"){
+                movingPicture.current=e.target;e.dataTransfer.setData("application/x-omega-picture","move");
+                e.dataTransfer.effectAllowed="move";
+              }
+            }}
+            onDragEnd={()=>movingPicture.current=null}
+            onDrop={e=>{
+              e.preventDefault();
+              const img=movingPicture.current;
+              if(!img||view==="Read"||!el.current.contains(img))return;
+              e.stopPropagation(); const r=insertion({x:e.clientX,y:e.clientY});
+              if(!img.contains(r.startContainer)){r.insertNode(img);choose(img);sync()}
+              movingPicture.current=null;
+            }}
             ref={el}
             onKeyUp={remember}
             onMouseUp={() => {
@@ -858,7 +913,7 @@ export function Sheets({
     const shortcut = (e) => {
       if (e.key === "Escape") find(false);
       if (
-        (e.ctrlKey || e.metaKey) &&
+        !e.altKey && (e.ctrlKey || e.metaKey) &&
         ["f", "h"].includes(e.key.toLowerCase()) &&
         !document.querySelector(".historyDialog")
       ) {
@@ -1270,6 +1325,30 @@ export function Sheets({
     .match(/^=([A-Za-z]+)$/)?.[1]
     ?.toUpperCase();
 
+  const [picIndex,pickPicture]=useState(-1);
+  const pics=s.pictures||[], pic=pics[picIndex];
+  useEffect(()=>pickPicture(-1),[idx]);
+  const patchPicture=patch=>change({pictures:pics.map((p,i)=>i===picIndex?{...p,...patch}:p)});
+  function picSize(w,ratio){
+    const width=Math.min(1600,1600*ratio,Math.max(1,w));
+    return {width:Math.max(1,Math.round(width)),height:Math.max(1,Math.round(width/ratio))};
+  }
+  const photoPicker=usePhotoDrop(async(files,point)=>{
+    if(protectedSheet(s))return notice("Unprotect this sheet to edit pictures.");
+    if(pics.length+files.length>200)throw Error("A sheet can hold 200 pictures.");
+    const key=point?.target.closest("td[data-cell]")?.getAttribute("data-cell")||cell;
+    const added=await Promise.all(files.map(async(f,i)=>{
+      const {w,h,src,alt}=await readPhoto(f);
+      let url=src;
+      if(f.type==="image/webp"){
+        const c=document.createElement("canvas");c.width=w;c.height=h;
+        c.getContext("2d").drawImage(await bitmap(src),0,0);url=c.toDataURL();
+      }
+      if(url.length>16000000||!url.startsWith("data:image/"))throw Error("Choose a smaller picture.");
+      return {key:prefix(key)+Math.min(1048576,rowNum(key)+i),src:url,alt,...picSize(Math.min(260,w),w/h)};
+    }));
+    change({pictures:[...pics,...added]});pickPicture(pics.length);
+  },notice);
   return (
     <>
       {finding && (
@@ -1295,6 +1374,11 @@ export function Sheets({
           }}
         />
       )}
+      {photoPicker}
+      {pic&&!protectedSheet(s)&&<PictureTools src={pic.src} target={()=>box.current?.querySelector('[data-picture="'+picIndex+'"]')}
+        dismiss={()=>pickPicture(-1)} remove={()=>{change({pictures:pics.filter((_,i)=>i!==picIndex)});pickPicture(-1)}}
+        resize={k=>patchPicture(picSize(pic.width*k,pic.width/pic.height))}
+        apply={(src,ratio)=>patchPicture({src,...picSize(pic.width,ratio)})}/>}
       <SheetRibbon
         proofEditable={(k) =>
           !s.pivot && !s.modelReport && !s.query && !s.nativeViews?.length &&
@@ -1498,7 +1582,25 @@ export function Sheets({
           />
         </div>
       )}
-      <div className="sheetBody">
+      <div className="sheetBody"
+        onPointerDownCapture={e=>{
+          const node=(e.target as HTMLElement).closest<HTMLElement>("[data-picture]");
+          pickPicture(node?+node.dataset.picture:-1);
+        }}
+        onDragStart={e=>{
+          const node=e.target as HTMLElement;
+          if(!node.matches("[data-picture]"))return;
+          if(protectedSheet(s))return e.preventDefault();
+          e.dataTransfer.setData("application/x-omega-cell-picture",node.dataset.picture);
+          e.dataTransfer.effectAllowed="move";
+        }}
+        onDrop={e=>{
+          const raw=e.dataTransfer.getData("application/x-omega-cell-picture");
+          if(!raw||!pics[+raw]||protectedSheet(s))return;
+          e.preventDefault();e.stopPropagation();
+          const key=document.elementsFromPoint(e.clientX,e.clientY).find(n=>n.matches("td[data-cell]"))?.getAttribute("data-cell");
+          if(key)change({pictures:pics.map((p,i)=>i===+raw?{...p,key}:p)});
+        }}>
         <AuditPane
           {...{ audit, setAudit, box, engine, idx, data, cell, calculated }}
           jump={(hit) => {
@@ -1692,7 +1794,7 @@ export function Sheets({
                                 setTool("Cells");
                               }}
                               onPointerDown={(e) => {
-                                if (e.button !== 0) return;
+                                if (e.button !== 0 || e.target instanceof HTMLImageElement) return;
                                 if (e.shiftKey) {
                                   e.preventDefault();
                                   setEnd(k);
@@ -2195,14 +2297,17 @@ export function SlideView({
             drag.current = [e.clientX, e.clientY, it.x, it.y];
           }}
           onPointerUp={() => (drag.current = null)}
+          onPointerCancel={() => (drag.current = null)}
           onPointerMove={(e) => {
             if (!drag.current || !e.buttons) return;
             let [a, b, x, y] = drag.current,
               k = width / e.currentTarget.parentElement!.clientWidth;
+            if(!drag.current[4]&&Math.hypot(e.clientX-a,e.clientY-b)<3)return;
             move(i, {
               x: Math.round(x + (e.clientX - a) * k),
               y: Math.round(y + (e.clientY - b) * k),
-            });
+            },!drag.current[4]);
+            drag.current[4]=true;
           }}
           style={{
             ...objectOrientation(it),
@@ -2266,7 +2371,7 @@ export function Slides({
   });
   const [cue, advance] = useState(0);
   const [speaker, setSpeaker] = useState(false);
-  const update = (slides) =>
+  const update = (slides,history=true) =>
     commit(
       slides.map((a, i) => {
         const m = a.master || data[0].master;
@@ -2280,7 +2385,7 @@ export function Slides({
               },
             }
           : a;
-      }),
+      }),history,
     );
   const master = { color: "#6781ab", footer: "", number: 0, ...data[0].master };
   const apply = (patch) =>
@@ -2355,6 +2460,7 @@ export function Slides({
   const change = (o) =>
     update(data.map((a, i) => (i === idx ? { ...a, ...o } : a)));
   const edit = (i, o) => change({ items: editMember(s.items, i, o) });
+  const dragItem=(i,o,first)=>update(data.map((a,j)=>j===idx?{...a,items:editMember(s.items,i,o)}:a),first);
   function add(o) {
     const factor = Math.min(1, page.width / o.w, page.height / o.h);
     o = {
@@ -2434,8 +2540,43 @@ export function Slides({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [show, idx, cue]);
+  const photoPicker=usePhotoDrop(async(files,point)=>{
+    const bounds=document.querySelector(".stage.slides .slide")?.getBoundingClientRect();
+    const photos=await Promise.all(files.map(readPhoto));
+    const additions=photos.map(({w,h,src,alt},i)=>{
+      const k=Math.min(1,480/w,360/h,page.width/w,page.height/h);
+      const x=point&&bounds?(point.x-bounds.left)*page.width/bounds.width-w*k/2:80;
+      const y=point&&bounds?(point.y-bounds.top)*page.height/bounds.height-h*k/2:80;
+      return {src,alt,w:w*k,h:h*k,x:Math.max(0,Math.min(page.width-w*k,x+i*24)),y:Math.max(0,Math.min(page.height-h*k,y+i*24))};
+    });
+    change({items:[...s.items,...additions]});sel(s.items.length);toggle(true);
+  },notice);
+  function photoSize(w,ratio){
+    const width=Math.max(1,Math.min(w,page.width,page.height*ratio));
+    return {w:width,h:width/ratio};
+  }
+  useEditorKeys(e=>{
+    if(show||practice)return;
+    const key=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey;
+    if(e.key==="F5"){e.preventDefault();if(e.shiftKey)play(true);else begin();return}
+    if((e.target as HTMLElement).closest("input,textarea,select,[contenteditable=true]"))return;
+    if(ctrl&&key==="m"){e.preventDefault();insert(slide());return}
+    if(!item)return;
+    if(ctrl&&key==="d"){e.preventDefault();add({...structuredClone(item),x:item.x+16,y:item.y+16,groups:undefined});return}
+    if(key==="delete"){e.preventDefault();change({items:s.items.filter((_,i)=>i!==n)});sel(-1);return}
+    if(key.startsWith("arrow")){
+      e.preventDefault();const step=e.shiftKey?10:1;
+      edit(n,{x:item.x+step*((key==="arrowright"?1:0)-(key==="arrowleft"?1:0)),y:item.y+step*((key==="arrowdown"?1:0)-(key==="arrowup"?1:0))});
+    }
+  });
   return (
     <>
+      {photoPicker}
+      {item?.src&&!item.video&&!show&&!practice&&<PictureTools src={item.src}
+        target={()=>document.querySelector(".stage.slides .item.marked img")}
+        dismiss={()=>sel(-1)} remove={()=>{change({items:s.items.filter((_,i)=>i!==n)});sel(-1)}}
+        resize={k=>edit(n,photoSize(item.w*k,item.w/item.h))}
+        apply={(src,ratio)=>edit(n,{src,...photoSize(item.w,ratio)})}/>}
       <SlideRibbon
         begin={() => begin()}
         rehearse={() => begin(true)}
@@ -2584,7 +2725,7 @@ export function Slides({
             );
           }}
         >
-          <SlideView s={s} selected={n} select={sel} move={edit} />
+          <SlideView s={s} selected={n} select={sel} move={dragItem} />
         </div>
         {panel && (
           <aside className="panel">

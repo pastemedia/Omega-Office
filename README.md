@@ -1,8 +1,8 @@
-# Omega Office 1.0.0
+# Omega Office 1.1.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
-**[Download Windows x64 installer](https://github.com/pastemedia/Omega-Office/releases/download/v1.0.0/OmegaOffice-Setup-x64.exe)** · [Build from source](#build-and-test) · [License](LICENSE)
+**[Previous Windows installer (1.0.0)](https://github.com/pastemedia/Omega-Office/releases/download/v1.0.0/OmegaOffice-Setup-x64.exe)** · [Build from source](#build-and-test) · [License](LICENSE)
 
 ![Omega Office home with Writer, Sheets, Slides and Video](docs/home.png)
 
@@ -12,6 +12,14 @@ Omega Office brings documents, spreadsheets, presentations and slideshow videos 
 | Sheets | Work with XLSX, formulas, charts, pivot summaries and business templates. |
 | Slides | Create presentations, open and save PPTX, and present offline. |
 | Video | Turn photos and slides into MP4 videos with adjustable Ken Burns motion and music. |
+
+## Pictures and shortcuts in 1.1
+
+Drop PNG, JPEG or WebP files into an open editor or press **Ctrl+Alt+I**. Writer inserts pictures into the text at the drop point. Sheets anchors them at the target cell, Slides places them on the slide and Video adds photo scenes. Drag an existing picture to another paragraph, cell or slide position. For photos in Video use the timeline to reorder scenes.
+
+Click a picture. Drag its blue corner to resize proportionally, or focus the resize handle and use the arrow keys. Select **Picture Format** or press **Ctrl+Alt+F**. Drag a crop rectangle, move it, or adjust the edge sliders. Adjust brightness, contrast, saturation, hue, grayscale or sepia, rotate or flip. In Video select a photo scene first. Apply creates new PNG pixels in the project and leaves the source file alone. Undo restores the previous picture. In a saved and reopened project the cropped area outside the frame is no longer available. Keep the original file. Photo formatting is for still pictures. The edited PNG must fit within 16 million data URL characters.
+
+Press **F1** or click the keyboard icon beside the project name for shortcuts specific to the current editor. **Ctrl+N** creates a new project, **Ctrl+O** opens one, **Ctrl+S** exports an Omega project and **Ctrl+Shift+S** opens export options. **Ctrl+P** prints from Writer, Sheets or Slides. Text fields retain native editing shortcuts.
 
 ## Windows 10 and 11
 

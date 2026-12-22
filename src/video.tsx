@@ -1,3 +1,4 @@
+import {PictureTools,useEditorKeys,usePhotoDrop} from "./pictureFormat";
 import { at, Effects, grade, Handle, keyed } from "./effects";
 import {
   frame,
@@ -511,6 +512,14 @@ export default function Video({ data, update, idx, index, notice, name }) {
       report(-1);
     }
   }
+  const photos=usePhotoDrop(files=>{if(progress<0)return add(files)},notice);
+  useEditorKeys(e=>{
+    if(!s||progress>=0||e.ctrlKey||e.altKey||e.metaKey||(e.target as HTMLElement).closest("input,textarea,select,[contenteditable=true],button"))return;
+    if(e.code==="Space"){e.preventDefault();edit(false);if(time>=length)seek(0);play(!playing)}
+    if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+      e.preventDefault(); jump(Math.min(scenes.length-1,Math.max(0,idx+(e.key==="ArrowLeft"?-1:1))));
+    }
+  });
   const importButton = (
     <Pick
       multiple
@@ -523,8 +532,10 @@ export default function Video({ data, update, idx, index, notice, name }) {
   );
   return (
     <>
+      {photos}
       <div className="tools">
         {importButton}
+        {s&&!s.video&&progress<0&&<PictureTools src={s.src} apply={src=>{play(false);change({src})}}/>}
         <Recorder
           notice={notice}
           pause={() => play(false)}

@@ -1347,7 +1347,7 @@ export async function word(d: any, reviewer = "") {
           Math.max(0, Math.min(50, +n.dataset.gap || 0)) * 36000,
         );
       let width = Math.min(
-        n.naturalWidth,
+        n.style.width.endsWith("%") ? 570 : n.naturalWidth,
         Math.floor(
           (570 / (d.columns || 1)) *
             (n.style.width.endsWith("%")

@@ -1,3 +1,4 @@
+import {photoWorkflow} from "./photoWorkflow.mjs";
 import { chartGallery } from "./chartGallery.mjs";
 import { sheetHistory } from "./sheetHistory.mjs";
 import {catalogReport} from "./catalogReport.mjs";
@@ -91,6 +92,7 @@ export async function scenarios(p, dir, native = false) {
   await cashReport(p,dir,native);
   await sheetHistory(p,dir);
   await chartGallery(p,dir);
+  await photoWorkflow(p,dir,native);
   await catalogReport(p,dir,native);
   await snapshotReport(p,dir,native);
   await pairReport(p, dir, native);

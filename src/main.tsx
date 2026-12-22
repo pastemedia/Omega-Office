@@ -1,3 +1,4 @@
+import {HelpButton,ShortcutHelp} from "./pictureFormat";
 import { historyEntry, restoreHistory } from "./cellHistory";
 import { LibraryBackup } from "./backupDialog";
 import { starters } from "./templates";
@@ -251,6 +252,7 @@ function App() {
     future = useRef<any[]>([]),
     file = useRef<HTMLInputElement>(null);
   const [personal, setPersonal] = useState<any[]>([]);
+  const [shortcuts,help]=useState(false);
   const [naming, setNaming] = useState(false);
   const [category, chooseCategory] = useState(-1);
   const p = docs.find((d) => d.id === active);
@@ -485,30 +487,24 @@ function App() {
   }
   useEffect(() => {
     function keys(e) {
-      if (naming) return;
+      if (naming||e.isComposing||e.defaultPrevented||document.querySelector("dialog[open],.present")) return;
       if (e.key === "Escape") {
         historyMode(false);
         show(false);
         menu(false);
       }
-      if (historyOpen) return;
-      if (e.ctrlKey || e.metaKey) {
-        if (e.key === "o") {
-          e.preventDefault();
-          file.current?.click();
-        }
-        if (!p) return;
-        if (e.key === "s") {
-          e.preventDefault();
-          send("omega");
-        }
-        if (
-          ["z", "y"].includes(e.key) &&
-          !e.target.closest("input,textarea,[contenteditable]")
-        ) {
-          e.preventDefault();
-          step(e.key === "z" && !e.shiftKey);
-        }
+      if(historyOpen)return;
+      if(e.key==="F1"&&p){e.preventDefault();help(true);return}
+      if(!(e.ctrlKey||e.metaKey)||e.altKey)return;
+      const k=e.key.toLowerCase();
+      if(k==="o"){e.preventDefault();file.current?.click();return}
+      if(k==="n"){e.preventDefault();open(project(p?.type??0));return}
+      if(!p)return;
+      if(k==="p"&&p.type!==3){e.preventDefault();window.print();return}
+      if(k==="s"){e.preventDefault();if(e.shiftKey)menu(true);else send("omega");return}
+      if(["z","y"].includes(k)&&!e.target.closest("input,textarea,[contenteditable=true]")){
+        e.preventDefault();
+        step(k==="z"&&!e.shiftKey);
       }
     }
     window.addEventListener("keydown", keys);
@@ -923,7 +919,9 @@ function App() {
           </div>
         ) : (
           <>
+            {shortcuts&&<ShortcutHelp close={()=>help(false)} type={p.type}/>}
             <header className="dochead">
+              <HelpButton open={()=>help(true)}/>
               <Icon i={p.type} size={31} />
               <input
                 aria-label="Project name"

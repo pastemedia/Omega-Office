@@ -58,7 +58,7 @@ export function Writing({ el, cmd, sync, range, notice, data, mode, set }) {
     [index, step] = useState(0);
   useEffect(() => {
     function key(e) {
-      if (e.ctrlKey && ["f", "h"].includes(e.key)) {
+      if (!e.altKey && e.ctrlKey && ["f", "h"].includes(e.key)) {
         e.preventDefault();
         set("Find");
         document.querySelector<HTMLInputElement>(".wordfind")?.select();

@@ -1,0 +1,192 @@
+.pfModal {
+  padding: 0;
+  border: 1px solid #8884;
+  background: var(--panel, #fff);
+  color: inherit;
+  border-radius: 18px;
+  max-height: 90vh;
+  max-width: 94vw;
+  box-shadow: 0 16px 60px #14233c40;
+}
+.pfModal::backdrop {
+  background: #13234166;
+}
+.pfModal header,
+.pfModal footer,
+.pfControls > div,
+.pfBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pfModal header,
+.pfModal footer {
+  padding: 12px 18px;
+  justify-content: space-between;
+  border-bottom: 1px solid #8883;
+}
+.pfModal footer {
+  border-top: 1px solid #8883;
+}
+.pfModal button,
+.pfBar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pfBody {
+  display: grid;
+  grid-template-columns: minmax(280px, 460px) 305px;
+}
+.pfPreview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  background: #899bbc16;
+  padding: 24px;
+}
+.pfSource {
+  position: relative;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.pfSource img {
+  display: block;
+  max-width: 100%;
+  max-height: 39vh;
+  pointer-events: none;
+}
+.pfResult img {
+  display: block;
+  max-width: 100px;
+  max-height: 94px;
+}
+.pfResult {
+  height: 102px;
+  display: grid;
+  place-items: center;
+}
+.pfCrop {
+  position: absolute;
+  box-shadow:
+    0 0 0 100vw #09172d88,
+    inset 0 0 0 2px white;
+}
+.pfCrop[data-handle="move"] {
+  cursor: move;
+}
+.pfCrop i {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: white;
+  border: 2px solid #176bda;
+  cursor: nwse-resize;
+}
+.pfCrop i[data-handle*="b"] {
+  bottom: 0;
+}
+.pfCrop i[data-handle*="t"] {
+  top: 0;
+}
+.pfCrop i[data-handle*="l"] {
+  left: 0;
+}
+.pfCrop i[data-handle*="r"] {
+  right: 0;
+}
+.pfCrop i[data-handle="tr"],
+.pfCrop i[data-handle="bl"] {
+  cursor: nesw-resize;
+}
+.pfControls,
+.pfKeys {
+  padding: 12px 20px;
+}
+.pfControls b {
+  display: block;
+  margin: 9px 0;
+}
+.pfControls label {
+  display: grid;
+  grid-template-columns: 78px 1fr 40px;
+  gap: 6px;
+  font-size: 13px;
+  align-items: center;
+  margin: 5px 0;
+}
+.pfControls input {
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  accent-color: #176bda;
+}
+.pfControls output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pfKeys > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 36px;
+  padding: 7px 0;
+}
+.pfKeys kbd {
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #7c889322;
+  font: 13px system-ui;
+}
+.pfBar,
+.pfOutline {
+  position: fixed;
+  z-index: 501;
+}
+.pfBar {
+  background: var(--panel, #fff);
+  border: 1px solid #8797ac55;
+  border-radius: 10px;
+  box-shadow: 0 4px 18px #13274726;
+  padding: 3px;
+}
+.pfOutline {
+  outline: 2px solid #1972ec;
+  pointer-events: none;
+}
+.pfOutline .pfResize {
+  pointer-events: auto;
+  position: absolute;
+  bottom: -7px;
+  right: -7px;
+  border: 2px solid white;
+  border-radius: 4px;
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  background: #1972ec;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+@media screen {
+  .sheetGrid .sheetPicture {
+    pointer-events: auto;
+    cursor: grab;
+  }
+  .page[contenteditable="true"] img {
+    cursor: grab;
+  }
+}
+@media print {
+  .pfBar,
+  .pfOutline,
+  .pfModal {
+    display: none !important;
+  }
+}

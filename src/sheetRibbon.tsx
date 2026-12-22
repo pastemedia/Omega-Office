@@ -1,3 +1,4 @@
+import {useEditorKeys} from "./pictureFormat";
 import {SpellCheck} from "lucide-react";
 import {Proofing} from "./proofing";
 import { FilterDialog } from "./FilterDialog";
@@ -189,6 +190,15 @@ export function SheetRibbon(p) {
     });
     change({ styles, formats });
   }
+  useEditorKeys(e=>{
+    if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||!(e.target as HTMLElement).closest(".sheetGrid"))return;
+    const options={b:["fontWeight","bold","normal"],i:["fontStyle","italic","normal"],u:["textDecoration","underline","none"]};
+    const option=options[e.key.toLowerCase()];
+    if(!option)return;
+    e.preventDefault();
+    const [key,on,off]=option;
+    run(()=>style({[key]:st[key]===on?off:on}))();
+  });
   function format(num) {
     style({}, num);
   }

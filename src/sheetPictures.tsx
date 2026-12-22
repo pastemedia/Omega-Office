@@ -213,7 +213,7 @@ export function CellPictures({ images, k }) {
   return images?.map((item, i) =>
     item.key === k ? (
       <img
-        className="sheetPicture"
+        className="sheetPicture" data-picture={i} draggable
         key={i}
         src={item.src}
         alt={item.alt || "Picture " + (i + 1)}
