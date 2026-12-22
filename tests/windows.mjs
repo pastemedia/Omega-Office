@@ -85,7 +85,25 @@ const run = async (task) => {
     const actual = await app.evaluate(({ app }) => app.getPath("userData"));
     assert.equal(path.resolve(actual).toLowerCase(), profile.toLowerCase());
     await task(p, app);
+    // The crash test replaces the renderer target. Inspect the live main
+    // window rather than the original Playwright page during teardown.
+    await app.evaluate(async ({ BrowserWindow }) => {
+      const wc = BrowserWindow.getAllWindows()[0].webContents;
+      const until = Date.now() + 15000;
+      while (!(await wc.executeJavaScript(
+        'window.dispatchEvent(new Event("beforeunload", {cancelable:true}))',
+      ))) {
+        if (Date.now() > until)
+          throw Error("A local save is still pending or failed before test exit");
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    });
   } finally {
+    // A failed assertion must not strand the CI runner on a native dialog.
+    // Only the isolated temporary test profile is closed here.
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBoxSync = () => 1;
+    }).catch(() => {});
     await app.close();
   }
 };
