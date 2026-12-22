@@ -502,8 +502,8 @@ export default function Video({ data, update, idx, index, notice, name }) {
         await window.office.frame(new Uint8Array(await b.arrayBuffer()));
         report((i + 1) / frameCount);
       }
-      const saved = await window.office.end(stop.current);
-      notice(saved ? "MP4 saved" : "Export cancelled");
+      await window.office.end(stop.current);
+      notice(stop.current ? "Export cancelled" : "MP4 saved");
     } catch (e) {
       await window.office.end(true);
       notice(String(e));
@@ -1130,12 +1130,9 @@ export default function Video({ data, update, idx, index, notice, name }) {
       {progress >= 0 && (
         <div className="shade">
           <div className="dialog">
-            <h3>{progress === 1 ? "Encoding MP4…" : `Rendering MP4 · ${Math.round(progress * 100)}%`}</h3>
+            <h3>Rendering MP4 · {Math.round(progress * 100)}%</h3>
             <progress value={progress} max="1" />
-            <button onClick={() => {
-              stop.current = true;
-              if (progress === 1) void window.office.end(true);
-            }}>Cancel</button>
+            <button onClick={() => (stop.current = true)}>Cancel</button>
           </div>
         </div>
       )}

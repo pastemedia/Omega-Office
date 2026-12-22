@@ -98,7 +98,15 @@ app.whenReady().then(() => {
   win.webContents.on("render-process-gone", () => presenter?.close());
   win.webContents.on("render-process-gone", async (_, details) => {
     if (win.isDestroyed() || details.reason === "clean-exit") return;
-    await abortExport();
+    if (job) {
+      const previous = job;
+      job = null;
+      previous.proc.kill();
+      await previous.done;
+      await fs
+        .rm(previous.dir, { recursive: true, force: true })
+        .catch(() => {});
+    }
     if (win.isDestroyed()) return;
     if (Date.now() - lastCrash < 30000) {
       dialog.showErrorBox(
@@ -115,31 +123,11 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, "../dist/index.html"));
   win.on("closed", () => {
     reader?.close();
-    void abortExport();
+    job?.proc.kill();
     presenter?.close();
   });
 });
-app.on("window-all-closed", async () => {
-  await abortExport();
-  app.quit();
-});
-async function abortExport() {
-  if (!job) return;
-  const active = job;
-  active.cancelled = true;
-  active.proc?.kill();
-  if (active.finishing) return active.finishing.catch(() => {});
-  active.finishing = cleanExport(active);
-  await active.finishing.catch(() => {});
-}
-async function cleanExport(active) {
-  try {
-    await active.file.close();
-    await fs.rm(active.dir, { recursive: true, force: true, maxRetries: 3 });
-  } finally {
-    if (job === active) job = null;
-  }
-}
+app.on("window-all-closed", () => app.quit());
 async function choose(name) {
   const ext = name.split(".").pop().toLowerCase();
   if (
@@ -244,7 +232,7 @@ ipcMain.handle(
       "-vcodec",
       "mjpeg",
       "-i",
-      path.join(dir, "frames.mjpeg"),
+      "pipe:0",
     ];
     // Keep a silent tail for short voice clips so video always controls duration.
     const filters = [],
@@ -259,11 +247,12 @@ ipcMain.handle(
         if (!bytes) continue;
         const file = path.join(dir, track);
         await fs.writeFile(file, bytes);
-        if (track === "music") {
-          args.push("-stream_loop", "-1");
-          // Stop the demuxer itself, independently of the output muxer.
-          if (frameCount) args.push("-t", String(frameCount / 30));
-        }
+        // Loop decoded samples instead of seeking an input forever.
+        // FFmpeg 6 on Windows can block at shutdown with -stream_loop.
+        const samples = frameCount ? frameCount * 1600 : 2147483647;
+        const repeat = track === "music"
+          ? "aloop=loop=-1:size=" + Math.min(samples, 2147483647) + ","
+          : "";
         args.push(
           "-protocol_whitelist",
           "file",
@@ -288,11 +277,11 @@ ipcMain.handle(
         filters.push(
           "[" +
             (labels.length + 1) +
-            ":a]aresample=48000,volume=" +
+            ":a]aresample=48000," + repeat + "volume=" +
             level(vol) +
             ",adelay=" +
             delay +
-            ":all=1,apad[" +
+            ":all=1,apad" + (frameCount ? "=whole_len=" + samples : "") + "[" +
             track +
             "]",
         );
@@ -337,62 +326,58 @@ ipcMain.handle(
       "+faststart",
       out,
     );
-    // A regular input has a definite end even on Windows builds where
-    // FFmpeg can wait indefinitely for a redirected stdin handle.
-    try {
-      const file = await fs.open(path.join(dir, "frames.mjpeg"), "wx");
-      job = { file, dir, dest, out, args, frameCount, written: 0 };
-    } catch (err) {
-      await fs.rm(dir, { recursive: true, force: true });
-      throw err;
-    }
+    const proc = spawn(
+      process.platform === "win32"
+        ? app.isPackaged
+          ? path.join(process.resourcesPath, "ffmpeg.exe")
+          : path.join(__dirname, "../vendor/ffmpeg.exe")
+        : "ffmpeg",
+      args,
+      { windowsHide: true, stdio: ["pipe", "ignore", "pipe"] },
+    );
+    let error = "";
+    proc.stderr.on("data", (b) => (error = (error + b).slice(-800)));
+    proc.stdin.on("error", () => {});
+    const done = new Promise((resolve) => {
+      proc.on("error", (e) => resolve(e.message));
+      // The output file belongs to FFmpeg. Once it exits successfully we
+      // can read the file without waiting for Windows pipe cleanup.
+      proc.once("exit", (code) =>
+        resolve(code === 0 ? "" : error || "Encoder stopped"),
+      );
+    });
+    job = { dir, proc, done, dest, out };
     return true;
   },
 );
-ipcMain.handle("frame", async (_, bytes) => {
-  const active = job;
-  if (!active || active.finishing) throw Error("Export stopped");
-  await active.file.writeFile(bytes);
-  active.written++;
-  return true;
-});
-async function finishExport(active) {
-  const { file, dest, out, args, frameCount, written } = active;
+ipcMain.handle(
+  "frame",
+  (_, bytes) =>
+    new Promise((resolve, reject) => {
+      if (!job) return reject(Error("Export stopped"));
+      job.proc.stdin.write(bytes, (e) => (e ? reject(e) : resolve(true)));
+    }),
+);
+ipcMain.handle("end", async (_, cancel) => {
+  if (!job) return;
+  const { dir, proc, done, dest, out } = job;
   try {
-    await file.close();
-    if (active.cancelled) return false;
-    if (!written || (frameCount && written !== frameCount))
-      throw Error("Incomplete video frames");
-    const encoder = process.platform === "win32"
-      ? app.isPackaged
-        ? path.join(process.resourcesPath, "ffmpeg.exe")
-        : path.join(__dirname, "../vendor/ffmpeg.exe")
-      : "ffmpeg";
-    const proc = spawn(encoder, args, {
-      windowsHide: true, stdio: ["ignore", "ignore", "pipe"],
-    });
-    active.proc = proc;
-    let error = "";
-    proc.stderr.on("data", (b) => (error = (error + b).slice(-800)));
-    const code = await new Promise((resolve, reject) => {
-      proc.once("error", reject);
-      proc.once("close", resolve);
-    });
-    if (active.cancelled) return false;
-    if (code !== 0) throw Error(error || "Encoder stopped");
+    if (cancel) proc.kill();
+    else {
+      // On Windows the child reads from a duplex named pipe. Ending just
+      // the writable side can leave FFmpeg waiting for EOF on its reader.
+      // Each frame has already completed its write before end is invoked.
+      proc.stdin.end(() => proc.stdin.destroy());
+    }
+    const error = await done;
+    if (cancel) return false;
+    if (error) throw Error(error);
     await atomicSave(dest, null, out);
     return true;
   } finally {
-    await cleanExport(active);
+    job = null;
+    await fs.rm(dir, { recursive: true, force: true });
   }
-}
-ipcMain.handle("end", async (_, cancel) => {
-  if (!job) return false;
-  if (cancel) {
-    await abortExport();
-    return false;
-  }
-  return (job.finishing ??= finishExport(job));
 });
 let presenter;
 ipcMain.handle("presenter", async (e, state) => {
