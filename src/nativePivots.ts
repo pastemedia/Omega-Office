@@ -1,3 +1,4 @@
+import { nativeAnchors } from "./pivotLookup";
 import type JSZip from "jszip";
 import type { Workbook } from "exceljs";
 import { summary } from "./analysis";
@@ -28,6 +29,7 @@ export type PivotParts = {
 // Moving the original result down would invalidate other sheets' references.
 export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
   const parts: PivotParts[] = [];
+  const targets = new Map<string, { name: string; sheet: any }>();
   const names = new Set<string>(sheets.map((s) => s.name));
   let budget = 250000,
     textBudget = 8000000;
@@ -200,6 +202,7 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
     )
       n++;
     const ws = wb.addWorksheet("Excel Pivot " + n);
+    targets.set(s.name.toLowerCase(), { name: ws.name, sheet: s });
     const nr = rows + 1 + offset + Number(totals);
     if (matrix) {
       ws.addRow([null, headers[column]]);
@@ -382,6 +385,18 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
         dataFields +
         '</dataFields><pivotTableStyleInfo name="PivotStyleMedium9" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0"/></pivotTableDefinition>',
     });
+  }
+  for (const s of sheets) {
+    const ws = wb.getWorksheet(s.name);
+    for (const [addr, v] of Object.entries(s.cells)) {
+      if (typeof v !== "string" || !/^=.*GETPIVOTDATA\s*\(/i.test(v)) continue;
+      const cell = ws.getCell(addr);
+      const current = cell.value;
+      if (!current || typeof current !== "object" || !("formula" in current))
+        continue;
+      const formula = nativeAnchors(current.formula, targets);
+      if (formula !== current.formula) cell.value = { ...current, formula };
+    }
   }
   return parts;
 }

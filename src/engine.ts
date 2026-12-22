@@ -1,3 +1,4 @@
+import "./pivotLookup";
 import { exponentSyntax } from "./precise";
 import "./groupBy";
 import { groupFormula } from "./groupFormula";

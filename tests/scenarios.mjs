@@ -1,3 +1,4 @@
+import { pivotDashboard } from "./pivotDashboard.mjs";
 import { sampleBook } from "./sampleBook.mjs";
 import { libraryBackup } from "./libraryBackup.mjs";
 import { morphSlides } from "./morphSlides.mjs";
@@ -77,6 +78,7 @@ export async function scenarios(p, dir, native = false) {
   await stockReport(p,dir,native);
   await cashReport(p,dir,native);
   await filterReport(p,dir,native);
+  await pivotDashboard(p, dir, native);
   await pivotReport(p,dir,native);
   await modernTransitions(p,dir,native);
   await morphSlides(p,dir,native);

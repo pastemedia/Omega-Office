@@ -1,4 +1,4 @@
-# Omega Office 0.135.0
+# Omega Office 0.136.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,20 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Linked PivotTable dashboards in Sheets 0.136
+
+Choose **Formulas → Lookup → GETPIVOTDATA** on a separate dashboard sheet. For a PivotTable named Pivot 1 with Job on rows, Press on columns and Sum of Copies as the value, enter a job name in B1 and use
+
+```excel
+=GETPIVOTDATA("Copies",'Pivot 1'!$A$1,"Job",B1,"Press","Digital")
+```
+
+Change B1 to choose another job. After changing orders, use **Refresh pivot** on Pivot 1. The formula follows the visible data after sorting or filtering. It reads the last saved report until refresh. Use the full caption such as "Sum of Copies" if the same source field has multiple calculations. Omit a field only when the corresponding total is visible. Missing items, ambiguous matches and invalid anchors return #REF!.
+
+**XLSX with Omega reports** keeps the Omega report link for Sheets. For Excel, refresh the pivot first and use **XLSX + native PivotTables**. Direct sheet-qualified anchors with a quoted measure or a field name in a cell are redirected to the new Excel Pivot sheet. When reopened in Omega, those references read the saved native view. Plain XLSX omits report definitions and cannot keep these links working.
+
+Supported layouts use one row field, an optional column field, a single-cell anchor and up to eight measures across columns. The native reader supports tabular layouts with adjacent measures. Hierarchies, OLAP queries, calculated members, grouped secondary rows and references to ranges of PivotTables are outside this scope.
 
 ## Sampling, engineering and Japanese text in Sheets 0.135
 

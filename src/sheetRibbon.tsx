@@ -882,6 +882,7 @@ export function SheetRibbon(p) {
                     "NOW",
                   ],
                   Lookup: [
+                    "GETPIVOTDATA",
                     "XLOOKUP",
                     "LOOKUP",
                     "INDIRECT",

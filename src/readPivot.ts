@@ -361,7 +361,29 @@ export function pivotReader(
         letter(x + area.x) + (area.y + 1),
         f.getAttribute("name"),
       ]);
+      // Only index layouts with row labels on the left and consecutive
+      // measures across columns. Other layouts can still be copied.
+      const location = nodes(t, "location")[0];
+      const box = rectangle(
+        location?.getAttribute("ref")?.replaceAll("$", "") || "",
+      );
+      const lookup =
+        box &&
+        location.getAttribute("firstDataCol") === "1" &&
+        !rows.some((f) => !real(f)) &&
+        (axes.length === 0 || columns.at(-1) === axes[0])
+          ? {
+              rowTotals: column >= 0 && flag(t, "rowGrandTotals", true),
+              x: box.x,
+              y: box.y,
+              right: box.right,
+              bottom: box.bottom,
+              first: Number(location.getAttribute("firstDataRow")),
+              captions: items.map((f) => f.getAttribute("name") || ""),
+            }
+          : undefined;
       return {
+        lookup,
         name: t.getAttribute("name")?.slice(0, 100) || "PivotTable",
         config,
         headers,
