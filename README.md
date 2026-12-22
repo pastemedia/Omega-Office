@@ -1,4 +1,4 @@
-# Omega Office 0.101.0
+# Omega Office 0.102.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,20 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Local formulas in Omega Office 0.102
+
+In Sheets, choose **Formulas → Logical** or enter a formula directly. For a quantity in A1 and a unit price in B1, try these examples.
+
+| Formula | Result when A1 is 50 and B1 is 12 |
+| --- | --- |
+| `=LET(qty,A1,rate,B1,qty*rate)` | 600 |
+| `=LAMBDA(cost,ROUND(cost*1.12,2))(A1*B1)` | 672 |
+| `=LET(fee,LAMBDA(n,n*2),fee(A1)+fee(B1))` | 124 |
+
+Local names can refer to earlier bindings. Nested functions capture the names visible where they were defined. XLSX export retains formulas, calculated values and supported spill ranges. Reopening a workbook recalculates these examples offline.
+
+The evaluator expands expressions with limits on depth, calls and total size. It supports directly invoked and LET-bound functions with required arguments. Recursive functions, workbook-defined LAMBDA functions and higher-order helpers such as MAP are outside this release. Bindings containing RAND, RANDBETWEEN, RANDARRAY or NOW return a value error because repeated evaluation could give inconsistent results.
 
 ## Rehearsal and hidden slides in Omega Office 0.101
 

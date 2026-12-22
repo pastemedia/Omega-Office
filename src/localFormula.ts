@@ -1,0 +1,189 @@
+// Bind Excel local names before passing ordinary formulas to HyperFormula.
+// The project keeps the editable expression. Never substitute cell contents.
+import { column } from "./coordinates";
+type Binding = string | { open: number; scope: Scope; prefix: string };
+type Scope = Map<string, Binding>;
+const names = /^[\p{L}_\\][\p{L}\p{N}_.\\]*$/u;
+const lexical =
+  /"(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^\]]*\]|\$?[\p{L}_\\][\p{L}\p{N}_.\\$]*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|\s+|./gu;
+const localCall = /\b(?:_xlfn\.)?(?:LET|LAMBDA)\s*\(/i;
+function validName(name: string) {
+  const cell = /^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(name);
+  return (
+    name.length <= 255 &&
+    names.test(name) &&
+    !/^(?:R|C|R\d*C\d*|TRUE|FALSE)$/.test(name) &&
+    !(cell && column(cell[1]) < 16384 && +cell[2] <= 1048576)
+  );
+}
+function plain(token: string) {
+  return token.replace(/^_xlpm\./i, "");
+}
+export function localFormula(
+  source: string,
+  mode: "calculate" | "write" | "read" = "calculate",
+) {
+  if (typeof source !== "string" || !localCall.test(source)) return source;
+  const calc = mode === "calculate";
+  if (source.length > 32768) return calc ? "=#VALUE!" : source;
+  const tokens = source.match(lexical) ?? [];
+  if (mode === "read") return tokens.map(plain).join("");
+  const end = new Map<number, number>(),
+    commas = new Map<number, number[]>(),
+    stack: number[] = [];
+  const skip = (i: number) => (/^\s+$/.test(tokens[i]) ? i + 1 : i);
+  const fail = (): never => {
+    throw Error("Unsupported local expression");
+  };
+  try {
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t === "(" || t === "{") {
+        stack.push(i);
+        commas.set(i, []);
+      }
+      if (t === ",") commas.get(stack.at(-1))?.push(i);
+      if (t === ")" || t === "}") {
+        const start = stack.pop();
+        if (start == null || tokens[start] !== (t === ")" ? "(" : "{")) fail();
+        end.set(start, i);
+      }
+    }
+    if (stack.length) fail();
+    function args(open: number) {
+      const close = end.get(open) ?? fail();
+      if (skip(open + 1) === close) return [];
+      const cuts = [open, ...commas.get(open), close];
+      return cuts.slice(1).map((stop, i) => [cuts[i] + 1, stop] as const);
+    }
+    // Bound both nesting and cumulative expansion, including unused bindings.
+    let budget = 131072,
+      calls = 1024;
+    function render(
+      start: number,
+      stop: number,
+      env: Scope,
+      depth: number,
+    ): string {
+      if (depth > 48) fail();
+      let text = "";
+      for (let i = start; i < stop; i++) {
+        const token = tokens[i],
+          name = plain(token).toUpperCase(),
+          open = skip(i + 1);
+        const fn = name.replace(/^_XLFN\./, "");
+        let value = token;
+        // Excel doubles quotes inside text. The calculation engine expects
+        // literal quotes through CHAR and lowercase scientific exponents.
+        if (calc && token.startsWith('"') && token.slice(1, -1).includes('""'))
+          value =
+            '("' + token.slice(1, -1).replaceAll('""', '"&CHAR(34)&"') + '")';
+        if (calc && /^[.0-9]/.test(token)) value = token.replace("E", "e");
+        const binding = env.get(name);
+        const closure =
+          typeof binding === "object" && tokens[open] === "(" ? binding : null;
+        if (closure && !calc) {
+          value = closure.prefix;
+        } else if (
+          closure ||
+          ((fn === "LET" || fn === "LAMBDA") && tokens[open] === "(")
+        ) {
+          if (--calls < 0) fail();
+          const list = args(closure?.open ?? open),
+            body = list.pop();
+          const inner = new Map(closure?.scope ?? env),
+            declared = new Set<string>(),
+            formatted: string[] = [];
+          let close = end.get(open);
+          const call = closure ? open : skip(close + 1);
+          const lambda = !!closure || fn === "LAMBDA";
+          const actual = lambda && tokens[call] === "(" ? args(call) : null;
+          if (
+            !body ||
+            (!lambda &&
+              (!list.length || list.length % 2 || list.length > 252)) ||
+            (lambda &&
+              (list.length > 253 ||
+                (calc && (!actual || actual.length !== list.length))))
+          )
+            fail();
+          for (let j = 0; j < list.length; j += lambda ? 1 : 2) {
+            const [a, b] = list[j];
+            const id = plain(tokens.slice(a, b).join("").trim()),
+              key = id.toUpperCase();
+            if (!validName(key) || declared.has(key)) fail();
+            declared.add(key);
+            const prefix = "_xlpm." + id;
+            formatted.push(prefix);
+            let bound = prefix;
+            if (!lambda || calc) {
+              const [lo, hi] = lambda ? actual[j] : list[j + 1];
+              const first = skip(lo),
+                definition = skip(first + 1);
+              if (
+                !lambda &&
+                /^(?:_xlfn\.)?LAMBDA$/i.test(tokens[first]) &&
+                tokens[definition] === "(" &&
+                skip(end.get(definition) + 1) === hi
+              ) {
+                // Capture earlier bindings, so shadowing at the call site
+                // cannot change free variables in a local function.
+                if (!calc) formatted.push(render(lo, hi, inner, depth + 1));
+                inner.set(key, {
+                  open: definition,
+                  scope: new Map(inner),
+                  prefix,
+                });
+                continue;
+              }
+              const expr = render(
+                lo,
+                hi,
+                lambda ? env : inner,
+                depth + 1,
+              ).trim();
+              if (!expr) fail();
+              if (!lambda) formatted.push(expr);
+              if (calc) {
+                // Repeating a volatile call would give different values to one name.
+                if (/\b(?:RAND|RANDBETWEEN|RANDARRAY|NOW)\s*\(/i.test(expr))
+                  fail();
+                bound = /^(?:\d+(?:\.\d+)?|"(?:[^"]|"")*")$/.test(expr)
+                  ? expr
+                  : "(" + expr + ")";
+              }
+            }
+            inner.set(key, bound);
+          }
+          const result = render(body[0], body[1], inner, depth + 1);
+          if (!result.trim()) fail();
+          if (calc) {
+            value =
+              result.trim() === result &&
+              start === i &&
+              (lambda ? end.get(call) : close) === stop - 1
+                ? result
+                : "(" + result + ")";
+            if (lambda) close = end.get(call);
+          } else value = fn + "(" + [...formatted, result].join(",") + ")";
+          i = close;
+        } else if (
+          env.has(name) &&
+          !["(", "!", ":", "["].includes(tokens[open]) &&
+          !["!", ":", "#"].includes(tokens[i - 1])
+        ) {
+          if (typeof binding !== "string") fail();
+          value = binding as string;
+        }
+        budget -= value.length;
+        if (budget < 0) fail();
+        text += value;
+      }
+      return text;
+    }
+    const start = source.startsWith("=") ? 1 : 0;
+    return source.slice(0, start) + render(start, tokens.length, new Map(), 0);
+  } catch {
+    return calc ? "=#VALUE!" : source;
+  }
+}

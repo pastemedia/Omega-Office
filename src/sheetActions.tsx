@@ -28,7 +28,7 @@ function solve(data, idx, output, input, goal) {
     throw Error("Enter a numeric target");
   const h = createEngine(data);
   try {
-    populate(h, data);
+    populate(h, data, [], undefined, true);
     function evaluate(x) {
       if (!Number.isFinite(x)) throw Error("No finite solution found");
       h.setCellContents(address(idx, variable.a), x);

@@ -836,7 +836,16 @@ export function SheetRibbon(p) {
                     "COUPPCD",
                     "COUPNUM",
                   ],
-                  Logical: ["IF", "IFS", "IFERROR", "AND", "OR", "NOT"],
+                  Logical: [
+                    "LET",
+                    "LAMBDA",
+                    "IF",
+                    "IFS",
+                    "IFERROR",
+                    "AND",
+                    "OR",
+                    "NOT",
+                  ],
                   Text: [
                     "TEXT",
                     "TEXTJOIN",

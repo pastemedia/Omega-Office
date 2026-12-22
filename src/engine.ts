@@ -1,3 +1,4 @@
+import { localFormula } from "./localFormula";
 import { subtotalSources } from "./subtotal";
 import { TableReferences } from "./tableReferences";
 import { DynamicReferences } from "./indirect";
@@ -377,6 +378,8 @@ HF.registerFunctionPlugin(Functions, {
 export const formulaNames = [
   ...HF.getRegisteredFunctionNames("enGB"),
   "INDIRECT",
+  "LET",
+  "LAMBDA",
 ]
   .filter((n) => !n.startsWith("HF."))
   .sort();
@@ -428,9 +431,12 @@ export function populate(
   sheets,
   previous = [],
   dynamic?: DynamicReferences,
+  calculateLocals = !!dynamic,
 ) {
   const write = (addr, value) => {
     if (dynamic) value = dynamic.tables.expand(value, addr);
+    if (calculateLocals && typeof value === "string" && value.startsWith("="))
+      value = localFormula(value);
     dynamic?.track(addr, value);
     h.setCellContents(addr, value);
   };
@@ -470,7 +476,7 @@ export function populate(
   );
 }
 export const arrayFormula =
-  /^=(MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
+  /^=(LET|LAMBDA|MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
 export function calculator() {
   let dynamic = new DynamicReferences();
   let h,

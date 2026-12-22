@@ -1,3 +1,4 @@
+import { localWorkbook } from "./localWorkbook.mjs";
 import { rehearsal } from "./rehearsal.mjs";
 import {templateGallery} from "./templates.mjs";
 import { folios } from "./folios.mjs";
@@ -40,6 +41,7 @@ export async function scenarios(p, dir, native = false) {
   await checkPages(p, dir, native);
   await templateGallery(p, dir, native);
   await rehearsal(p, dir, native);
+  await localWorkbook(p, dir, native);
   await exitTiming(p, dir, native);
   await reportPackage(p, dir, native);
   await sheets27(p, dir, native);
