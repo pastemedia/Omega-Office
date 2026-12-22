@@ -7,6 +7,37 @@ import { sheet } from "./model";
 import { protectedSheet, protectedBook } from "./sheetProtection";
 import { calculate } from "./files";
 
+function reportSheet(s, name, cfg, rows) {
+  const out = {
+    ...sheet(name),
+    formats: {},
+    modelReport: cfg,
+    ...(s.modelReport
+      ? {
+          widths: s.widths,
+          structure: s.structure,
+          protect: s.protect,
+          state: s.state,
+          printSettings: s.printSettings,
+        }
+      : {}),
+  };
+  rows.forEach((row, y) =>
+    row.forEach((v, x) => {
+      const k = letter(x) + (y + 1);
+      if (v != null) out.cells[k] = v;
+      if (typeof v === "string") out.formats[k] = "@";
+      if (!y || y === rows.length - 1)
+        out.styles[k] = {
+          background: "#10725a",
+          color: "#ffffff",
+          fontWeight: "bold",
+        };
+    }),
+  );
+  return out;
+}
+
 export function Model({ s, data, idx, index, refText, update, close, notice }) {
   const [cfg, set] = useState(
     s.modelReport || {
@@ -103,6 +134,48 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
       return { error: e.message };
     }
   }, [data, values, cfg]);
+  const reports = data.filter((t) => t.modelReport);
+  const [refreshError, setRefreshError] = useState("");
+  function refreshAll() {
+    if (!s.modelReport || !preview.rows) return;
+    const locked = reports.find(protectedSheet);
+    if (locked)
+      return setRefreshError(
+        "Unprotect " +
+          locked.name +
+          " to refresh all reports. No reports changed.",
+      );
+    if (
+      !confirm(
+        "Refresh " +
+          reports.length +
+          " reports (" +
+          reports.map((t) => t.name).join(", ") +
+          ")? This applies the current preview and replaces all contents of those sheets, including manual edits.",
+      )
+    )
+      return;
+    // Compute against one snapshot. Never commit a partial batch on error.
+    const next = data.slice();
+    for (const [i, t] of data.entries()) {
+      if (!t.modelReport) continue;
+      try {
+        const config = i === idx ? cfg : t.modelReport;
+        next[i] = reportSheet(
+          t,
+          t.name,
+          config,
+          i === idx ? preview.rows : report(data, values, config),
+        );
+      } catch (e) {
+        setRefreshError(t.name + ": " + e.message + ". No reports changed.");
+        return;
+      }
+    }
+    update(next);
+    close();
+    notice(reports.length + " reports updated");
+  }
   function commit() {
     if (!preview.rows) return;
     if (s.modelReport && protectedSheet(s))
@@ -120,32 +193,11 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
       return;
     let i = 1;
     while (data.some((x) => norm(x.name) === "model " + i)) i++;
-    const out = {
-      ...sheet(s.modelReport ? s.name : "Model " + i),
-      formats: {},
-      modelReport: cfg,
-      ...(s.modelReport
-        ? {
-            widths: s.widths,
-            structure: s.structure,
-            protect: s.protect,
-            state: s.state,
-            printSettings: s.printSettings,
-          }
-        : {}),
-    };
-    preview.rows.forEach((row, y) =>
-      row.forEach((v, x) => {
-        const k = letter(x) + (y + 1);
-        if (v != null) out.cells[k] = v;
-        if (typeof v === "string") out.formats[k] = "@";
-        if (!y || y === preview.rows.length - 1)
-          out.styles[k] = {
-            background: "#10725a",
-            color: "#ffffff",
-            fontWeight: "bold",
-          };
-      }),
+    const out = reportSheet(
+      s,
+      s.modelReport ? s.name : "Model " + i,
+      cfg,
+      preview.rows,
     );
     update(
       s.modelReport
@@ -308,16 +360,20 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           measures in brackets. For row calculations, use SUMX, AVERAGEX,
           COUNTX, MINX, MAXX, RELATED and IF. Try CALCULATE([Revenue],
           Sales[Status] = "Paid"). Wrap the comparison in KEEPFILTERS to
-          intersect it with the current selection. Use {"Sales[Area] IN {\"East\", \"West\"}"}
-          for multiple values. CALCULATETABLE filters table expressions.
-          Compare lists from the same column with INTERSECT or EXCEPT. UNION
-          keeps duplicates. DISTINCT removes them. CONTAINSROW tests membership.
+          intersect it with the current selection. Use{" "}
+          {'Sales[Area] IN {"East", "West"}'}
+          for multiple values. CALCULATETABLE filters table expressions. Compare
+          lists from the same column with INTERSECT or EXCEPT. UNION keeps
+          duplicates. DISTINCT removes them. CONTAINSROW tests membership.
           Combine comparisons with {"&&"} or ||. Use TOPN for leading rows,
           ISEMPTY for empty tables and RANKX for ranking. Try
           RANKX(ALLSELECTED(Sales[Product]), [Revenue]) to rank products within
           a selection. Use ISINSCOPE to hide ranks on totals. ALL(Source)
           restores every source row. Use RELATED with either lookup,
-          SELECTEDVALUE, SWITCH, PRODUCT or MEDIAN. Statistical measures include
+          SELECTEDVALUE, SWITCH, PRODUCT or MEDIAN. Search by one or more keys
+          with LOOKUPVALUE(Teams[Name], Teams[ID], Sales[TeamID], "Unknown")
+          inside SUMX or CONCATENATEX. Use CONTAINS(Sales, Sales[Status],
+          "Paid") to check for a matching row. Statistical measures include
           VAR.P, VAR.S, STDEV.P, STDEV.S, PERCENTILE.INC and PERCENTILE.EXC. Use
           their X variants for row expressions, such as VARX.P(Sales,
           Sales[Amount] * 2). PV, FV and PMT accept a periodic rate, period
@@ -419,8 +475,14 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
             </div>
           </>
         )}
+        {refreshError && <p role="alert">{refreshError}</p>}
         <div className="line10">
           <button onClick={close}>Cancel</button>
+          {s.modelReport && reports.length > 1 && (
+            <button disabled={!preview.rows} onClick={refreshAll}>
+              Refresh all reports
+            </button>
+          )}
           <div className="grow" />
           <button className="chosen" disabled={!preview.rows} onClick={commit}>
             {s.modelReport ? "Refresh report" : "Create report"}

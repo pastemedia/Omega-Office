@@ -1,3 +1,4 @@
+import { lookupFunctions } from "./daxLookup";
 import { modelCells } from "./modelCatalog";
 import { periodNames, periodBounds, dateIndex } from "./daxPeriods";
 import { calendar, calendarNames, dayNumber } from "./daxCalendar";
@@ -181,6 +182,12 @@ export function report(data, values, cfg) {
     budget -= cost;
     if (budget < 0) throw Error("Report limit reached");
   }
+  const sources = new Map([
+    [norm(cfg.source), { fields: fact.fields, rows: allRows }],
+  ]);
+  if (linked) sources.set(norm(cfg.related), dimension);
+  if (second) sources.set(norm(cfg.secondary), second);
+  const search = lookupFunctions(sources, norm(cfg.source), norm, spend);
   const windowRows = dateIndex(spend);
   function project(scope, col) {
     const groups = new Map();
@@ -438,6 +445,8 @@ export function report(data, values, cfg) {
             const variance = m2 / (count - Number(suffix === "S"));
             return base.startsWith("STDEV") ? Math.sqrt(variance) : variance;
           }
+          if (params && (fn === "LOOKUPVALUE" || fn === "CONTAINS"))
+            return search(fn, params, resolve);
           if (params && fn === "RELATED") {
             if (!linked || !row || projected || params.length !== 1)
               throw Error(

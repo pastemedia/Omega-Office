@@ -154,7 +154,7 @@ export function changeStructure(data, idx, action, cell, name = "") {
         if (
           [a.modelReport?.source, a.modelReport?.secondary].includes(s.name) ||
           (a.modelReport?.related === s.name &&
-            /RELATED\s*\(/i.test(a.modelReport.measures))
+            /(?:RELATED|LOOKUPVALUE)\s*\(/i.test(a.modelReport.measures))
         )
           throw Error("A data model depends on this sheet name.");
         if (a.modelReport?.related === s.name)

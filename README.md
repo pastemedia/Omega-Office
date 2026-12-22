@@ -1,4 +1,4 @@
-# Omega Office 0.96.0
+# Omega Office 0.97.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,15 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Linked report refresh and DAX lookups in Sheets 0.97
+
+On a report sheet, open **Data → Edit data model**. Choose **Refresh all reports** when several reports draw from the same workbook. Confirming replaces the contents of each report sheet, including manual changes, using the current preview and the other saved definitions. All reports read the same source snapshot. If any report is protected or fails to calculate, none is replaced. **Refresh report** still updates just the current sheet.
+
+- `LOOKUPVALUE(Teams[Name], Teams[ID], 12, "Unknown")` searches the full configured table. Add more column and value pairs before the optional fallback to match multiple keys. With no fallback, missing keys return blank and conflicting results raise an error. Matching rows that agree on the result return that value.
+- `CONTAINS(Sales, Sales[Client], "Pat", Sales[Status], "Paid")` checks whether one visible row satisfies both conditions. Use `ALL(Sales)` to search beyond the report filters.
+
+LOOKUPVALUE can search the source and its two configured lookup tables. CONTAINS works with source table expressions and single-column projections. Use **XLSX with Omega reports** to retain editable report definitions in Omega. Other spreadsheet programs can read the saved result cells. This export does not author native Power Pivot models.
 
 ## Section page numbers in Writer 0.96
 
