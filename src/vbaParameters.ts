@@ -8,10 +8,11 @@ export const missing = Symbol("Missing VBA argument");
 function literal(text: string, type: string) {
   if (!text) {
     if (type === "variant") return missing;
-    if (type === "range" || type === "collection") return nothing;
+    if (/^(range|collection|object|(?:scripting\.)?dictionary)$/.test(type))
+      return nothing;
     return type === "string" ? "" : type === "boolean" ? false : 0;
   }
-  if (type === "range" || type === "collection") {
+  if (/^(range|collection|object|(?:scripting\.)?dictionary)$/.test(type)) {
     if (/^nothing$/i.test(text)) return nothing;
     throw Error("Use Nothing for an optional object");
   }
@@ -34,6 +35,8 @@ export type Parameter = {
   date: boolean;
   range: boolean;
   collection?: boolean;
+  dictionary?: boolean;
+  object?: boolean;
   optional: boolean;
   rest: boolean;
   fallback: any;
@@ -62,7 +65,7 @@ export function parameters(text: string): Parameter[] {
       };
     }
     const m = arg.match(
-      /^(Optional\s+)?(?:(ByVal|ByRef)\s+)?([a-z_]\w*)(?:\s+As\s+(String|Double|Long|Integer|Variant|Date|Boolean|Range|Collection))?(?:\s*=\s*(.+))?$/i,
+      /^(Optional\s+)?(?:(ByVal|ByRef)\s+)?([a-z_]\w*)(?:\s+As\s+(String|Double|Long|Integer|Variant|Date|Boolean|Range|Collection|Object|(?:Scripting\.)?Dictionary))?(?:\s*=\s*(.+))?$/i,
     );
     if (!m) throw Error("Expected a named parameter");
     if (!m[1] && (optional || m[5])) throw Error("Expected Optional parameter");
@@ -73,6 +76,8 @@ export function parameters(text: string): Parameter[] {
       byRef: m[2]?.toLowerCase() !== "byval",
       range: type === "range",
       collection: type === "collection",
+      dictionary: type.endsWith("dictionary"),
+      object: type === "object",
       date: type === "date",
       optional,
       rest: false,

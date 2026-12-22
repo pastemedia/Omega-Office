@@ -1,4 +1,4 @@
-# Omega Office 0.130.0
+# Omega Office 0.131.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,16 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## VBA dictionaries in Sheets 0.131
+
+On a blank sheet, open **Formulas → VBA worksheet macros → Import VBA source** and select [ProductTotals.bas](docs/ProductTotals.bas). Choose **Preview macro** to check five proposed writes. **Apply macro** puts Cards, 200, Posters, 250 and the distinct product count of 2 in O17:O21. The example combines two orders with different capitalization.
+
+Declare `Dim jobs As New Scripting.Dictionary` or use `Set jobs = CreateObject("Scripting.Dictionary")`. Sheets recognizes this literal as a local dictionary constructor. It never loads a COM server. Entries exist only during the current macro run. Set CompareMode before adding keys. Binary comparison is the default. Use vbTextCompare for case-insensitive text, or vbUseCompareOption to follow Option Compare.
+
+Use Add, Exists, Item, Key, Count, Remove and RemoveAll. Assigning `jobs(key) = amount` creates or updates an entry. Reading a missing item creates an empty entry, so use Exists for a lookup without side effects. Keys and Items return zero-based snapshots. For Each over the dictionary visits keys in insertion order. You may update existing values during iteration. Use a Keys snapshot when adding, renaming or removing keys.
+
+The interpreter accepts scalar keys and values. Numeric and string keys remain distinct. Text comparison uses lowercase matching and can differ from Windows locale rules. Array or object items, external components and automatic workbook events are unsupported. Duplicate keys and invalid operations stop preview without applying worksheet changes. The existing 25,000-operation budget applies.
 
 ## Nested subtotals in Sheets 0.130
 

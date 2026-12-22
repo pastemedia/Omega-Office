@@ -1,3 +1,4 @@
+import { VbaDictionary } from "./vbaDictionary";
 import { VbaCollection } from "./vbaCollection";
 import { parameters, Parameter, missing, bindArguments } from "./vbaParameters";
 import { finder, findConstants, nothing } from "./vbaFind";
@@ -135,7 +136,8 @@ export function executeMacro(source, s, values) {
           if (p.rest) return [p.name, { value: input }];
           if (
             input === missing ||
-            ((p.range || p.collection) && input === nothing)
+            ((p.range || p.collection || p.dictionary || p.object) &&
+              input === nothing)
           ) {
             const slot = p.byRef && oldVars.get(aliases[i]);
             return [p.name, slot || { value: input }];
@@ -143,8 +145,23 @@ export function executeMacro(source, s, values) {
           if (p.range) requireRange(input);
           if (p.collection && !(input instanceof VbaCollection))
             throw Error("Expected a Collection");
+          if (p.dictionary && !(input instanceof VbaDictionary))
+            throw Error("Expected a Dictionary");
+          if (
+            p.object &&
+            !(
+              input instanceof VbaDictionary ||
+              input instanceof VbaCollection ||
+              input instanceof SheetRange
+            )
+          )
+            throw Error("Expected an object");
           const value =
-            p.range || input instanceof VbaCollection || input === null
+            p.range ||
+            p.object ||
+            input instanceof VbaDictionary ||
+            input instanceof VbaCollection ||
+            input === null
               ? input
               : input instanceof WorksheetArray
                 ? p.byRef
@@ -198,6 +215,7 @@ export function executeMacro(source, s, values) {
     if (v === missing)
       throw Error("Check IsMissing before using an omitted Variant");
     if (v === nothing) throw Error("Object variable is Nothing");
+    if (v instanceof VbaDictionary) throw Error("Use Dictionary.Item or Count");
     if (v instanceof VbaCollection) throw Error("Use Collection.Item or Count");
     if (v instanceof WorksheetArray)
       throw Error("Use row and column indices for an array");
@@ -223,7 +241,10 @@ export function executeMacro(source, s, values) {
           return params[0] === missing;
         if (id === "@is") {
           for (const arg of params)
-            if (arg !== nothing && !(arg instanceof VbaCollection))
+            if (
+              arg !== nothing &&
+              !(arg instanceof VbaCollection || arg instanceof VbaDictionary)
+            )
               requireRange(arg);
           return params[0] === params[1];
         }
@@ -237,6 +258,10 @@ export function executeMacro(source, s, values) {
           if (!vars.has(id)) throw Error("Use a leading dot inside With");
           return vars.get(id).value;
         }
+        if (id.startsWith(".") && params?.[0] instanceof VbaDictionary)
+          return params[0].read(id, params.slice(1), scalar);
+        if (params && vars.get(id)?.value instanceof VbaDictionary)
+          return vars.get(id).value.read(".item", params, scalar);
         if (id.startsWith(".") && params?.[0] instanceof VbaCollection) {
           if (id === ".count" && params.length === 1) return params[0].count;
           if (id === ".item" && params.length === 2)
@@ -423,8 +448,15 @@ export function executeMacro(source, s, values) {
       if (bind) {
         const ref = /^New\s+Collection$/i.test(bind[2])
           ? new VbaCollection(spend)
-          : evaluate(bind[2]);
-        if (ref !== nothing && !(ref instanceof VbaCollection))
+          : /^(?:New\s+(?:Scripting\.)?Dictionary|CreateObject\s*\(\s*"Scripting\.Dictionary"\s*\))$/i.test(
+                bind[2],
+              )
+            ? new VbaDictionary(spend, fold)
+            : evaluate(bind[2]);
+        if (
+          ref !== nothing &&
+          !(ref instanceof VbaCollection || ref instanceof VbaDictionary)
+        )
           requireRange(ref);
         assign(bind[1].toLowerCase(), ref);
         continue;
@@ -432,7 +464,8 @@ export function executeMacro(source, s, values) {
       const group = line.match(/^With\s+(.+)$/i);
       if (group) {
         const ref = evaluate(group[1]);
-        if (!(ref instanceof VbaCollection)) requireRange(ref);
+        if (!(ref instanceof VbaCollection || ref instanceof VbaDictionary))
+          requireRange(ref);
         let j = i + 1,
           n = 1;
         for (; j < end; j++) {
@@ -511,10 +544,31 @@ export function executeMacro(source, s, values) {
         i = j;
         continue;
       }
-      const update = line.match(/^(Call\s+)?(\w*)\.(Add|Remove)\b\s*(.*)$/i);
+      const property = line.match(
+        /^(?:Let\s+)?(\w*)\.(CompareMode\s*=|Item\b|Key\b)\s*(.*)$/i,
+      );
+      if (property) {
+        const dict = vars.get(property[1].toLowerCase() || "@with")?.value;
+        if (dict instanceof VbaDictionary) {
+          dict.change(
+            property[2].split(/[\s=]/)[0].toLowerCase(),
+            property[3],
+            value,
+          );
+          continue;
+        }
+      }
+      const update = line.match(
+        /^(Call\s+)?(\w*)\.(Add|Remove|RemoveAll)\b\s*(.*)$/i,
+      );
       if (update) {
         const list = vars.get(update[2].toLowerCase() || "@with")?.value;
-        if (!(list instanceof VbaCollection))
+        if (list instanceof VbaDictionary) {
+          const raw = update[1] ? update[4] : "(" + update[4] + ")";
+          list.change(update[3].toLowerCase(), raw, value);
+          continue;
+        }
+        if (!(list instanceof VbaCollection) || /^removeall$/i.test(update[3]))
           throw Error("Expected a Collection");
         const raw = update[1] ? update[4] : "(" + update[4] + ")";
         if (!raw.startsWith("(")) throw Error("Use parentheses with Call");
@@ -660,20 +714,30 @@ export function executeMacro(source, s, values) {
         i = j;
         continue;
       }
-      const list = line.match(/^Dim\s+(\w+)\s+As\s+(New\s+)?Collection$/i);
+      const list = line.match(
+        /^Dim\s+(\w+)\s+As\s+(New\s+)?(Collection|(?:Scripting\.)?Dictionary)$/i,
+      );
       if (list) {
         // As New recreates its object on the first read after Set ... = Nothing.
         const auto = !!list[2];
-        let instance: VbaCollection | typeof nothing = nothing;
+        const dictionary = /dictionary$/i.test(list[3]);
+        let instance: VbaCollection | VbaDictionary | typeof nothing = nothing;
         vars.set(list[1].toLowerCase(), {
           get value() {
             if (auto && instance === nothing)
-              instance = new VbaCollection(spend);
+              instance = dictionary
+                ? new VbaDictionary(spend, fold)
+                : new VbaCollection(spend);
             return instance;
           },
           set value(next) {
-            if (next !== nothing && !(next instanceof VbaCollection))
-              throw Error("Expected a Collection");
+            if (
+              next !== nothing &&
+              !(next instanceof (dictionary ? VbaDictionary : VbaCollection))
+            )
+              throw Error(
+                dictionary ? "Expected a Dictionary" : "Expected a Collection",
+              );
             instance = next;
           },
         });
@@ -718,10 +782,10 @@ export function executeMacro(source, s, values) {
         continue;
       }
       let m = line.match(
-        /^Dim\s+(\w+)(?: As (Long|Integer|Double|String|Variant|Date|Boolean|Range))?$/i,
+        /^Dim\s+(\w+)(?: As (Long|Integer|Double|String|Variant|Date|Boolean|Range|Object))?$/i,
       );
       if (m) {
-        if (m[2]?.toLowerCase() === "range") {
+        if (/^(range|object)$/i.test(m[2])) {
           assign(m[1].toLowerCase(), nothing);
           continue;
         }
@@ -763,7 +827,8 @@ export function executeMacro(source, s, values) {
           const collection = evaluate(iterator[2]);
           if (
             collection instanceof WorksheetArray ||
-            collection instanceof VbaCollection
+            collection instanceof VbaCollection ||
+            collection instanceof VbaDictionary
           ) {
             for (const item of collection.items()) {
               spend();
@@ -806,6 +871,10 @@ export function executeMacro(source, s, values) {
       }
       const indexed = line.match(/^(?:Let\s+)?(\w+)\s*(\(.+)$/i);
       const target = indexed && vars.get(indexed[1].toLowerCase())?.value;
+      if (target instanceof VbaDictionary) {
+        target.change("item", indexed[2], value);
+        continue;
+      }
       if (target instanceof WorksheetArray) {
         const { args, rest } = argumentsAt(indexed[2]);
         if (!rest.startsWith("=")) throw Error("Expected array assignment");
@@ -915,11 +984,13 @@ export function Macros({ s, values, change, notice }) {
         single-line and block If statements, logical operators, Mod, arithmetic,
         formulas and basic formatting. Local Subs and Functions accept named
         arguments, Optional defaults, IsMissing, ParamArray and Collection with
-        keyed Add, Item, Count and Remove. Text operations include Split, Join,
-        Filter, Like, StrComp, InStrRev, Replace and Space. Use Option Compare
-        Text for case-insensitive matching. Date macros support DateSerial,
-        TimeSerial, DateAdd, DateDiff, DatePart, CDate, IsDate and weekday
-        names. No automatic execution or external access.
+        keyed Add, Item, Count and Remove. In-memory Scripting.Dictionary
+        supports scalar keys and items, Exists, Keys, Items, CompareMode and
+        RemoveAll. Text operations include Split, Join, Filter, Like, StrComp,
+        InStrRev, Replace and Space. Use Option Compare Text for
+        case-insensitive matching. Date macros support DateSerial, TimeSerial,
+        DateAdd, DateDiff, DatePart, CDate, IsDate and weekday names. No
+        automatic execution or external access.
       </p>
       <label>
         Import VBA source

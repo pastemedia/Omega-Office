@@ -645,6 +645,24 @@ End Sub`);
   await p.locator(".toast").click();
   assert.deepEqual(await queueValues(),queue);
   console.log("VBA JobCollection.bas preview, ordered jobs, keyed lookup, apply and duplicate key rollback passed");
+  await label("Import VBA source").setInputFiles(path.resolve("docs/ProductTotals.bas"));
+  await p.waitForFunction(() =>
+    document.querySelector('[aria-label="VBA source"]')?.value.includes("RecordOrder"),
+  );
+  const groupedOrders = ["Cards","200","Posters","250","2"];
+  const readOrders = () => Promise.all(groupedOrders.map((_,i)=>label("O"+(17+i)).inputValue()));
+  const originalOrders = await readOrders();
+  await click("Preview macro");
+  await p.getByText("5 cells targeted",{exact:true}).waitFor();
+  assert.deepEqual(await readOrders(),originalOrders);
+  await click("Apply macro");
+  assert.deepEqual(await readOrders(),groupedOrders);
+  await editor.fill('Dim d As New Scripting.Dictionary\nd.CompareMode = vbTextCompare\nd.Add "Job", 1\nRange("O17").Value = "changed"\nd.Add "JOB", 2');
+  await click("Preview macro");
+  await p.getByText("Duplicate Dictionary key",{exact:true}).waitFor();
+  await p.locator(".toast").click();
+  assert.deepEqual(await readOrders(),groupedOrders);
+  console.log("VBA ProductTotals.bas dictionary grouping, preview, apply and duplicate key rollback passed");
   await editor.fill(`For i = 2 To 6
   If Cells(i, 2).Value > 200 Then
     Cells(i, 14).Value = "Large"
