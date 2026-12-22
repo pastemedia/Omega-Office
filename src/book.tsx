@@ -1,3 +1,4 @@
+import { folioFormat, folioStart } from "./folio";
 import { hasTwoLines, inlineContent } from "./inlineFlow";
 import { addLocators } from "./referenceLists";
 import { pageArt } from "./pageArt";
@@ -408,11 +409,14 @@ export function Book({ data, update, close, name, notice }) {
               (kind === "Even page" && count % 2 === 1)
             )
               page();
-            const restart = n.dataset.restart;
-            if (restart && /^\d{1,5}$/.test(restart)) {
-              initial = Number(restart);
-              first = count;
-              format = n.dataset.numberFormat || "decimal";
+            const restart = folioStart(n.dataset.restart);
+            const nextFormat = folioFormat(n.dataset.numberFormat);
+            if (restart != null || nextFormat) {
+              if (restart != null) {
+                initial = restart;
+                first = count;
+              }
+              format = nextFormat ?? format;
               body.parentElement.dataset.folio = numberOf(count);
               body.parentElement.querySelector(".folio").textContent = [
                 data.footer,

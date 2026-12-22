@@ -1,3 +1,4 @@
+import { folioFormat } from "./folio";
 import { readColumns } from "./writerColumns";
 import { restorePictures } from "./pictureLayout";
 import { loadSources } from "./bibliography";
@@ -78,7 +79,7 @@ export async function richWord(zip, xml, m, layout) {
       ),
       restart: all(next, "pgNumType")[0]?.getAttribute("w:start") ?? "",
       numberFormat:
-        all(next, "pgNumType")[0]?.getAttribute("w:fmt") ?? "decimal",
+        folioFormat(all(next, "pgNumType")[0]?.getAttribute("w:fmt")) ?? "",
       cols: String(columns.columns),
       ...(columns.columnTracks
         ? { coltracks: JSON.stringify(columns.columnTracks) }

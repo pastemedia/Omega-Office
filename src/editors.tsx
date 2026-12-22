@@ -1,3 +1,4 @@
+import { printNumber, firstIncrement } from "./folio";
 import { tableEdit } from "./tableEdits";
 import { slideSize, resizeSlide } from "./slideSize";
 import {
@@ -306,12 +307,9 @@ export function Writer({
               '"} @bottom-left {content:"' +
               cssString(data.footer) +
               '"} @bottom-right {content:' +
-              (data.numbers
-                ? data.pageCount
-                  ? 'counter(page) " / " counter(pages)'
-                  : "counter(page)"
-                : "none") +
+              printNumber(data) +
               "}}" +
+              firstIncrement(data) +
               mirrorRule(data) +
               (data.titlePage
                 ? '@page :first{@top-left{content:"' +

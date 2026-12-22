@@ -1,3 +1,4 @@
+import { folioStart, folioFormat, printNumber, firstIncrement } from "./folio";
 import { flowColumns } from "./columnFlow";
 import { columnLayout, placeTracks, tracks } from "./writerColumns";
 import { useLayoutEffect } from "react";
@@ -79,6 +80,9 @@ export function usePrintSections(el, data, book) {
       let widths = tracks(data.columnTracks, data.columns);
       let physical: HTMLElement | undefined;
       let continuous = false;
+      let counter = "page",
+        format = data.pageFormat;
+      const seeds: string[] = [];
       function finish() {
         if (widths && !continuous && !part.querySelector("hr")) {
           const letter = (physical?.dataset.paper || data.paper) === "Letter";
@@ -153,6 +157,20 @@ export function usePrintSections(el, data, book) {
           const paper =
             (node.dataset.paper || data.paper) === "Letter" ? "Letter" : "A4";
 
+          const restart = folioStart(node.dataset.restart);
+          if (restart != null) {
+            counter = "omegaNumber" + id;
+            seeds.push(counter + " " + (restart - 1));
+          }
+          format = folioFormat(node.dataset.numberFormat) ?? format;
+          const numbering = data.numbers
+            ? (counter === "page"
+                ? ""
+                : "counter-increment: page 1 " + counter + " 1;") +
+              "@bottom-right{content:" +
+              printNumber(data, counter, format) +
+              ";}"
+            : "";
           style.textContent +=
             "@page " +
             last +
@@ -161,7 +179,9 @@ export function usePrintSections(el, data, book) {
             (land === "true" ? " landscape" : " portrait") +
             "; margin:" +
             pageInsets(data, node) +
-            ";}" +
+            ";" +
+            numbering +
+            "}" +
             mirrorRule(data, last, node);
           part.style.breakBefore =
             section === "Odd page"
@@ -175,6 +195,7 @@ export function usePrintSections(el, data, book) {
         copy.append(part);
       }
       finish();
+      if (seeds.length) style.textContent += firstIncrement(data, seeds);
       root.classList.add("screenManuscript");
       // Append after the default Writer @page declaration in the body.
       document.body.append(style);

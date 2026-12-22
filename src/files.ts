@@ -1,3 +1,4 @@
+import { folioFormat, folioStart, readFooter } from "./folio";
 import { applyFilter } from "./worksheetFilter";
 import { slideSize, validSlideSize, wide } from "./slideSize";
 import { groupXml } from "./slideGroups";
@@ -373,28 +374,16 @@ export async function openFile(file: File) {
             layout.watermark = (art.getAttribute("descr") || "").slice(0, 80);
         }
         if (part === "footer" && type === "default") {
-          const codes =
-            Array.from(
-              x.getElementsByTagNameNS("*", "instrText"),
-              (n) => n.textContent,
-            ).join(" ") +
-            " " +
-            Array.from(x.getElementsByTagNameNS("*", "fldSimple"), (n) =>
-              n.getAttribute("w:instr"),
-            ).join(" ");
-          layout.numbers = /\bPAGE\b/i.test(codes);
-          layout.pageCount = /NUMPAGES/i.test(codes);
+          const footer = readFooter(x);
+          layout.numbers = footer.numbers;
+          layout.pageCount = footer.pageCount;
+          return footer.footer;
         }
         return Array.from(x.getElementsByTagNameNS("*", "t"))
           .filter((el) => !el.closest("fldSimple"))
           .map((el) => el.textContent)
           .join("")
-          .replace(
-            part === "footer" && layout.pageCount && type === "default"
-              ? /\s*\/\s*$/
-              : /\s+$/,
-            "",
-          );
+          .trimEnd();
       };
       layout.titlePage =
         !!tag("titlePg") &&
@@ -1556,10 +1545,12 @@ export async function word(d: any, reviewer = "") {
                   )
                 : undefined,
               pageNumbers:
-                i && part.restart
+                i &&
+                (folioStart(part.restart) != null ||
+                  folioFormat(part.numberFormat))
                   ? {
-                      start: +part.restart,
-                      formatType: part.numberFormat || "decimal",
+                      start: folioStart(part.restart),
+                      formatType: folioFormat(part.numberFormat),
                     }
                   : !i && (d.pageStart != null || d.pageFormat)
                     ? {

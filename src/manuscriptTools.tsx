@@ -59,10 +59,8 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
       hr.dataset.land = String(land);
       hr.dataset.margin = String(space);
       hr.dataset.twipsgutter = String(binding);
-      if (restart !== "") {
-        hr.dataset.restart = restart;
-        hr.dataset.numberFormat = format;
-      }
+      if (restart !== "") hr.dataset.restart = restart;
+      hr.dataset.numberFormat = format;
       if (running) hr.dataset.running = running;
       hr.title =
         kind +
