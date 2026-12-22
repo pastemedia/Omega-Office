@@ -6,12 +6,15 @@ type Chapter = {
   restart?: number;
   format: string;
   name: string;
+  size: string;
+  parity?: string;
 };
 
 interface Pass {
   prefix: string;
   source?: string;
-  sections?: number;
+  startsOn?: (string | undefined)[];
+  blanks?: boolean[];
   lengths?: number[];
   applied?: boolean;
 }
@@ -23,6 +26,7 @@ const failure =
 
 export function needsSectionPdf(data) {
   return (
+    /data-section=["'](?:Odd|Even) page["']/i.test(data.html) ||
     data.sectionCount ||
     data.firstSectionCount ||
     data.evenSectionCount ||
@@ -38,7 +42,7 @@ export function sectionMargins(root: HTMLElement, chapters: Chapter[]) {
   const source = root.innerHTML + JSON.stringify(chapters[0].fields);
   if (!lengths) {
     pass.source = source;
-    pass.sections = chapters.length;
+    pass.startsOn = chapters.map(({ parity }) => parity);
     chapters.forEach(({ part }, i) => {
       if (!i) return;
       const anchor = document.createElement("a");
@@ -53,10 +57,29 @@ export function sectionMargins(root: HTMLElement, chapters: Chapter[]) {
   if (pass.source !== source || lengths.length !== chapters.length) return "";
   const total = lengths.reduce((a, b) => a + b, 0);
   const labels: string[] = [];
+  const blanks = pass.blanks;
+  let blankRules = "";
   let number = 1;
   chapters.forEach(({ fields, format, restart }, i) => {
+    if (blanks[i]) {
+      const name = "omegaBlank" + i;
+      const spacer = document.createElement("section");
+      spacer.style.cssText = "page:" + name + ";break-before:page;height:1px";
+      chapters[i].part.before(spacer);
+      blankRules +=
+        "@page " +
+        name +
+        "{size:" +
+        chapters[i - 1].size +
+        ";margin:0;counter-increment:page 1;@top-left{content:none}@bottom-left{content:none}@bottom-right{content:none}}";
+    }
     number = restart ?? number;
     for (let j = 0; j < lengths[i]; j++) {
+      if (blanks[i + 1] && j === lengths[i] - 1) {
+        number++;
+        labels.push('"' + cssString("\u200b") + '"');
+        continue;
+      }
       const variant =
         j === 0 && fields.titlePage
           ? "first"
@@ -91,7 +114,8 @@ export function sectionMargins(root: HTMLElement, chapters: Chapter[]) {
       )
       .join("") +
     "@page :first" +
-    margin
+    margin +
+    blankRules
   );
 }
 
@@ -102,9 +126,9 @@ export async function sectionPdf(render: () => Promise<Uint8Array>) {
     const { PDFDocument, PDFDict, PDFName, PDFString, PDFHexString } =
       await import("pdf-lib");
     const probe = await PDFDocument.load(await render());
-    if (!pass.sections) throw Error(failure);
+    if (!pass.startsOn?.length) throw Error(failure);
     const pages = probe.getPages();
-    const starts = Array<number>(pass.sections).fill(-1);
+    const starts = Array<number>(pass.startsOn.length).fill(-1);
     starts[0] = 0;
     for (const [page, sheet] of pages.entries()) {
       for (const ref of sheet.node.Annots()?.asArray() ?? []) {
@@ -132,10 +156,22 @@ export async function sectionPdf(render: () => Promise<Uint8Array>) {
       (start, i) => (starts[i + 1] ?? pages.length) - start,
     );
     if (pass.lengths.some((n) => n <= 0)) throw Error(failure);
+    // Measure without parity breaks. Every inserted verso or recto changes
+    // the physical side of all subsequent starts, even after a folio restart.
+    let expected = pages.length;
+    const { startsOn, lengths } = pass;
+    pass.blanks = starts.map((start, i) => {
+      const odd = (start + expected - pages.length) % 2 === 0;
+      if (i === 0 || startsOn[i] !== (odd ? "Even page" : "Odd page"))
+        return false;
+      lengths[i - 1]++;
+      expected++;
+      return true;
+    });
     const bytes = await render();
     if (
       !pass.applied ||
-      (await PDFDocument.load(bytes)).getPageCount() !== pages.length
+      (await PDFDocument.load(bytes)).getPageCount() !== expected
     )
       throw Error(failure);
     return bytes;

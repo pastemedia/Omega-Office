@@ -8,6 +8,7 @@ import { morphSlides } from "./morphSlides.mjs";
 import { filterReport } from "./filterReport.mjs";
 import { groupLevels } from "./groupLevels.mjs";
 import { groupReport } from "./groupReport.mjs";
+import { parityPages } from "./parityPages.mjs";
 import { sectionCounts } from "./sectionCounts.mjs";
 import { chapterOpenings } from "./chapterOpenings.mjs";
 import { pivotReport } from "./pivotReport.mjs";
@@ -99,6 +100,7 @@ export async function scenarios(p, dir, native = false) {
   await folios(p, dir, native);
   await facingPages(p, dir, native);
   await chapterOpenings(p,dir,native);
+  await parityPages(p,dir,native);
   await sectionCounts(p,dir,native);
   await writer21(p, dir, native);
   await writerTools(p, dir, native);

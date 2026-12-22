@@ -1,4 +1,4 @@
-# Omega Office 0.139.0
+# Omega Office 0.140.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,12 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Facing chapters in Writer 0.140
+
+For a double-sided book, use **Odd page** to start a section on the right or **Even page** to start on the left. The desktop **Export → PDF** command measures the current text before inserting any required blank pages. Each blank uses the preceding section’s paper and orientation. It counts toward the page totals and carries no running text or page number. Restarting page numbers changes the printed label and leaves the physical side unchanged.
+
+Book layout also clears running text on these blank pages. DOCX keeps the section breaks so another editor can repaginate. Direct browser printing still depends on the browser’s treatment of left and right breaks. For predictable duplex output, print the exported PDF with blank-page skipping disabled.
 
 ## Product and region comparisons in Sheets 0.139
 

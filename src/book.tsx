@@ -397,8 +397,10 @@ export function Book({ data, update, close, name, notice }) {
             if (
               (kind === "Odd page" && count % 2 === 0) ||
               (kind === "Even page" && count % 2 === 1)
-            )
+            ) {
+              body.parentElement.dataset.parityBlank = "true";
               page();
+            }
             const restart = folioStart(n.dataset.restart);
             const nextFormat = folioFormat(n.dataset.numberFormat);
             if (restart != null || nextFormat) {
@@ -763,6 +765,12 @@ export function Book({ data, update, close, name, notice }) {
         host
           .querySelectorAll(".leaf")
           .forEach((leaf: HTMLElement, i: number) => {
+            if (leaf.dataset.parityBlank) {
+              leaf.replaceChildren();
+              leaf.style.background = opts.paper;
+              leaf.style.border = "none";
+              return;
+            }
             const footer = leaf.querySelector(".folio");
             const section = pageText[i];
             if (openings.has(i) && section.titlePage) {

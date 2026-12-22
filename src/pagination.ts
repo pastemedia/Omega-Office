@@ -91,6 +91,10 @@ export function usePrintSections(el, data, book) {
           part,
           fields,
           name: last,
+          parity: "",
+          size:
+            (data.paper === "Letter" ? "Letter" : "A4") +
+            (data.landscape ? " landscape" : " portrait"),
           restart: folioStart(data.pageStart) ?? 1,
           format,
         },
@@ -177,7 +181,16 @@ export function usePrintSections(el, data, book) {
             seeds.push(counter + " " + (restart - 1));
           }
           format = folioFormat(node.dataset.numberFormat) ?? format;
-          chapters.push({ part, fields, name: last, restart, format });
+          const size = paper + (land === "true" ? " landscape" : " portrait");
+          chapters.push({
+            part,
+            fields,
+            name: last,
+            restart,
+            format,
+            size,
+            parity: section,
+          });
           const leaf = "omegaLeaf" + id;
           const increments = [counter === "page" ? "" : counter + " 1"];
           if (fields.titlePage) {
@@ -215,8 +228,7 @@ export function usePrintSections(el, data, book) {
             "@page " +
             last +
             " {size:" +
-            paper +
-            (land === "true" ? " landscape" : " portrait") +
+            size +
             "; margin:" +
             pageInsets(data, node) +
             ";" +
@@ -225,8 +237,9 @@ export function usePrintSections(el, data, book) {
             "}" +
             mirrorRule(data, last, node) +
             (even ? "@page " + last + ":left{" + even.content + "}" : "");
-          part.style.breakBefore =
-            section === "Odd page"
+          part.style.breakBefore = measuringSections()
+            ? "page"
+            : section === "Odd page"
               ? "right"
               : section === "Even page"
                 ? "left"
