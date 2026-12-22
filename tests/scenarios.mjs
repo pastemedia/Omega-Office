@@ -1,3 +1,4 @@
+import { optionalPricing } from "./optionalPricing.mjs";
 import { functionScope } from "./functionScope.mjs";
 import { namedFunctions } from "./namedFunctions.mjs";
 import { localWorkbook } from "./localWorkbook.mjs";
@@ -46,6 +47,7 @@ export async function scenarios(p, dir, native = false) {
   await localWorkbook(p, dir, native);
   await namedFunctions(p, dir, native);
   await functionScope(p, dir, native);
+  await optionalPricing(p, dir, native);
   await exitTiming(p, dir, native);
   await reportPackage(p, dir, native);
   await sheets27(p, dir, native);

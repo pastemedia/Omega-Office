@@ -1,4 +1,4 @@
-# Omega Office 0.105.0
+# Omega Office 0.106.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,6 +27,19 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Optional arguments and recursion in Omega Office 0.106
+
+In Sheets, use **Formulas → Workbook functions** to add either of these examples.
+
+| Name | Definition | Example |
+| --- | --- | --- |
+| UnitCost | `=LAMBDA(qty,rate,qty*IF(ISOMITTED(rate),5,rate))` | `=UnitCost(10,)` returns 50. `=UnitCost(10,0)` returns 0. |
+| PackingCost | `=LAMBDA(qty,IF(qty<=0,0,50+PackingCost(qty-50)))` | `=PackingCost(125)` returns 150 for three bundles of up to 50 units. |
+
+Keep the comma for an omitted argument. ISOMITTED tests the parameter itself. A supplied blank cell, empty string, FALSE or zero counts as a supplied argument. Leaving out a required argument position can return a value error.
+
+The offline evaluator supports direct recursion in named scalar functions with an IF stopping condition. Each outer invocation allows up to 48 active calls and 4,096 total calls. Exceeding either bound returns a numeric error. Use ordinary arithmetic for large orders, for example `=ROUNDUP(A1/50,0)*50` for positive quantities. Mutual recursion and recursive array results are outside this release.
+
 ## Worksheet functions in Omega Office 0.105
 
 In **Sheets → Formulas → Workbook functions**, choose **Workbook** or **Worksheet** in the Scope list. A worksheet definition takes precedence on that tab. A workbook function continues to use its workbook definitions when called from another scope. Deleting a worksheet override restores the workbook definition for unqualified calls.
@@ -41,7 +54,7 @@ Open **Sheets → Formulas → Workbook functions**. Enter `LineTotal` as the na
 
 Use **Manage function** to update a definition or confirm deletion. Changes recalculate callers across sheets. Deleting a function breaks cells that call it. Save as XLSX to retain workbook-level LAMBDA names alongside named ranges. For fixed references use an explicit worksheet and absolute address, such as `Rates!$A$1`. Rename worksheet updates explicit sheet references in definitions. Check references after moving, inserting or deleting rows and columns.
 
-This release supports up to 256 workbook functions of up to 8,192 characters each. Invalid or oversized definitions can be omitted with an import warning. Recursive calls and optional parameters are unsupported. These functions use the offline formula evaluator and do not run VBA.
+This release supports up to 256 workbook functions of up to 8,192 characters each. Invalid or oversized definitions can be omitted with an import warning. These functions use the offline formula evaluator and do not run VBA.
 
 ## Array formulas in Omega Office 0.103
 
@@ -70,7 +83,7 @@ In Sheets, choose **Formulas → Logical** or enter a formula directly. For a qu
 
 Local names can refer to earlier bindings. Nested functions capture the names visible where they were defined. XLSX export retains formulas, calculated values and supported spill ranges. Reopening a workbook recalculates these examples offline.
 
-The evaluator expands expressions with limits on depth, calls and total size. It supports directly invoked and LET-bound functions with required arguments. Recursive functions remain unsupported. Bindings containing RAND, RANDBETWEEN, RANDARRAY or NOW return a value error because repeated evaluation could give inconsistent results.
+The evaluator expands expressions with limits on depth, calls and total size. It supports directly invoked and LET-bound functions with required arguments. Bindings containing RAND, RANDBETWEEN, RANDARRAY or NOW return a value error because repeated evaluation could give inconsistent results.
 
 ## Rehearsal and hidden slides in Omega Office 0.101
 

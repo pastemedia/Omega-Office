@@ -1,3 +1,4 @@
+import "./recursiveLambda";
 import { functionScopes, isFunctionArray } from "./workbookFunctions";
 import { helpers } from "./arrayHelpers";
 import { localFormula } from "./localFormula";
@@ -383,6 +384,7 @@ export const formulaNames = [
   "INDIRECT",
   "LET",
   "LAMBDA",
+  "ISOMITTED",
 ]
   .filter((n) => !n.startsWith("HF."))
   .sort();

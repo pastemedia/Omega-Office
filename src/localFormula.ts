@@ -8,7 +8,7 @@ type Scope = Map<string, Binding>;
 const names = /^[\p{L}_\\][\p{L}\p{N}_.\\]*$/u;
 const lexical =
   /"(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^\]]*\]|\$?[\p{L}_\\][\p{L}\p{N}_.\\$]*|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|\s+|./gu;
-const localCall = /\b(?:_xlfn\.)?(?:LET|LAMBDA)\s*\(/i;
+const localCall = /\b(?:_xlfn\.)?(?:LET|LAMBDA|ISOMITTED)\s*\(/i;
 export function validName(name: string) {
   const cell = /^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(name);
   return (
@@ -138,6 +138,32 @@ export function localFormula(
       const cuts = [open, ...commas.get(open), close];
       return cuts.slice(1).map((stop, i) => [cuts[i] + 1, stop] as const);
     }
+    // Compile a direct self-reference once, then dispatch it through
+    // interpreter frames. Only guarded scalar recursion is supported.
+    const active = new Map<number, number>();
+    function recursion(binding: Binding, body: readonly [number, number]) {
+      if (!calc || typeof binding !== "object" || !body) return false;
+      let self = false,
+        guard = false;
+      for (let i = body[0]; i < body[1]; i++) {
+        if (tokens[skip(i + 1)] !== "(") continue;
+        const key = tokens[i].toUpperCase();
+        if (key === "IF") guard = true;
+        if (binding.scope.get(key) === binding) self = true;
+      }
+      if (self && !guard) fail();
+      return self;
+    }
+    function missingArgument(lo: number, hi: number, scope: Scope) {
+      const first = skip(lo);
+      if (first === hi) return true;
+      if (skip(first + 1) !== hi) return false;
+      const param = scope.get(plain(tokens[first]).toUpperCase());
+      if (param === "") return true;
+      if (typeof param === "string" && /^HF\.RARG\(\d+,\d+\)$/.test(param))
+        return param.replace("HF.RARG", "HF.MISSING");
+      return false;
+    }
     // Bound both nesting and cumulative expansion, including unused bindings.
     let budget = 131072,
       calls = 1024;
@@ -164,7 +190,29 @@ export function localFormula(
         const binding = env.get(name);
         const closure =
           typeof binding === "object" && tokens[open] === "(" ? binding : null;
-        if (helpers.includes(fn) && tokens[open] === "(" && !closure) {
+        if (calc && fn === "ISOMITTED" && tokens[open] === "(") {
+          const parts = args(open);
+          if (parts.length !== 1) fail();
+          const missing = missingArgument(parts[0][0], parts[0][1], env);
+          value =
+            typeof missing === "string"
+              ? missing
+              : missing
+                ? "TRUE()"
+                : "FALSE()";
+          i = end.get(open);
+        } else if (calc && active.size && fn === "IF" && tokens[open] === "(") {
+          value = "HF.COND";
+        } else if (closure && active.has(closure.open)) {
+          const vals = args(open).map(([a, b]) =>
+            missingArgument(a, b, env) === true
+              ? ""
+              : render(a, b, env, depth + 1),
+          );
+          value =
+            "HF.SELF(" + [active.get(closure.open), ...vals].join(",") + ")";
+          i = end.get(open);
+        } else if (helpers.includes(fn) && tokens[open] === "(" && !closure) {
           if (--calls < 0) fail();
           const id = calls;
           const list = args(open),
@@ -201,6 +249,7 @@ export function localFormula(
             const parameters = args(ref?.open ?? definition),
               body = parameters.pop();
             if (!body || parameters.length !== arity) fail();
+            const recursive = ref && recursion(ref, body);
             const scope = new Map(ref?.scope ?? env),
               seen = new Set<string>();
             parameters.forEach(([a, b], j) => {
@@ -209,9 +258,26 @@ export function localFormula(
               ).toUpperCase();
               if (!validName(key) || seen.has(key)) fail();
               seen.add(key);
-              scope.set(key, "HF.LOCALARG(" + id + "," + j + ")");
+              scope.set(
+                key,
+                (recursive ? "HF.RARG(" : "HF.LOCALARG(") + id + "," + j + ")",
+              );
             });
-            const expression = render(body[0], body[1], scope, depth + 1);
+            if (recursive) active.set(ref.open, id);
+            let expression = render(body[0], body[1], scope, depth + 1);
+            if (recursive) {
+              active.delete(ref.open);
+              expression =
+                "HF.RECURSIVE(" +
+                [
+                  id,
+                  ...parameters.map(
+                    (_, j) => "HF.LOCALARG(" + id + "," + j + ")",
+                  ),
+                  expression,
+                ].join(",") +
+                ")";
+            }
             if (!expression.trim()) fail();
             value =
               "HF." + fn + "(" + [...supplied, id, expression].join(",") + ")";
@@ -226,6 +292,9 @@ export function localFormula(
           if (--calls < 0) fail();
           const list = args(closure?.open ?? open),
             body = list.pop();
+          const recursive = closure && recursion(closure, body);
+          const frame = calls,
+            inputs: string[] = [];
           const inner = new Map(closure?.scope ?? env),
             declared = new Set<string>(),
             formatted: string[] = [];
@@ -253,6 +322,14 @@ export function localFormula(
             let bound = prefix;
             if (!lambda || calc) {
               const [lo, hi] = lambda ? actual[j] : list[j + 1];
+              if (lambda && missingArgument(lo, hi, env) === true) {
+                if (recursive) inputs.push("");
+                inner.set(
+                  key,
+                  recursive ? "HF.RARG(" + frame + "," + j + ")" : "",
+                );
+                continue;
+              }
               const first = skip(lo),
                 definition = skip(first + 1);
               if (
@@ -280,6 +357,11 @@ export function localFormula(
               if (!expr) fail();
               if (!lambda) formatted.push(expr);
               if (calc) {
+                if (recursive) {
+                  inputs.push(expr);
+                  inner.set(key, "HF.RARG(" + frame + "," + j + ")");
+                  continue;
+                }
                 // Repeating a volatile call would give different values to one name.
                 if (/\b(?:RAND|RANDBETWEEN|RANDARRAY|NOW)\s*\(/i.test(expr))
                   fail();
@@ -290,7 +372,13 @@ export function localFormula(
             }
             inner.set(key, bound);
           }
-          const result = render(body[0], body[1], inner, depth + 1);
+          if (recursive) active.set(closure.open, frame);
+          let result = render(body[0], body[1], inner, depth + 1);
+          if (recursive) {
+            active.delete(closure.open);
+            result =
+              "HF.RECURSIVE(" + [frame, ...inputs, result].join(",") + ")";
+          }
           if (!result.trim()) fail();
           if (calc) {
             value =
@@ -308,7 +396,7 @@ export function localFormula(
           !["!", ":", "#"].includes(tokens[i - 1])
         ) {
           if (typeof binding !== "string") fail();
-          value = binding as string;
+          value = (binding as string) || "0";
         }
         budget -= value.length;
         if (budget < 0) fail();

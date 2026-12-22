@@ -840,6 +840,7 @@ export function SheetRibbon(p) {
                   Logical: [
                     "LET",
                     "LAMBDA",
+                    "ISOMITTED",
                     "MAP",
                     "BYROW",
                     "BYCOL",
