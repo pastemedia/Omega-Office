@@ -314,6 +314,15 @@ export function Writer({
               "}}" +
               firstIncrement(data) +
               mirrorRule(data) +
+              (data.evenAndOddHeaders
+                ? '@page :left{@top-left{content:"' +
+                  cssString(data.evenHeader) +
+                  '"}@bottom-left{content:"' +
+                  cssString(data.evenFooter) +
+                  '"}@bottom-right{content:' +
+                  printNumber(data, "page", data.pageFormat, true) +
+                  "}}"
+                : "") +
               (data.titlePage
                 ? '@page :first{@top-left{content:"' +
                   cssString(data.firstHeader) +

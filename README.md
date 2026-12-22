@@ -1,4 +1,4 @@
-# Omega Office 0.116.0
+# Omega Office 0.117.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,14 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Facing pages in Writer 0.117
+
+Open **Word tools → Pagination** and enable **Different odd and even pages**. Use the regular Header and Footer fields for odd pages. Enter separate text for even pages and choose whether to show numbers and the document page count there. The even-page controls initially copy the regular settings. Turning the option off and on keeps your edits in the open document.
+
+Enable **Different first page** for a cover with its own text and no number. In Book layout, check the facing pages before printing. Numbering can restart at a section break while the total still counts physical pages in the document. For example, a four-page document with a restart at 7 on page three can display 7 / 4.
+
+DOCX export uses Word’s even and odd page setting, header and footer parts, and live PAGE and NUMPAGES fields. Writer uses one set of odd, even and first-page text across the document. Unique designs per section, rich header artwork, complex field placement and exact Word pagination remain limited.
 
 ## Investment and loan reports in Omega Office 0.116
 
@@ -220,7 +228,7 @@ LOOKUPVALUE can search the source and its two configured lookup tables. CONTAINS
 
 Turn on **Page numbers** to print folios. In **Book layout**, choose the first page number and number style. In **Word tools → Sections**, choose a numbering style and leave **Restart numbering** blank to continue counting, or enter a new value from 0 to 32767. For example, use lowercase Roman numbers in an introduction, decimal numbers from 1 in the main text, and letters in an appendix.
 
-The print and PDF paths honor these changes at page-starting sections. A total-pages field still reports the physical page count. DOCX export preserves a style change without adding a restart, and import discards cached PAGE and NUMPAGES results in the default footer. Writer places its live numbers at the lower right in standard print layout. Complex field placement, independent footer designs for every section, mid-page numbering changes and exact Word line wrapping remain limited.
+The print and PDF paths honor these changes at page-starting sections. A total-pages field still reports the physical page count. DOCX export preserves a style change without adding a restart, and import discards cached PAGE and NUMPAGES results in default and even footers. Writer places its live numbers at the lower right in standard print layout. Complex field placement, independent footer designs for every section, mid-page numbering changes and exact Word line wrapping remain limited.
 
 ## Filtered summaries in Sheets 0.95
 

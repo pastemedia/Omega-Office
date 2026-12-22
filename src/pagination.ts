@@ -1,4 +1,10 @@
-import { folioStart, folioFormat, printNumber, firstIncrement } from "./folio";
+import {
+  hasFolios,
+  folioStart,
+  folioFormat,
+  printNumber,
+  firstIncrement,
+} from "./folio";
 import { flowColumns } from "./columnFlow";
 import { columnLayout, placeTracks, tracks } from "./writerColumns";
 import { useLayoutEffect } from "react";
@@ -163,7 +169,7 @@ export function usePrintSections(el, data, book) {
             seeds.push(counter + " " + (restart - 1));
           }
           format = folioFormat(node.dataset.numberFormat) ?? format;
-          const numbering = data.numbers
+          const numbering = hasFolios(data)
             ? (counter === "page"
                 ? ""
                 : "counter-increment: page 1 " + counter + " 1;") +
@@ -182,7 +188,14 @@ export function usePrintSections(el, data, book) {
             ";" +
             numbering +
             "}" +
-            mirrorRule(data, last, node);
+            mirrorRule(data, last, node) +
+            (data.evenAndOddHeaders
+              ? "@page " +
+                last +
+                ":left{@bottom-right{content:" +
+                printNumber(data, counter, format, true) +
+                ";}}"
+              : "");
           part.style.breakBefore =
             section === "Odd page"
               ? "right"

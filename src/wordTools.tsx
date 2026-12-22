@@ -598,6 +598,67 @@ export function WordTools({
               onChange={(e) => patch({ titlePage: e.target.checked })}
             />
           </label>
+          <label>
+            Different odd and even pages
+            <input
+              type="checkbox"
+              checked={!!data.evenAndOddHeaders}
+              onChange={(e) =>
+                patch({
+                  evenAndOddHeaders: e.target.checked,
+                  evenHeader: data.evenHeader ?? data.header ?? "",
+                  evenFooter: data.evenFooter ?? data.footer ?? "",
+                  evenNumbers: data.evenNumbers ?? !!data.numbers,
+                  evenPageCount: data.evenPageCount ?? !!data.pageCount,
+                })
+              }
+            />
+          </label>
+          {data.evenAndOddHeaders && (
+            <>
+              <small>
+                Header, Footer and Page numbers now apply to odd pages.
+              </small>
+              <input
+                aria-label="Even page header"
+                placeholder="Even page header"
+                value={data.evenHeader || ""}
+                onChange={(e) => patch({ evenHeader: e.target.value })}
+              />
+              <input
+                aria-label="Even page footer"
+                placeholder="Even page footer"
+                value={data.evenFooter || ""}
+                onChange={(e) => patch({ evenFooter: e.target.value })}
+              />
+              <label>
+                Even page numbers
+                <input
+                  type="checkbox"
+                  checked={!!data.evenNumbers}
+                  onChange={(e) =>
+                    patch({
+                      evenNumbers: e.target.checked,
+                      evenPageCount: e.target.checked && data.evenPageCount,
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Include even page count
+                <input
+                  type="checkbox"
+                  checked={!!data.evenPageCount}
+                  onChange={(e) =>
+                    patch({
+                      evenPageCount: e.target.checked,
+                      evenNumbers: true,
+                    })
+                  }
+                />
+              </label>
+            </>
+          )}
           {data.titlePage && (
             <>
               <input

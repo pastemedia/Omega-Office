@@ -1,5 +1,5 @@
 import { expandTrim } from "./spillReferences";
-import {spillSyntax} from "./spillReferences";
+import { spillSyntax } from "./spillReferences";
 import { folioFormat, folioStart, readFooter } from "./folio";
 import { applyFilter } from "./worksheetFilter";
 import { slideSize, validSlideSize, wide } from "./slideSize";
@@ -392,10 +392,15 @@ export async function openFile(file: File) {
           if (art)
             layout.watermark = (art.getAttribute("descr") || "").slice(0, 80);
         }
-        if (part === "footer" && type === "default") {
+        if (part === "footer") {
           const footer = readFooter(x);
-          layout.numbers = footer.numbers;
-          layout.pageCount = footer.pageCount;
+          if (type === "default") {
+            layout.numbers = footer.numbers;
+            layout.pageCount = footer.pageCount;
+          } else if (type === "even") {
+            layout.evenNumbers = footer.numbers;
+            layout.evenPageCount = footer.pageCount;
+          }
           return footer.footer;
         }
         return Array.from(x.getElementsByTagNameNS("*", "t"))
@@ -419,7 +424,11 @@ export async function openFile(file: File) {
           await settingsFile.async("string"),
           "text/xml",
         );
-        for (const name of ["mirrorMargins", "gutterAtTop"]) {
+        for (const name of [
+          "mirrorMargins",
+          "gutterAtTop",
+          "evenAndOddHeaders",
+        ]) {
           const setting = settings.getElementsByTagNameNS("*", name)[0];
           if (
             setting &&
@@ -429,6 +438,10 @@ export async function openFile(file: File) {
           )
             layout[name] = true;
         }
+      }
+      if (layout.evenAndOddHeaders) {
+        layout.evenHeader = await readPart("header", "even");
+        layout.evenFooter = await readPart("footer", "even");
       }
       for (const name of ["header", "footer", "gutter"]) {
         const val = tag("pgMar")?.getAttribute("w:" + name);
@@ -1404,6 +1417,28 @@ export async function word(d: any, reviewer = "") {
   const art = d.watermark
     ? new Uint8Array(await (await fetch(stamp(d.watermark))).arrayBuffer())
     : null;
+  const footer = (text, numbers, total) =>
+    new D.Footer({
+      children: [
+        new D.Paragraph({
+          alignment: D.AlignmentType.CENTER,
+          children: [
+            new D.TextRun({
+              children: [
+                text || "",
+                ...(numbers
+                  ? [
+                      "  ",
+                      D.PageNumber.CURRENT,
+                      ...(total ? [" / ", D.PageNumber.TOTAL_PAGES] : []),
+                    ]
+                  : []),
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
   const header = (text) =>
     new D.Header({
       children: [
@@ -1443,6 +1478,7 @@ export async function word(d: any, reviewer = "") {
     });
   let packed = await D.Packer.toBlob(
     new D.Document({
+      evenAndOddHeaderAndFooters: d.evenAndOddHeaders || undefined,
       multiplePages: d.mirrorMargins
         ? { type: D.MultiplePagesType.MIRROR_MARGINS }
         : undefined,
@@ -1563,9 +1599,16 @@ export async function word(d: any, reviewer = "") {
                 ]
               : content,
           headers:
-            part.running || d.header || d.titlePage || art
+            part.running ||
+            d.header ||
+            d.titlePage ||
+            d.evenAndOddHeaders ||
+            art
               ? {
                   first: d.titlePage ? header(d.firstHeader || "") : undefined,
+                  even: d.evenAndOddHeaders
+                    ? header(d.evenHeader || "")
+                    : undefined,
                   default: header(part.running || d.header || ""),
                 }
               : undefined,
@@ -1639,36 +1682,17 @@ export async function word(d: any, reviewer = "") {
             },
           },
           footers:
-            d.numbers || d.footer || d.titlePage
+            d.numbers || d.footer || d.titlePage || d.evenAndOddHeaders
               ? {
                   first: d.titlePage
                     ? new D.Footer({
                         children: [new D.Paragraph(d.firstFooter || "")],
                       })
                     : undefined,
-                  default: new D.Footer({
-                    children: [
-                      new D.Paragraph({
-                        alignment: D.AlignmentType.CENTER,
-                        children: [
-                          new D.TextRun({
-                            children: [
-                              d.footer || "",
-                              ...(d.numbers
-                                ? [
-                                    "  ",
-                                    D.PageNumber.CURRENT,
-                                    ...(d.pageCount
-                                      ? [" / ", D.PageNumber.TOTAL_PAGES]
-                                      : []),
-                                  ]
-                                : []),
-                            ],
-                          }),
-                        ],
-                      }),
-                    ],
-                  }),
+                  default: footer(d.footer, d.numbers, d.pageCount),
+                  even: d.evenAndOddHeaders
+                    ? footer(d.evenFooter, d.evenNumbers, d.evenPageCount)
+                    : undefined,
                 }
               : undefined,
         };

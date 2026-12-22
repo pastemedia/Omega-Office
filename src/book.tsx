@@ -155,7 +155,7 @@ export function Book({ data, update, close, name, notice }) {
     outside: 15,
     top: 19,
     master: "Classic",
-    left: data.header || name,
+    left: data.evenAndOddHeaders ? data.evenHeader || "" : data.header || name,
     right: data.header || name,
     paper: "#ffffff",
     ...data.book,
@@ -355,9 +355,6 @@ export function Book({ data, update, close, name, notice }) {
           folio.className = "folio";
           folio.style.bottom = mm(opts.bleed + 6);
           folio.style.textAlign = even ? "left" : "right";
-          folio.textContent = [data.footer, numberOf(count)]
-            .filter(Boolean)
-            .join("   ·   ");
           block.append(head, body, foot, folio);
           host.append(block);
         };
@@ -431,12 +428,6 @@ export function Book({ data, update, close, name, notice }) {
               }
               format = nextFormat ?? format;
               body.parentElement.dataset.folio = numberOf(count);
-              body.parentElement.querySelector(".folio").textContent = [
-                data.footer,
-                numberOf(count),
-              ]
-                .filter(Boolean)
-                .join("   ·   ");
             }
             sectionTitle = n.dataset.running || "";
             if (sectionTitle && opts.master !== "Minimal")
@@ -781,6 +772,29 @@ export function Book({ data, update, close, name, notice }) {
         }
         const last = Math.max(0, ...(opts.boxes ?? []).map((b) => b.page));
         while (count < last) page();
+        // The total is known only after flowing text and adding any blank leaves.
+        host
+          .querySelectorAll(".leaf")
+          .forEach((leaf: HTMLElement, i: number) => {
+            const footer = leaf.querySelector(".folio");
+            if (!i && data.titlePage) {
+              leaf.querySelector(".running").textContent =
+                data.firstHeader || "";
+              footer.textContent = data.firstFooter || "";
+              return;
+            }
+            const even = data.evenAndOddHeaders && i % 2 === 1;
+            const show = even
+              ? data.evenNumbers
+              : data.numbers || !data.evenAndOddHeaders;
+            const total = even ? data.evenPageCount : data.pageCount;
+            footer.textContent = [
+              even ? data.evenFooter : data.footer,
+              show ? leaf.dataset.folio + (total ? " / " + count : "") : "",
+            ]
+              .filter(Boolean)
+              .join("   ·   ");
+          });
         return count;
       }
       if (data.toc) {

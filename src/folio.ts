@@ -14,8 +14,16 @@ export function folioStart(value: unknown) {
     ? Number(value)
     : undefined;
 }
-export function printNumber(data, counter = "page", format = data.pageFormat) {
-  if (!data.numbers) return "none";
+export function hasFolios(data) {
+  return data.numbers || (data.evenAndOddHeaders && data.evenNumbers);
+}
+export function printNumber(
+  data,
+  counter = "page",
+  format = data.pageFormat,
+  even = false,
+) {
+  if (!(even ? data.evenNumbers : data.numbers)) return "none";
   const style = styles.get(format) ?? "decimal";
   return (
     "counter(" +
@@ -23,14 +31,16 @@ export function printNumber(data, counter = "page", format = data.pageFormat) {
     ", " +
     style +
     ")" +
-    (data.pageCount ? ' " / " counter(pages)' : "")
+    ((even ? data.evenPageCount : data.pageCount)
+      ? ' " / " counter(pages)'
+      : "")
   );
 }
 // CSS resets run on every page matching a named @page rule. Seed a
 // distinct counter for each restart on the first physical page instead.
 // Increment it only on pages in that numbering sequence.
 export function firstIncrement(data, seeds: string[] = []) {
-  return data.numbers
+  return hasFolios(data)
     ? "@page :first {counter-increment: page " +
         (folioStart(data.pageStart) ?? 1) +
         " " +
