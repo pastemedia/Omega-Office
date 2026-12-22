@@ -1,3 +1,4 @@
+import {dictionary} from "./spelling";
 import { numberNotes } from "./noteManager";
 import {
   ArrowUp,
@@ -68,27 +69,10 @@ export function notes(el) {
   });
   return list;
 }
-const spelling = new Map();
-const languages = {
-  en: () =>
-    Promise.all([
-      import("../node_modules/dictionary-en/index.aff?raw"),
-      import("../node_modules/dictionary-en/index.dic?raw"),
-    ]),
-  es: () =>
-    Promise.all([
-      import("../node_modules/dictionary-es/index.aff?raw"),
-      import("../node_modules/dictionary-es/index.dic?raw"),
-    ]),
-  fr: () =>
-    Promise.all([
-      import("../node_modules/dictionary-fr/index.aff?raw"),
-      import("../node_modules/dictionary-fr/index.dic?raw"),
-    ]),
-};
 export function Review({ data, update, cmd, el, notice, range }) {
   const [note, enter] = useState(""),
     [wrong, setWrong] = useState<any[]>([]),
+    [more, remaining] = useState(0),
     [checked, mark] = useState(false);
   const revise = (o) => update({ ...data, ...o });
   const root = parse(data.html),
@@ -143,14 +127,7 @@ export function Review({ data, update, cmd, el, notice, range }) {
       const lang = ["es", "fr"].includes(data.proofLanguage)
         ? data.proofLanguage
         : "en";
-      if (!spelling.has(lang)) {
-        const [m, [a, b]] = await Promise.all([
-          import("nspell"),
-          languages[lang](),
-        ]);
-        spelling.set(lang, m.default(a.default, b.default));
-      }
-      const engine = spelling.get(lang);
+      const engine=await dictionary(lang);
       root
         .querySelectorAll("p,div,h1,h2,h3,h4,h5,h6,li,td,br")
         .forEach((n) => n.after(" "));
@@ -166,6 +143,7 @@ export function Review({ data, update, cmd, el, notice, range }) {
           !(data.dictionary || []).includes(v) &&
           !engine.correct(v),
       );
+      remaining(Math.max(0,words.length-16));
       setWrong(
         words
           .slice(0, 16)
@@ -248,7 +226,8 @@ export function Review({ data, update, cmd, el, notice, range }) {
         Check {{ es: "Spanish", fr: "French" }[data.proofLanguage] || "English"}{" "}
         spelling
       </button>
-      {checked && !wrong.length && <small>No more suggestions</small>}
+      {checked && !more && !wrong.length && <small>No more suggestions</small>}
+      {checked && more>0 && <small>{more} more flagged words. Check again after correcting this batch or use Review → Spelling for the full document.</small>}
       {wrong.map((w) => (
         <div key={w.word}>
           <b>{w.word}</b>

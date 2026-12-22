@@ -1,0 +1,106 @@
+dialog.proofDialog {
+  margin: auto;
+  width: min(548px, 94vw);
+  border: none;
+  max-height: 90vh;
+  overflow: auto;
+  color: inherit;
+  padding: 22px;
+  border-radius: 18px;
+}
+.proofDialog::backdrop {
+  background: #0b142860;
+}
+.proofDialog :is(header, footer, section, label) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.proofDialog :is(h2, footer span) {
+  margin: 0 auto 0 0;
+}
+.proofDialog header > svg {
+  color: #2275dc;
+}
+.proofDialog label {
+  font-weight: 600;
+}
+.proofDialog :is(input, select) {
+  flex: 1;
+  min-width: 120px;
+  font-size: 15px;
+  padding: 8px;
+}
+.proofDialog blockquote {
+  font-size: 17px;
+  line-height: 1.65;
+  background: #819db115;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 10px 0 18px;
+  padding: 14px;
+  border-radius: 10px;
+}
+.proofDialog mark {
+  background: #ffe5c3;
+  color: #842e00;
+  border-bottom: 2px solid #c44e18;
+  border-radius: 3px;
+}
+.proofDialog p {
+  line-height: 1.5;
+  margin: 12px 0 18px;
+}
+.proofDialog section {
+  margin-top: 10px;
+}
+.proofDialog footer {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid #819db145;
+}
+.proofDialog button {
+  padding: 7px 10px;
+}
+.proofDialog .proofChoices button,
+.proofDialog footer span button {
+  color: #145dbc;
+  background: #eaf2ff;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  padding: 5px 12px;
+}
+.proofDialog .proofChoices [aria-pressed="true"],
+.proofDialog .proofChoices button:hover,
+.proofDialog footer span button:hover {
+  border-color: #4281da;
+}
+.proofDialog .proofChoices + section button {
+  border: 1px solid #819db150;
+}
+.proofDialog .proofChoices + section button:not(:disabled):hover {
+  border-color: #4281da;
+}
+.proofList ul {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  max-height: 32vh;
+  overflow: auto;
+}
+.proofList li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid #819db145;
+}
+.proofList li span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.proofList li small {
+  display: block;
+  margin-bottom: 4px;
+}

@@ -1,3 +1,4 @@
+import {Proofing} from "./proofing";
 import { ReadingTools } from "./reading";
 import { NewDiagram } from "./drawingTools";
 import { Illustrations } from "./illustrations";
@@ -127,6 +128,7 @@ export function WriterRibbon(props) {
     show,
     Pick,
   } = props;
+  const [proof,proofMode]=useState(false);
   const [tab, select] = useState("Home"),
     [fold, collapse] = useState(false),
     [mode, set] = useState("");
@@ -235,6 +237,7 @@ export function WriterRibbon(props) {
     );
   return (
     <div className={"tools writerTools wr" + (focus ? " quiet" : "")}>
+      {proof && <Proofing mode="Writer" data={data} update={update} close={()=>proofMode(false)}/>}
       <div className="wrNav">
         <nav aria-label="Writer ribbon">
           {tabs.map((t) => (
@@ -674,7 +677,7 @@ export function WriterRibbon(props) {
                 [
                   SpellCheck,
                   "Spelling",
-                  () => inspect("Review", "Proofreading"),
+                  () => proofMode(true),
                 ],
                 [BookMarked, "Grammar check", () => inspect("Grammar")],
                 [

@@ -1,3 +1,5 @@
+import {SpellCheck} from "lucide-react";
+import {Proofing} from "./proofing";
 import { FilterDialog } from "./FilterDialog";
 import { applyFilter } from "./worksheetFilter";
 import { PictureInsert, ArrangePictures } from "./sheetPictures";
@@ -128,6 +130,7 @@ export function SheetRibbon(p) {
     openFile,
     box,
   } = p;
+  const [proof,proofMode]=useState(false);
   const [tab, select] = useState("Home"),
     [fold, collapse] = useState(false),
     [copied, copy] = useState(null),
@@ -359,6 +362,7 @@ export function SheetRibbon(p) {
           close={() => openFilter(false)}
         />
       )}
+      {proof && <Proofing mode="Sheets" data={s} update={change} editable={p.proofEditable} close={()=>proofMode(false)}/>}
       <div className="srTabs">
         {!focusMode && (
           <>
@@ -1055,6 +1059,7 @@ export function SheetRibbon(p) {
           {tab === "Review" && (
             <>
               <Block name="Workbook">
+                {action(SpellCheck, "Spelling", () => proofMode(true))}
                 {action(
                   FileChartColumn,
                   "Statistics",

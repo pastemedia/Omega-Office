@@ -1,3 +1,5 @@
+import {SpellCheck} from "lucide-react";
+import {Proofing} from "./proofing";
 import { soundNames, encodeWave, wavPrefix, wavLimit } from "./transitionSound";
 import { starts } from "./animationSchedule";
 import { entrances } from "./entrances";
@@ -179,6 +181,7 @@ export function SlideRibbon(p) {
     notice,
     movie,
   } = p;
+  const [proof,proofMode]=useState(false);
   const [tab, choose] = useState("Home"),
     [fold, collapse] = useState(false),
     [clip, copy] = useState(null),
@@ -399,6 +402,7 @@ export function SlideRibbon(p) {
   );
   return (
     <div className="prRibbon">
+      {proof && <Proofing mode="Slides" data={data} update={update} close={()=>proofMode(false)}/>}
       <div className="prNav">
         <nav aria-label="Slides ribbon">
           {tabs.map((t) => (
@@ -1109,6 +1113,7 @@ export function SlideRibbon(p) {
           )}
           {tab === "Review" && (
             <>
+              <Group name="Proofing">{title("Spelling", SpellCheck, () => proofMode(true))}</Group>
               {search}
               {notes}
               <Group name="Accessibility">

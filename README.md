@@ -1,4 +1,4 @@
-# Omega Office 0.136.0
+# Omega Office 0.137.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,18 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Offline spelling in Writer, Sheets and Slides 0.137
+
+Select **Review → Spelling**, choose English, French or Spanish and press **Start checking**. Each suggestion shows the surrounding text and its location. Choose a suggestion or enter a single replacement word. **Change** handles the current occurrence. **Change all remaining** also handles subsequent exact matches with the same capitalization. **Ignore once** and **Ignore all** leave the text unchanged.
+
+Select the pending count to inspect corrections and remove individual changes. Choose **Apply changes** to commit the batch in one undo step. **Cancel** discards the batch. The ribbon dialog continues past the 16-word batch shown in Writer’s quick review panel.
+
+- Writer checks the document body, including text split across formatting runs, headings and tables.
+- Sheets checks editable text on the active sheet. Formulas, validation cells, table headings, locked cells and generated report sheets are excluded.
+- Slides checks text objects and speaker notes throughout the presentation.
+
+Dictionaries are bundled with the app. This check covers Latin-script words of 2–80 characters. A word can be valid even if it has no dictionary entry. Use the context to review unfamiliar names and terms. The spelling dialog does not perform grammar analysis.
 
 ## Linked PivotTable dashboards in Sheets 0.136
 

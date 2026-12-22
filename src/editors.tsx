@@ -1294,6 +1294,11 @@ export function Sheets({
         />
       )}
       <SheetRibbon
+        proofEditable={(k) =>
+          !s.pivot && !s.modelReport && !s.query && !s.nativeViews?.length &&
+          !locked(k) && !validation(k) && parent(k) === k &&
+          !tableBoxes.some((t) => t.y === rowNum(k)-1 && inside(t,colNum(k),t.y))
+        }
         fitSelection={() => {
           if (filter) return notice("Clear the filter to fit a range");
           const grid = box.current;
