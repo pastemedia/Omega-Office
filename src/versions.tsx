@@ -1,3 +1,4 @@
+import { checkVersion } from "./localSaves";
 import React, { useEffect, useState, useMemo } from "react";
 import { Clock3, Copy, Trash2, X, Save } from "lucide-react";
 import { library, versions, uid } from "./model";
@@ -183,6 +184,7 @@ export function Versions({ p, open, close, notice, Preview }) {
     [title, type] = useState(""),
     [selected, select] = useState(null),
     [doc, show] = useState(null),
+    [unreadable, markUnreadable] = useState(false),
     [busy, wait] = useState(false);
   async function refresh() {
     const list = await versions(p.id);
@@ -199,15 +201,18 @@ export function Versions({ p, open, close, notice, Preview }) {
   useEffect(() => {
     let active = true;
     show(null);
+    markUnreadable(false);
     if (selected)
       (selected.key
         ? versions(p.id, "get", selected.key)
         : library("recover", p.id)
       )
         .then((d) => {
-          if (active) show(d);
+          if (active) show(checkVersion(d, p));
         })
-        .catch((e) => notice(e.message));
+        .catch(() => {
+          if (active) markUnreadable(true);
+        });
     return () => {
       active = false;
     };
@@ -336,9 +341,11 @@ export function Versions({ p, open, close, notice, Preview }) {
               </>
             ) : (
               <p>
-                {items.length
-                  ? "Loading version…"
-                  : "Save a version before making changes. You can open it as a separate copy later."}
+                {unreadable
+                  ? "This version could not be read. Choose another version or use Recover to try an earlier checkpoint."
+                  : items.length
+                    ? "Loading version…"
+                    : "Save a version before making changes. You can open it as a separate copy later."}
               </p>
             )}
           </section>

@@ -1,4 +1,4 @@
-# Omega Office 0.98.0
+# Omega Office 0.99.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,14 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Autosave and recovery in Omega Office 0.99
+
+Each project tracks its own local save. If a write fails, a warning stays on the tab and Home lists the affected projects. **Retry save** writes the current copy. If storage is still unavailable, export an Omega project to a different location before closing. The desktop app asks before leaving while saves are unfinished or failed. **Keep editing** is the default.
+
+**Recover** opens the latest readable automatic checkpoint as a new project. If the newest checkpoint is missing or unreadable, Writer, Sheets, Slides and Video can try up to three earlier automatic copies. **Versions** lets you select named copies separately. A damaged version is left in place. Recovery checks the project structure and cannot detect every kind of data loss.
+
+Checkpoints and local projects share the same device storage. Keep independent backups of important projects. A crash before a write finishes can still lose changes.
 
 ## VBA range searches in Sheets 0.98
 

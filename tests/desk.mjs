@@ -1,3 +1,4 @@
+import { recovery } from "./recovery.mjs";
 import { preview } from "vite";
 import { chromium } from "playwright-core";
 import { scenarios } from "./scenarios.mjs";
@@ -14,6 +15,7 @@ p.on("pageerror", console.log);
 try {
   await p.goto(server.resolvedUrls.local[0]);
   await p.getByText("Field Notes", { exact: true }).first().waitFor();
+  await recovery(p, dir);
   await scenarios(p, dir);
 } catch (e) {
   await p.screenshot({ path: dir + "/Failure.png" });

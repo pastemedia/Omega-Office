@@ -81,6 +81,18 @@ app.whenReady().then(() => {
       backgroundThrottling: false,
     },
   });
+  win.webContents.on("will-prevent-unload", (event) => {
+    const choice = dialog.showMessageBoxSync(win, {
+      type: "warning",
+      buttons: ["Keep editing", "Discard unsaved changes"],
+      defaultId: 0,
+      cancelId: 0,
+      message: "Some projects have unsaved changes.",
+      detail: "Wait for saving to finish, retry failed saves from Home, or export an Omega project before leaving.",
+    });
+    // Electron treats preventDefault here as permission to leave the page.
+    if (choice === 1) event.preventDefault();
+  });
   let lastCrash = 0;
   win.webContents.on("render-process-gone", () => reader?.close());
   win.webContents.on("render-process-gone", () => presenter?.close());

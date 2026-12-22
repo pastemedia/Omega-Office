@@ -327,6 +327,7 @@ export async function library(
   const t = (await db).transaction(
     stores,
     op === "getAll" || op === "recover" ? "readonly" : "readwrite",
+    { durability: "strict" },
   );
   const s = t.objectStore(stores[0]);
   if (op === "delete") {
@@ -340,7 +341,7 @@ export async function library(
     const prior = s.get(value.id);
     prior.onsuccess = () => {
       const old = prior.result;
-      if (!old || old.time === value.time) return;
+      if (!old || !Number.isFinite(old.time) || old.time === value.time) return;
       const keys = s.getAllKeys(versionRange(value.id));
       keys.onsuccess = () => {
         const auto = keys.result.filter(
@@ -374,6 +375,7 @@ export async function versions(id, op = "list", key?, entry?) {
   const tx = (await db).transaction(
     "recovery",
     op === "get" || op === "list" ? "readonly" : "readwrite",
+    { durability: "strict" },
   );
   const s = tx.objectStore("recovery");
   const req =

@@ -1,9 +1,10 @@
+import { checkpoint, useLocalSaves } from "./localSaves";
 import { PdfPages } from "./pdfPages";
 import { Reader } from "./reading";
 import { ImportModel } from "./modelImport";
 import { Preserve } from "./preserve";
 import { Versions } from "./versions";
-import { History } from "lucide-react";
+import { History, AlertTriangle, RotateCw } from "lucide-react";
 import { Chart, series } from "./charts";
 import { grid } from "./files";
 import React, { useEffect, useState, useRef, useMemo } from "react";
@@ -354,12 +355,19 @@ function App() {
   }, [msg]);
   const savedAt = useRef(new Map<string, number>());
   const [historyOpen, historyMode] = useState(false);
-  const [state, status] = useState("Autosave");
-  const seq = useRef(0);
+  const { save, forget, pending } = useLocalSaves(notice);
+  const failed = docs.filter((d) => pending.get(d.id)?.failed);
   async function restore() {
     try {
-      const old = await library("recover", p.id);
-      if (!old) return notice("No previous checkpoint for this project");
+      const result = await checkpoint(p);
+      if (!result) return notice("No previous checkpoint for this project");
+      const old = result.doc;
+      if (result.earlier)
+        notice(
+          "Latest checkpoint unavailable. Opened the earlier copy from " +
+            new Date(old.time).toLocaleString() +
+            ".",
+        );
       open({
         ...old,
         id: uid(),
@@ -369,20 +377,6 @@ function App() {
     } catch (e) {
       notice(String(e));
     }
-  }
-  function save(d) {
-    const id = ++seq.current;
-    status("Saving…");
-    library("put", d)
-      .then(() => {
-        if (id === seq.current) status("Saved locally");
-      })
-      .catch(() => {
-        status("Save failed");
-        notice(
-          "Local save failed. Export an Omega project to keep your changes.",
-        );
-      });
   }
   function put(d) {
     setDocs((old) => [d, ...old.filter((a) => a.id !== d.id)]);
@@ -404,9 +398,10 @@ function App() {
   function change(data, history = true) {
     if (Date.now() - (savedAt.current.get(p.id) ?? 0) > 60000) {
       savedAt.current.set(p.id, Date.now());
-      library("snapshot", p).catch(() =>
-        notice("Could not create a recovery checkpoint"),
-      );
+      library("snapshot", p).catch(() => {
+        savedAt.current.delete(p.id);
+        notice("Could not create a recovery checkpoint");
+      });
     }
     if (history) {
       past.current = [...past.current.slice(-39), p.data];
@@ -446,7 +441,7 @@ function App() {
             ? [recording.clip]
             : await Promise.all(
                 p.data.map(async (s) => ({
-                  ...scene(await renderSlide(s,true), "Static"),
+                  ...scene(await renderSlide(s, true), "Static"),
                   duration: recording?.narration
                     ? Math.max(0.25, length / p.data.length)
                     : s.advanceSeconds || 5,
@@ -598,7 +593,7 @@ function App() {
                 </button>
                 <button
                   title="Delete"
-                  onClick={() => {
+                  onClick={async () => {
                     if (
                       confirm(
                         "Delete " +
@@ -606,9 +601,21 @@ function App() {
                           " and its saved versions from this device?",
                       )
                     ) {
-                      library("delete", d.id);
-                      setDocs(docs.filter((x) => x.id !== d.id));
-                      setTabs(tabs.filter((id) => id !== d.id));
+                      try {
+                        const attempt = pending.get(d.id);
+                        await library("delete", d.id);
+                        if (pending.get(d.id) !== attempt && pending.has(d.id))
+                          return;
+                        forget(d.id);
+                        setDocs((old) =>
+                          old.filter((x) => x.id !== d.id || x !== d),
+                        );
+                        setTabs((old) => old.filter((id) => id !== d.id));
+                      } catch {
+                        notice(
+                          "Delete failed. The project is still in your library.",
+                        );
+                      }
                     }
                   }}
                 >
@@ -715,6 +722,9 @@ function App() {
                   <div key={id} className={active === id ? "current" : ""}>
                     <button onClick={() => select(id)}>
                       <Icon size={19} i={t.type} />
+                      {pending.get(id)?.failed && (
+                        <AlertTriangle size={15} aria-label="Unsaved changes" />
+                      )}
                       {t.name || "Untitled"}
                     </button>
                     <button
@@ -750,6 +760,21 @@ function App() {
                 Open file
               </button>
             </header>
+            {failed.length > 0 && (
+              <div className="saveFailures" role="alert">
+                <strong>Unsaved changes on this device</strong>
+                {failed.map((d) => (
+                  <div key={d.id}>
+                    <button onClick={() => select(d.id)}>
+                      {d.name || "Untitled"}
+                    </button>
+                    <button onClick={() => save(d)}>
+                      <RotateCw size={15} /> Retry save
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             {section === "Home" && !q && (
               <>
                 <h2>Create new</h2>
@@ -848,10 +873,26 @@ function App() {
                 value={p.name}
                 onChange={(e) => put({ ...p, name: e.target.value })}
               />
-              <small>
-                <Check size={15} />
-                {state}
-              </small>
+              {pending.get(p.id)?.failed ? (
+                <button
+                  className="retrySave"
+                  onClick={() => save(p)}
+                  title="Local save failed. Retry or export an Omega project."
+                >
+                  <AlertTriangle size={15} /> Retry save
+                </button>
+              ) : (
+                <small role="status">
+                  {pending.has(p.id) ? (
+                    "Saving…"
+                  ) : (
+                    <>
+                      <Check size={15} />
+                      Saved locally
+                    </>
+                  )}
+                </small>
+              )}
               <div className="grow" />
               {p.type === 0 && <div className="wrSearch" />}
               <button
@@ -979,7 +1020,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.98 · GPL v3 or later</p>
+            <p>Omega Office 0.99 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>

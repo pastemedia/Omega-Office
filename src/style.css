@@ -2904,3 +2904,22 @@ body:has(.quiet) .dochead {
     height: 0;
   }
 }
+
+.saveFailures, .dochead .retrySave {
+  background: #fff2d7;
+  color: #773600;
+  border: 1px solid #e4b674;
+}
+.saveFailures {
+  padding: 14px 18px;
+  border-radius: 12px;
+  margin: 14px 0;
+}
+.saveFailures > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+}
+.saveFailures button { color: inherit; max-width: 70%; overflow-wrap:anywhere; }
+.saveFailures button:hover, .dochead .retrySave:hover { background: #ffe4ad; }

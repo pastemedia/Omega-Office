@@ -1,3 +1,4 @@
+import { recovery } from "./recovery.mjs";
 import { verifySupplier } from "./modelSnapshot.mjs";
 import "./modelCatalog.mjs";
 import { preparePreview } from "./previewPackage.mjs";
@@ -256,6 +257,7 @@ await run(async (p, app) => {
   console.log(
     "Native paste, capture cancellation and live reading window passed",
   );
+  await recovery(p, profile, app);
   await scenarios(p, profile, true);
   // Test-only download. The packaged reader has no dependency on the network.
   const sample = await fetch(
