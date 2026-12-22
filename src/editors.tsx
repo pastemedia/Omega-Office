@@ -237,7 +237,13 @@ export function Writer({
     document.execCommand(key, false, value);
     remember();
   }
-  const movingPicture=useRef<HTMLImageElement>(null);
+  const movingPicture=useRef<{img:HTMLImageElement,x:number,y:number,ghost?:HTMLImageElement}>(null);
+  function stopPictureMove(){
+    movingPicture.current?.ghost?.remove();
+    movingPicture.current=null;
+    document.body.classList.remove("pfMoving");
+  }
+  useEffect(()=>stopPictureMove,[]);
   function insertion(point?) {
     const root=el.current;
     const r=point?(document as any).caretRangeFromPoint(point.x,point.y):range.current?.cloneRange();
@@ -484,21 +490,43 @@ export function Writer({
                 h ? clean(h) : e.clipboardData.getData("text/plain"),
               );
             }}
-            onDragStart={e=>{
-              if(e.target instanceof HTMLImageElement&&view!=="Read"){
-                movingPicture.current=e.target;e.dataTransfer.setData("application/x-omega-picture","move");
-                e.dataTransfer.effectAllowed="move";
-              }
-            }}
-            onDragEnd={()=>movingPicture.current=null}
-            onDrop={e=>{
+            onPointerDown={e=>{
+              if(view==="Read"||e.button!==0||!(e.target instanceof HTMLImageElement))return;
               e.preventDefault();
-              const img=movingPicture.current;
-              if(!img||view==="Read"||!el.current.contains(img))return;
-              e.stopPropagation(); const r=insertion({x:e.clientX,y:e.clientY});
-              if(!img.contains(r.startContainer)){r.insertNode(img);choose(img);sync()}
-              movingPicture.current=null;
+              e.target.setPointerCapture(e.pointerId);
+              movingPicture.current={img:e.target,x:e.clientX,y:e.clientY};
             }}
+            onPointerMove={e=>{
+              const d=movingPicture.current;
+              if(!d||!e.buttons)return;
+              if(!d.ghost){
+                if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<4)return;
+                const ghost=d.ghost=new Image();
+                ghost.src=d.img.src;ghost.className="pfGhost";ghost.alt="";
+                document.body.append(ghost);
+                document.body.classList.add("pfMoving");
+              }
+              d.ghost.style.left=e.clientX+10+"px";
+              d.ghost.style.top=e.clientY+10+"px";
+            }}
+            onPointerUp={e=>{
+              const drag=movingPicture.current;
+              if(!drag)return;
+              try{
+                if(drag.ghost&&el.current.contains(document.elementFromPoint(e.clientX,e.clientY))){
+                  const r=insertion({x:e.clientX,y:e.clientY});
+                  if(!drag.img.contains(r.startContainer)){
+                    r.insertNode(drag.img);
+                    r.setStartAfter(drag.img);r.collapse(true);
+                    range.current=r;choose(drag.img);sync();
+                  }
+                }
+              }finally{stopPictureMove()}
+            }}
+            onLostPointerCapture={stopPictureMove}
+            onPointerCancel={stopPictureMove}
+            onDragStart={e=>{if(e.target instanceof HTMLImageElement)e.preventDefault()}}
+            onDrop={e=>e.preventDefault()}
             ref={el}
             onKeyUp={remember}
             onMouseUp={() => {

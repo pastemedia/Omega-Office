@@ -32,7 +32,7 @@ export async function photoWorkflow(p, dir, native = false) {
             cancelable: true,
             dataTransfer: dt,
             clientX: box.left + box.width / 2,
-            clientY: box.top + 90,
+            clientY: box.top + box.height / 2,
           }),
         );
       });
@@ -46,7 +46,13 @@ export async function photoWorkflow(p, dir, native = false) {
     await key("F1");
     await p.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor();
     await key("Escape");
-    await drop(target);
+    if (i === 0) {
+      await p.locator(target).click();
+      await p.keyboard.insertText("First paragraph");
+      await key("Enter");
+      await p.keyboard.insertText("Second paragraph");
+      await drop(target + " p:last-child");
+    } else await drop(target);
     const pic = p
       .locator(
         [
@@ -118,6 +124,14 @@ export async function photoWorkflow(p, dir, native = false) {
           document.querySelector(".manuscriptStage .page img")?.naturalWidth ===
           80,
       );
+    }
+    if (i === 0) {
+      await p.locator(target + " p:last-child img").waitFor();
+      await pic.dragTo(p.locator(target + " p").first(), {
+        targetPosition: { x: 5, y: 9 },
+      });
+      await p.locator(target + " p:first-child img").waitFor();
+      assert.equal(await pic.count(), 1);
     }
     if (i === 1) {
       await pic.dragTo(p.locator('td[data-cell="G9"]'));

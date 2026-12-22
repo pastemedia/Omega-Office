@@ -1,4 +1,4 @@
-# Omega Office 1.1.0
+# Omega Office 1.1.1
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
