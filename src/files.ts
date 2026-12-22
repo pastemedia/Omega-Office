@@ -2,6 +2,7 @@ import { objectName } from "./morph";
 import { groupFormula } from "./groupFormula";
 import {needsSectionPdf,sectionPdf} from "./sectionPdf";
 import { expandTrim } from "./spillReferences";
+import { spillAnchor, qualifiedSpill, spillNames } from "./spillNames";
 import { spillSyntax } from "./spillReferences";
 import { runningParts, folioFormat, folioStart, readFooter } from "./folio";
 import { applyFilter } from "./worksheetFilter";
@@ -586,6 +587,15 @@ export async function openFile(file: File, retainModel?: (original:File)=>void) 
     // workbook, model or VBA project in project JSON or autosave.
     if (normalized.embeddedModel && bytes.byteLength <= 64000000)
       retainModel?.(new File([bytes], file.name));
+    const namedSheets = wb.worksheets.map((ws) => ({
+      name: ws.name,
+      names: Object.fromEntries(
+        normalized.namedSpills
+          .filter((f) => f.sheet === ws.name)
+          .map((f) => [f.name, f.ref]),
+      ),
+    }));
+    const expandNames = spillNames(namedSheets);
     const functions = [],
       locals = new Map<string, any[]>();
     for (const f of normalized.functions) {
@@ -651,8 +661,8 @@ export async function openFile(file: File, retainModel?: (original:File)=>void) 
         if (!i && normalized.skippedFunctions)
           s.warning =
             (s.warning ? s.warning + " " : "") +
-            "Some invalid or oversized functions were omitted.";
-        s.names = {};
+            "Some unsupported names or functions were omitted.";
+        s.names = namedSheets[i].names;
         for (const { name, ranges } of wb.definedNames.model) {
           if (ranges.length !== 1 || name.startsWith("_xlnm.")) continue;
           const ref = ranges[0],
@@ -774,7 +784,7 @@ export async function openFile(file: File, retainModel?: (original:File)=>void) 
             if (
               f?.shareType === "array" &&
               f.ref &&
-              (arrayFormula.test(s.cells[c.address]) ||
+              (arrayFormula.test(expandNames(s.cells[c.address])) ||
                 isFunctionArray(s.cells[c.address], scopes, ws.name))
             ) {
               const r = rectangle(f.ref.replaceAll("$", ""));
@@ -1887,7 +1897,8 @@ export async function output(
         };
       if (s.repeat) ws.pageSetup.printTitlesRow = "1:1";
       for (const [n, ref] of Object.entries(s.names || {}))
-        wb.definedNames.add("'" + s.name.replaceAll("'", "''") + "'!" + ref, n);
+        if (!spillAnchor(ref))
+          wb.definedNames.add("'" + s.name.replaceAll("'", "''") + "'!" + ref, n);
       if (s.state) ws.state = s.state;
       if (s.autoFilter) ws.autoFilter = s.autoFilter;
       if (s.printSettings) Object.assign(ws.pageSetup, s.printSettings);
@@ -2091,6 +2102,13 @@ export async function output(
       arrays,
       !!withReports,
       [
+        ...d.flatMap((s) =>
+          Object.entries(s.names ?? {}).flatMap(([name, ref]) =>
+            spillAnchor(ref)
+              ? [{ name, formula: spillSyntax(qualifiedSpill(s.name, ref), true) }]
+              : [],
+          ),
+        ),
         ...workbookFunctions(d).map((f) => ({
           name: f.name,
           formula: excelFormula(f.formula.slice(1), true, functions),

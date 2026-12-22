@@ -1,3 +1,4 @@
+import { validName } from "./localFormula";
 import { FunctionManager } from "./functionManager";
 import { functionLookup } from "./workbookFunctions";
 import { totalColumns, totalFunctions, totalsPatch } from "./tableTotals";
@@ -91,6 +92,7 @@ export function Desk({
     setRef(selected.ref);
   }, [selected.ref, tool, idx]);
   const [tableName, setTableName] = useState("");
+  const [followSpill, setFollowSpill] = useState(false);
   const [name, rename] = useState(""),
     [kind, chart] = useState("Column"),
     [func, fn] = useState(""),
@@ -500,12 +502,13 @@ export function Desk({
           <Macros {...{ s, values, change, notice }} />
           <GoalSeek {...{ data, idx, cell, change, notice }} />
           {input("Range name", name, rename)}
+          {tick("Follow spilled range", followSpill, setFollowSpill)}
           {button("Define name", () => {
             checkRange(r);
             const n = name.trim();
             if (
               !/^[A-Za-z_][A-Za-z_0-9]{0,120}$/.test(n) ||
-              /^[a-z]{1,3}\d+$|^(TRUE|FALSE)$/i.test(n) ||
+              !validName(n.toUpperCase()) ||
               functionLookup(data, idx).has(n.toUpperCase()) ||
               data.some((a) =>
                 Object.keys(a.names || {}).some(
@@ -514,7 +517,17 @@ export function Desk({
               )
             )
               throw Error("Choose a new name such as Costs");
-            change({ names: { ...s.names, [n]: r.ref } });
+            if (
+              followSpill &&
+              (r.size !== 1 || !String(s.cells[r.a] ?? "").startsWith("="))
+            )
+              throw Error(
+                "Select the single formula cell at the start of the spilled range.",
+              );
+            change({
+              names: { ...s.names, [n]: followSpill ? r.a + "#" : r.ref },
+            });
+            setFollowSpill(false);
             rename("");
           })}
           {Object.entries(s.names || {}).map(([n, v]) =>

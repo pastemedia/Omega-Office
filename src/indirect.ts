@@ -1,3 +1,4 @@
+import { spillAnchor, qualifiedSpill } from "./spillNames";
 import { bindSpills, hasSpill } from "./spillReferences";
 import { TableReferences } from "./tableReferences";
 import { column, letter } from "./coordinates";
@@ -47,6 +48,8 @@ function resolve(text: string, a1: boolean, origin: SimpleCellAddress, sheets) {
         (k) => k.toLowerCase() === ref.toLowerCase(),
       );
       if (!key) continue;
+      if (spillAnchor(names[key]))
+        return qualifiedSpill(sheets[i].name, names[key]);
       const pair = String(names[key]).split(":");
       if (pair.length > 2) return "#REF!";
       a1 = true;
@@ -78,7 +81,8 @@ function resolve(text: string, a1: boolean, origin: SimpleCellAddress, sheets) {
 
 // Tokenize only calls and delimiters. Ignore quoted strings, sheet names,
 // escaped quotes and commas inside array constants and nested calls.
-const variableArray = /\b(?:GROUPBY|PIVOTBY|TRIMRANGE|TEXTSPLIT|UNIQUE|SEQUENCE|RANDARRAY|FILTER)\s*\(/i;
+const variableArray =
+  /\b(?:GROUPBY|PIVOTBY|TRIMRANGE|TEXTSPLIT|UNIQUE|SEQUENCE|RANDARRAY|FILTER)\s*\(/i;
 const tokens = /"(?:[^"]|"")*"|'(?:[^']|'')*'|[A-Z_][A-Z0-9_.]*\s*\(|[(){},]/gi;
 function bind(
   formula: string,
@@ -140,7 +144,12 @@ function bind(
           )
             replacement =
               (flag ? tables.indirect(value, origin) : undefined) ??
-              resolve(value, !!flag, origin, sheets);
+              bindSpills(
+                resolve(value, !!flag, origin, sheets),
+                h,
+                origin,
+                sheets,
+              ).expression;
           else if (
             value &&
             typeof value === "object" &&

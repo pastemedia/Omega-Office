@@ -1,3 +1,4 @@
+import { spillAnchor } from "./spillNames";
 import { pivotValues } from "./pivotConfig";
 import { validFunctions } from "./workbookFunctions";
 import { slideSize, validSlideSize } from "./slideSize";
@@ -253,7 +254,7 @@ export function validate(p) {
       if (s.names)
         valid(
           Object.values(s.names).every(
-            (ref: any) => rectangle(ref)?.size <= 20000,
+            (ref: any) => spillAnchor(ref) || rectangle(ref)?.size <= 20000,
           ),
         );
       if (s.printSettings?.printArea)

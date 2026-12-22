@@ -88,6 +88,59 @@ try {
   assert.equal(edit("G1", "")[0][0][9], "#REF!");
   assert.equal(edit("B1", "=SEQUENCE(A1)")[0][0][5], 3);
   c.dispose();
+  const named = calculator();
+  const { spillDefinition, spillNames } =
+    await server.ssrLoadModule("/src/spillNames.ts");
+  const owner = {
+    name: "Job's list",
+    names: { RunSizes: "B1#", Rates: "A1" },
+    cells: {
+      A1: 3,
+      B1: "=SEQUENCE(A1)",
+      C1: "=SUM(runsizes)",
+      D1: '="RunSizes"',
+      E1: "=LET(RunSizes,7,RunSizes+1)",
+      F1: "=RunSizes*2",
+      H1: '=SUM(INDIRECT("RunSizes"))',
+    },
+  };
+  const other = {
+    name: "Totals",
+    cells: { A1: "=SUM(RunSizes)", B1: "=ROWS(RunSizes)", C1: "=RunSizes" },
+  };
+  assert.deepEqual(spillDefinition("_xlfn.ANCHORARRAY('Job''s list'!$B$1)"), {
+    sheet: owner.name,
+    ref: "B1#",
+  });
+  assert.equal(spillDefinition("_xlfn.ANCHORARRAY(Test!$XFE$1)"), undefined);
+  const unchanged =
+    '="RunSizes"&SomeRunSizes&Table[RunSizes]&RunSizes(1)&RunSizes!B1';
+  assert.equal(spillNames([owner])(unchanged), unchanged);
+  for (const n of [3, 1, 5]) {
+    const [a, b] = named.run([
+      { ...owner, cells: { ...owner.cells, A1: n } },
+      other,
+    ]);
+    const total = (n * (n + 1)) / 2;
+    assert.deepEqual(
+      [
+        a[0][2],
+        a[0][3],
+        a[0][4],
+        a[n - 1][5],
+        a[0][7],
+        b[0][0],
+        b[0][1],
+        b[n - 1][2],
+      ],
+      [total, "RunSizes", 8, n * 2, total, total, n, n],
+    );
+    if (n > 1) assert.equal(named.arrays()[1].C1, "C1:C" + n);
+  }
+  named.dispose();
+  console.log(
+    "Named spills, cross-sheet aliases, resizing, INDIRECT, LET and literal names passed",
+  );
   console.log(
     "Spill references, cross-sheet totals, chained arrays, blocked recovery and literal preservation passed",
   );

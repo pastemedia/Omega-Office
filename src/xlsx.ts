@@ -1,3 +1,5 @@
+import { spillDefinition } from "./spillNames";
+import { validName } from "./localFormula";
 import { pivotReader } from "./readPivot";
 import { readFilter, writeFilter } from "./worksheetFilter";
 import { totalColumns } from "./tableTotals";
@@ -434,7 +436,9 @@ export async function workbook(
     );
   }
   if (pivots.length)
-    types = await (await import("./nativePivots")).writePivots(z, pivots, types);
+    types = await (
+      await import("./nativePivots")
+    ).writePivots(z, pivots, types);
   z.file("[Content_Types].xml", types);
   return z.generateAsync({ type: "blob", compression: "DEFLATE" });
 }
@@ -499,10 +503,34 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
   // ExcelJS treats defined names as cell ranges. Extract workbook LAMBDAs
   // first to avoid losing them or creating bogus ranges from their bodies.
   const functions = [];
+  const namedSpills = [];
   let skippedFunctions = false;
   const orderedSheets = tags(book, "sheet");
   for (const node of tags(book, "definedName")) {
     const formula = node.textContent.trim().replace(/^=/, "");
+    const target = spillDefinition(formula);
+    if (target) {
+      const name = node.getAttribute("name");
+      const sheet = orderedSheets
+        .find(
+          (s) =>
+            s.getAttribute("name")?.toUpperCase() ===
+            target.sheet.toUpperCase(),
+        )
+        ?.getAttribute("name");
+      if (
+        !node.hasAttribute("localSheetId") &&
+        sheet &&
+        name &&
+        validName(name.toUpperCase()) &&
+        namedSpills.length < 4096
+      )
+        namedSpills.push({ name, sheet, ref: target.ref });
+      else skippedFunctions = true;
+      node.remove();
+      changed = true;
+      continue;
+    }
     if (!/^(?:_xlfn\.)?LAMBDA\s*\(/i.test(formula)) continue;
     const name = node.getAttribute("name");
     const id = node.getAttribute("localSheetId");
@@ -655,6 +683,7 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
   }
   return {
     notes,
+    namedSpills,
     functions,
     skippedFunctions,
     sparks,

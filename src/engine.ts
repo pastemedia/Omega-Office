@@ -3,6 +3,7 @@ import { exponentSyntax } from "./precise";
 import "./groupBy";
 import { groupFormula } from "./groupFormula";
 import { expandTrim } from "./spillReferences";
+import { spillNames, spillAnchor } from "./spillNames";
 import { arrayFormula } from "./spillReferences";
 export { arrayFormula };
 import "./textSplit";
@@ -412,6 +413,7 @@ export function createEngine(sheets) {
   h.addNamedExpression("FALSE", "=FALSE()");
   for (const s of sheets)
     for (const [name, ref] of Object.entries<string>(s.names || {})) {
+      if (spillAnchor(ref)) continue;
       const absolute = ref.replace(
         /([A-Z]+)(\d+)/g,
         (_, x, y) => "$" + x + "$" + y,
@@ -444,6 +446,7 @@ export function populate(
   calculateLocals = !!dynamic,
 ) {
   const scopes = functionScopes(sheets);
+  const expandNames = spillNames(sheets);
   const write = (addr, value) => {
     if (typeof value === "string" && value.startsWith("=")) value = groupFormula(expandTrim(value), "calculate");
     if (dynamic) value = dynamic.tables.expand(value, addr);
@@ -457,6 +460,7 @@ export function populate(
         sheets[addr.sheet].name.toUpperCase(),
       );
     if (typeof value === "string" && value.startsWith("=")) value = exponentSyntax(value);
+    value = expandNames(value);
     value = dynamic?.track(addr, value) ?? value;
     h.setCellContents(addr, value);
   };
@@ -561,13 +565,14 @@ export function calculator() {
     arrays() {
       const refs = previous.map(() => ({}));
       const scopes = functionScopes(previous);
+      const expandNames = spillNames(previous);
       for (const vertex of h.arrayMapping.arrayMapping.values()) {
         const range = vertex.getRangeOrUndef();
         if (!range) continue;
         const { start: a, end: b } = range,
           key = letter(a.col) + (a.row + 1);
         if (
-          (arrayFormula.test(previous[a.sheet]?.cells[key] || "") ||
+          (arrayFormula.test(expandNames(previous[a.sheet]?.cells[key] || "")) ||
             isFunctionArray(
               previous[a.sheet]?.cells[key],
               scopes,

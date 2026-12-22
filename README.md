@@ -1,4 +1,4 @@
-# Omega Office 0.140.0
+# Omega Office 0.141.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,12 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Named spill ranges in Sheets 0.141
+
+Put a count in B2 and enter `=SEQUENCE(B2,1,100,100)` in B5. In **Formulas**, set **Range** to B5 and **Range name** to BatchCopies. Check **Follow spilled range** and select **Define name**. Use `=SUM(BatchCopies)` on any worksheet. Changing B2 from 3 to 4 updates the sum from 600 to 1,000. Clear the checkbox to define a fixed range instead.
+
+XLSX export stores the name as `_xlfn.ANCHORARRAY('Sheet1'!$B$5)` for a sheet called Sheet1. The supported case is a workbook name pointing to a single absolute spill anchor. Sheet-local names, relative definitions and arbitrary named expressions are outside this feature. Existing named LAMBDA functions use their own editor.
 
 ## Facing chapters in Writer 0.140
 

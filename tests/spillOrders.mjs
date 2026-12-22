@@ -102,6 +102,17 @@ export async function spillOrders(p, dir, native) {
     E8: 200,
     D11: 300,
   });
+  await click("Formulas");
+  await label("Range").fill("B5");
+  await label("Range name").fill("BatchCopies");
+  await label("Follow spilled range").check();
+  await click("Define name");
+  await label("E5").fill("=SUM(BatchCopies)");
+  await label("E7").fill("=ROWS($B$5#)");
+  await label("A13").fill("=BatchCopies");
+  await label("B11").fill("=TRANSPOSE(BatchCopies)");
+  await label("A1").focus();
+  await check({ E5: 600, D11: 300 });
   await resize(4);
   const expanded = {
     B8: 400,
@@ -111,6 +122,7 @@ export async function spillOrders(p, dir, native) {
     E7: 4,
     E8: 250,
     E11: 400,
+    A16: 400,
   };
   await check(expanded);
   await label("Project name").fill("Print batches");
@@ -121,9 +133,16 @@ export async function spillOrders(p, dir, native) {
   for (let i = 0; i < 100 && !fs.existsSync(out); i++) await delay(100);
   const z = await JSZip.loadAsync(fs.readFileSync(out));
   const xml = await z.file("xl/worksheets/sheet1.xml").async("string");
-  for (const ref of ["B5:B8", "C5:C8", "B11:E11"])
+  for (const ref of ["B5:B8", "C5:C8", "B11:E11", "A13:A16"])
     assert.ok(xml.includes('ref="' + ref + '"'), ref);
-  assert.match(xml, /SUM\(_xlfn\.ANCHORARRAY\(\$B\$5\)\)/);
+  const workbook = await z.file("xl/workbook.xml").async("string");
+  assert.match(
+    workbook,
+    /<definedName name="BatchCopies">_xlfn\.ANCHORARRAY\('Press runs'!\$B\$5\)<\/definedName>/,
+  );
+  assert.match(xml, /ROWS\(_xlfn\.ANCHORARRAY\(\$B\$5\)\)/);
+  assert.match(xml, /SUM\(BatchCopies\)/);
+  assert.match(xml, /TRANSPOSE\(BatchCopies\)/);
   assert.doesNotMatch(xml, /HF\.RESULT|ARRAYFORMULA|B5#/);
   const copy = new Excel.Workbook();
   await copy.xlsx.readFile(out);
@@ -133,7 +152,16 @@ export async function spillOrders(p, dir, native) {
   await open(out);
   await check(expanded);
   await resize(1);
-  await check({ B6: "", C6: "", E5: 100, E6: 200, E7: 1, E8: 100, C11: "" });
+  await check({
+    A14: "",
+    B6: "",
+    C6: "",
+    E5: 100,
+    E6: 200,
+    E7: 1,
+    E8: 100,
+    C11: "",
+  });
   await resize(4);
   await check(expanded);
   await label("E8").fill("=MAX(B5#)");
@@ -143,6 +171,6 @@ export async function spillOrders(p, dir, native) {
   await check({ E8: 200, E5: 300, E6: 600 });
   await home();
   console.log(
-    "Spill references, arithmetic, cross-sheet totals, ANCHORARRAY caches, XLSX reopen and resize passed",
+    "Named and direct spill references, arithmetic, cross-sheet totals, ANCHORARRAY caches, XLSX reopen and resize passed",
   );
 }
