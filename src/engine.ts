@@ -335,11 +335,7 @@ class Functions extends FunctionPlugin {
       state,
       this.metadata("SEQUENCE"),
       (h, w, start, step) => {
-        if (
-          [h, w].some((n) => !Number.isInteger(n) || n < 1) ||
-          h * w > 100000 ||
-          ast.args.slice(0, 2).some((a) => a.type !== "NUMBER")
-        )
+        if ([h, w].some((n) => !Number.isInteger(n) || n < 1) || h * w > 100000)
           return invalid();
         return SimpleRangeValue.onlyValues(
           Array.from({ length: h }, (_, y) =>
@@ -490,7 +486,7 @@ export function populate(
   );
 }
 export const arrayFormula =
-  /^=(TEXTSPLIT|MAP|BYROW|BYCOL|MAKEARRAY|SCAN|LET|LAMBDA|MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
+  /^=(TRANSPOSE|TEXTSPLIT|MAP|BYROW|BYCOL|MAKEARRAY|SCAN|LET|LAMBDA|MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
 export function calculator() {
   let dynamic = new DynamicReferences();
   let h,

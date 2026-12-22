@@ -32,15 +32,7 @@ function delimiters(input) {
     return String(v).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   });
 }
-function split(
-  text: string,
-  cols,
-  rows,
-  skip: boolean,
-  mode: number,
-  pad,
-  shape: boolean,
-) {
+function split(text: string, cols, rows, skip: boolean, mode: number, pad) {
   if (text.length > 32767 || ![0, 1].includes(mode)) return invalid();
   const horizontal = delimiters(cols),
     vertical = delimiters(rows);
@@ -59,7 +51,6 @@ function split(
   const width = lines.reduce((n, row) => Math.max(n, row.length), 0);
   if (!width || width > 16384 || width * lines.length > 100000)
     return invalid();
-  if (shape) return width + "," + lines.length;
   const fill = pad === undefined ? new CellError(ErrorType.NA) : pad;
   return SimpleRangeValue.onlyValues(
     lines.map((line) =>
@@ -75,17 +66,52 @@ const base = {
 class TextSplit extends FunctionPlugin {
   static implementedFunctions: any = {
     TEXTSPLIT: base,
-    "HF.SPLITSHAPE": base,
-    "HF.SPLITGRID": {
-      ...base,
+    "HF.RESULTSIZE": {
+      method: "resultSize",
+      vectorizationForbidden: true,
+      parameters: [{ argumentType: A.ANY }],
+    },
+    "HF.RESULTGRID": {
+      method: "resultGrid",
+      vectorizationForbidden: true,
       parameters: [
         { argumentType: A.NUMBER },
         { argumentType: A.NUMBER },
-        ...parameters,
+        { argumentType: A.ANY },
       ],
       sizeOfResultArrayMethod: "splitSize",
     },
   };
+  resultSize(ast, state) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata(ast.procedureName),
+      (value) =>
+        value instanceof SimpleRangeValue
+          ? value.width() + "," + value.height()
+          : "1,1",
+    );
+  }
+  resultGrid(ast, state) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata(ast.procedureName),
+      (width, height, value) => {
+        // During dependency refresh the output may have grown before the
+        // old vertex has been replaced. Never overflow its reserved area.
+        if (
+          value instanceof SimpleRangeValue &&
+          (value.width() !== width ||
+            value.height() !== height ||
+            value.width() * value.height() > 100000)
+        )
+          return invalid();
+        return value;
+      },
+    );
+  }
   splitSize(ast) {
     const [w, h] = ast.args;
     return w?.type === "NUMBER" &&
@@ -102,27 +128,9 @@ class TextSplit extends FunctionPlugin {
   evaluateSplit(ast, state) {
     const name = ast.procedureName;
     return this.runFunction(ast.args, state, this.metadata(name), (...args) => {
-      const grid = name === "HF.SPLITGRID" ? args.splice(0, 2) : null;
       const [text, cols, rows, skip, mode, pad] = args;
       try {
-        const result = split(
-          text,
-          cols,
-          rows,
-          skip,
-          mode,
-          pad,
-          name === "HF.SPLITSHAPE",
-        );
-        // The dependency pass can see new text before refresh has resized
-        // the reserved rectangle. Never put a larger array into that vertex.
-        if (
-          grid &&
-          result instanceof SimpleRangeValue &&
-          (result.width() !== grid[0] || result.height() !== grid[1])
-        )
-          return invalid();
-        return result;
+        return split(text, cols, rows, skip, mode, pad);
       } catch (e) {
         return e instanceof CellError ? e : invalid();
       }

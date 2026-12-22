@@ -1,3 +1,5 @@
+import "./variableArrays.mjs";
+import "./textSplit.mjs";
 import "./recursion.mjs";
 import "./arrayHelpers.mjs";
 import "./localFormula.mjs";

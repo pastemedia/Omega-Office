@@ -1,4 +1,4 @@
-# Omega Office 0.108.0
+# Omega Office 0.109.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,13 +27,21 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Resizing spreadsheet results in Omega Office 0.109
+
+Sheets measures the final result of formulas containing TEXTSPLIT, UNIQUE, FILTER or SEQUENCE. For example, enter `Tags:Kraft:40/Labels:Gloss:80` in A1 and `=CHOOSECOLS(TEXTSPLIT(A1,":","/"),1,3)` in B1. Only the job and quantity fill B1:C2. D1 stays available for your notes.
+
+Use `=TRANSPOSE(SEQUENCE(A5,1,101))` to make a horizontal strip of label numbers starting at 101. Put a positive whole number in A5 and change it to resize the strip. A nonempty cell in the way produces `#SPILL!` and keeps its contents. Reduce the count or clear the obstruction to continue.
+
+These calculations use a 100,000-cell output limit. Complex chains of dynamic references may reach the 16-pass refresh limit. The checks in `tests/variableArrays.mjs` cover eleven combinations with TEXTSPLIT, changes in output size and dependent totals.
+
 ## Split text into rows and columns in Omega Office 0.108
 
 In Sheets, put `Tags:Kraft:40/Labels:Gloss:80:Flat` in A1. Enter `=TEXTSPLIT(A1,":","/",FALSE,0,"Loose")` in B1. Each slash starts a row and each colon starts a column. The first row ends with “Loose” because the first order has no packing instruction.
 
 You can also use multiple separators, ignore empty fields and choose case-insensitive matching. Leave the output cells empty. If an entry blocks the result, move it and Sheets recalculates. XLSX export retains the formula and its calculated cells.
 
-Use TEXTSPLIT as the outer function for automatic resizing. Nested array results can have different dimensions from Excel. The calculation accepts up to 32,767 input characters, 128 delimiters per axis, 4,096 characters per escaped delimiter pattern and 100,000 output cells. Run `node tests/textSplit.mjs` for focused calculation checks.
+Some nested array combinations may still differ from Excel. The calculation accepts up to 32,767 input characters, 128 delimiters per axis, 4,096 characters per escaped delimiter pattern and 100,000 output cells. Run `node tests/textSplit.mjs` for focused calculation checks.
 
 ## Writer table pagination in Omega Office 0.107
 

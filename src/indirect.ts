@@ -77,6 +77,7 @@ function resolve(text: string, a1: boolean, origin: SimpleCellAddress, sheets) {
 
 // Tokenize only calls and delimiters. Ignore quoted strings, sheet names,
 // escaped quotes and commas inside array constants and nested calls.
+const variableArray = /\b(?:TEXTSPLIT|UNIQUE|SEQUENCE|FILTER)\s*\(/i;
 const tokens = /"(?:[^"]|"")*"|'(?:[^']|'')*'|[A-Z_][A-Z0-9_.]*\s*\(|[(){},]/gi;
 function bind(
   formula: string,
@@ -88,12 +89,11 @@ function bind(
   const stack: { pos: number; open: number; name: string; commas: number[] }[] =
     [];
   let output = "";
-  let consumed = 0;
+  let measure = false;
   for (const part of formula.split(
     new RegExp("(" + tokens.source + ")", "gi"),
   )) {
     if (!part) continue;
-    consumed += part.length;
     if (part.endsWith("(") || part === "{") {
       const name = part.slice(0, -1).trim().toUpperCase();
       stack.push({
@@ -110,45 +110,15 @@ function bind(
       if (
         (name === "ROW" || name === "COLUMN") &&
         !output.slice(open).trim() &&
-        stack.some((a) => a.name === "INDIRECT")
+        (stack.some((a) => a.name === "INDIRECT") ||
+          variableArray.test(formula))
       ) {
         output =
           output.slice(0, pos) +
           String(1 + (name === "ROW" ? origin.row : origin.col));
         continue;
       }
-      // HyperFormula reserves spill rectangles before evaluating cells.
-      // Determine the dimensions separately, keeping the actual arguments
-      // as references so downstream formulas and tracing still work.
-      if (
-        name === "TEXTSPLIT" &&
-        pos === 1 &&
-        consumed === formula.trimEnd().length
-      ) {
-        const args = output.slice(open);
-        try {
-          const dims = h.calculateFormula(
-            "=HF.SPLITSHAPE(" + args + ")",
-            origin.sheet,
-          );
-          if (typeof dims === "string" && /^\d+,\d+$/.test(dims)) {
-            const [width, height] = dims.split(",").map(Number);
-            if (origin.col + width > 16384 || origin.row + height > 1048576)
-              return "=#SPILL!";
-            const cells = sheets[origin.sheet].cells;
-            for (let x = 0; x < width; x++) {
-              const col = letter(origin.col + x);
-              for (let y = x ? 0 : 1; y < height; y++) {
-                const value = cells[col + (origin.row + y + 1)];
-                if (value != null && value !== "") return "=#SPILL!";
-              }
-            }
-            output = "=HF.SPLITGRID(" + dims + "," + args;
-          }
-        } catch {
-          // Leave the original expression to return its own error.
-        }
-      }
+      if (variableArray.test(name + "(")) measure = true;
       if (name === "INDIRECT") {
         if (commas.length > 1) return "=#VALUE!";
         const arg = output.slice(open, commas[0]);
@@ -186,7 +156,36 @@ function bind(
     }
     output += part;
   }
-  return stack.length ? formula : output;
+  if (stack.length) return formula;
+  if (!measure) return output;
+  // Reserve the final rectangle, not the intermediate TEXTSPLIT result.
+  // Only numeric dimensions enter the generated expression. User data
+  // stays in worksheet cells and retains its normal dependency edges.
+  const expr = output.slice(1);
+  let width = 1,
+    height = 1;
+  try {
+    const shape = h.calculateFormula(
+      "=HF.RESULTSIZE(" + expr + ")",
+      origin.sheet,
+    );
+    if (typeof shape === "string" && /^\d+,\d+$/.test(shape))
+      [width, height] = shape.split(",").map(Number);
+  } catch {
+    // Evaluate invalid arguments in the original cell to retain its error.
+  }
+  if (width * height > 100000 || !width || !height) return "=#VALUE!";
+  if (origin.col + width > 16384 || origin.row + height > 1048576)
+    return "=#SPILL!";
+  const cells = sheets[origin.sheet].cells;
+  for (let x = 0; x < width; x++) {
+    const col = letter(origin.col + x);
+    for (let y = x ? 0 : 1; y < height; y++) {
+      const value = cells[col + (origin.row + y + 1)];
+      if (value != null && value !== "") return "=#SPILL!";
+    }
+  }
+  return "=HF.RESULTGRID(" + width + "," + height + "," + expr + ")";
 }
 
 export class DynamicReferences {
@@ -201,10 +200,10 @@ export class DynamicReferences {
     if (
       typeof value === "string" &&
       value.startsWith("=") &&
-      /(?:\bINDIRECT|^=TEXTSPLIT)\s*\(/i.test(value)
+      (/\bINDIRECT\s*\(/i.test(value) || variableArray.test(value))
     ) {
       // Defer unbounded results until all input and obstacle cells exist.
-      const bound = /^=TEXTSPLIT\s*\(/i.test(value) ? "=#VALUE!" : value;
+      const bound = variableArray.test(value) ? "=#VALUE!" : value;
       this.entries.set(id, { address, source: value, bound });
       return bound;
     } else this.entries.delete(id);
