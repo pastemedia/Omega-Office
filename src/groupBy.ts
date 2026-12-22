@@ -67,6 +67,69 @@ function aggregate(data: any[], fn: string) {
       return bad();
   }
 }
+type Band = { labels: any[]; ids: number[] };
+const label = (v) => (v === EmptyValue ? 0 : v);
+const normalized = (v) =>
+  typeof v === "string"
+    ? v.normalize().toUpperCase()
+    : v === EmptyValue
+      ? null
+      : raw(v);
+
+// Retain source row indices at every level. An average or median of the
+// child summaries is generally not the statistic for their parent.
+function axis(
+  source: SimpleRangeValue,
+  ids: number[],
+  depth: number,
+  sort: number,
+  limit: number,
+): Band[] | null {
+  const size = source.width(),
+    nested = Math.abs(depth) === 2;
+  if (nested && size > 32) return null;
+  const result: Band[] = [];
+  function visit(members: number[], level: number): boolean {
+    const labels = source.data[members[0]].slice(0, level).map(label);
+    const leaf = level === size;
+    const output = leaf || depth !== 0;
+    if (output && result.length >= limit) return false;
+    if (!leaf) labels.push("Total", ...Array(size - level - 1).fill(""));
+    const band = { labels, ids: members };
+    if (leaf || depth < 0) result.push(band);
+    if (leaf) return true;
+    const groups = new Map<string, number[]>();
+    for (const id of members) {
+      const row = source.data[id];
+      const key = JSON.stringify(
+        nested ? normalized(row[level]) : row.map(normalized),
+      );
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(id);
+    }
+    const by = nested ? level : Math.abs(sort) - 1;
+    const direction = Math.abs(sort) - 1 === by ? Math.sign(sort) : 1;
+    const sorted = [...groups.values()];
+    if (by < size)
+      sorted.sort((a, b) => {
+        const x = source.data[a[0]],
+          y = source.data[b[0]];
+        const diff = direction * compare(x[by], y[by]);
+        if (diff || nested) return diff;
+        for (let i = 0; i < size; i++) {
+          const d = compare(x[i], y[i]);
+          if (d) return d;
+        }
+        return 0;
+      });
+    for (const group of sorted)
+      if (!visit(group, nested ? level + 1 : size)) return false;
+    if (depth > 0) result.push(band);
+    return result.length <= limit;
+  }
+  return visit(ids, 0) ? result : null;
+}
+
 const any = { argumentType: A.ANY };
 const implementation = {
   method: "summary",
@@ -107,7 +170,8 @@ class GroupBy extends FunctionPlugin {
     const height = rows.height(),
       rw = rows.width(),
       vw = values.width();
-    if (pivot && (cols.width() !== 1 || vw !== 1)) return bad();
+    const cw = cols?.width() ?? 0;
+    if (pivot && vw !== 1) return bad();
     const option = (i: number, fallback: number) =>
       raw(args[slot + i] ?? fallback);
     const headers = option(1, -1),
@@ -118,11 +182,15 @@ class GroupBy extends FunctionPlugin {
     const filter = args[slot + (pivot ? 6 : 4)];
     if (
       ![-1, 0, 1, 2, 3].includes(headers) ||
-      ![depth, colDepth].every((n) => [-1, 0, 1].includes(n)) ||
+      ![depth, colDepth].every((n) => [-2, -1, 0, 1, 2].includes(n)) ||
+      (Math.abs(depth) === 2 &&
+        (rw < 2 || (!pivot && option(5, 0) !== 0) || Math.abs(sort) > rw)) ||
+      (Math.abs(colDepth) === 2 && cw < 2) ||
       !Number.isInteger(sort) ||
       !sort ||
       Math.abs(sort) > rw + (pivot ? 0 : vw) ||
-      ![1, -1].includes(colSort) ||
+      (pivot &&
+        (!Number.isInteger(colSort) || !colSort || Math.abs(colSort) > cw)) ||
       (!pivot && ![0, 1].includes(option(5, 0))) ||
       (pivot && option(7, 0) !== 0)
     )
@@ -140,24 +208,7 @@ class GroupBy extends FunctionPlugin {
           typeof raw(values.data[1]?.[0]) === "number"
         : !!(headers & 1);
     const show = headers >= 2;
-    const rowGroups = new Map<string, number[]>(),
-      colGroups = new Map<string, number[]>();
     const selected: number[] = [];
-    const colKeys: string[] = [];
-    function group(map: Map<string, number[]>, fields: any[], i: number) {
-      const key = JSON.stringify(
-        fields.map((v) =>
-          typeof v === "string"
-            ? v.normalize().toUpperCase()
-            : v === EmptyValue
-              ? null
-              : raw(v),
-        ),
-      );
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(i);
-      return key;
-    }
     for (let i = Number(skip); i < height; i++) {
       if (filter) {
         const flag = raw(filter.data[i][0]);
@@ -168,94 +219,86 @@ class GroupBy extends FunctionPlugin {
         (v) => v instanceof CellError,
       );
       if (error) return error;
-      group(rowGroups, rows.data[i], i);
-      if (pivot) colKeys[i] = group(colGroups, cols.data[i], i);
       selected.push(i);
     }
-    const width = rw + (pivot ? colGroups.size + Number(!!colDepth) : vw);
-    if (
-      !selected.length ||
-      width > 16384 ||
-      width *
-        (rowGroups.size + Number(!!depth) + Number(show) + Number(pivot)) >
-        100000
-    )
-      return bad();
-    const columns = [...colGroups.keys()].sort(
-      (a, b) =>
-        colSort *
-        compare(
-          cols.data[colGroups.get(a)[0]][0],
-          cols.data[colGroups.get(b)[0]][0],
-        ),
+    if (!selected.length) return bad();
+    const columns = pivot
+      ? axis(cols, selected, colDepth, colSort, 16384 - rw)
+      : [];
+    if (!columns) return bad();
+    const width = rw + (pivot ? columns.length : vw);
+    if (width > 16384) return bad();
+    const bands = axis(
+      rows,
+      selected,
+      depth,
+      sort,
+      Math.floor(100000 / width) - (pivot ? cw : Number(show)),
     );
-    const label = (v) => (v === EmptyValue ? 0 : v);
-    const withTotal = (items: any[], value: any, d: number) =>
-      d < 0 ? [value, ...items] : d > 0 ? [...items, value] : items;
-    function line(ids: number[], total = false) {
-      const keys = total
-        ? ["Total", ...Array(rw - 1).fill("")]
-        : rows.data[ids[0]].map(label);
-      if (!pivot)
-        return keys.concat(
+    if (!bands) return bad();
+    const rowHead = skip
+      ? rows.data[0].map(label)
+      : Array.from({ length: rw }, (_, i) => "Row" + (i + 1));
+    const result: any[][] = [];
+    if (pivot) {
+      const membership = Array.from({ length: height }, () => [] as number[]);
+      columns.forEach(({ ids }, j) => {
+        for (const id of ids) membership[id].push(j);
+      });
+      for (let i = 0; i < cw; i++) {
+        result.push([
+          ...(show && i === cw - 1 ? rowHead : Array(rw).fill("")),
+          ...columns.map((col) => col.labels[i]),
+        ]);
+      }
+      for (const { labels, ids } of bands) {
+        const buckets = columns.map(() => [] as any[]);
+        for (const id of ids) {
+          for (const j of membership[id]) buckets[j].push(values.data[id][0]);
+        }
+        result.push(
+          labels.concat(
+            buckets.map((bucket) =>
+              bucket.length ? aggregate(bucket, fn) : "",
+            ),
+          ),
+        );
+      }
+    } else {
+      if (show)
+        result.push([
+          ...rowHead,
+          ...(skip
+            ? values.data[0].map(label)
+            : Array.from({ length: vw }, (_, i) => "Value" + (i + 1))),
+        ]);
+      const lines = bands.map(({ labels, ids }) =>
+        labels.concat(
           Array.from({ length: vw }, (_, j) =>
             aggregate(
               ids.map((i) => values.data[i][j]),
               fn,
             ),
           ),
-        );
-      const buckets = new Map<string, any[]>();
-      for (const i of ids) {
-        const k = colKeys[i];
-        if (!buckets.has(k)) buckets.set(k, []);
-        buckets.get(k).push(values.data[i][0]);
-      }
-      const cells = columns.map((k) =>
-        buckets.has(k) ? aggregate(buckets.get(k), fn) : "",
-      );
-      return keys.concat(
-        withTotal(
-          cells,
-          aggregate(
-            ids.map((i) => values.data[i][0]),
-            fn,
-          ),
-          colDepth,
         ),
       );
+      if (Math.abs(sort) > rw) {
+        const by = Math.abs(sort) - 1;
+        const total =
+          depth > 0 ? lines.pop() : depth < 0 ? lines.shift() : null;
+        lines.sort((a, b) => {
+          const diff = Math.sign(sort) * compare(a[by], b[by]);
+          if (diff) return diff;
+          for (let i = 0; i < rw; i++) {
+            const d = compare(a[i], b[i]);
+            if (d) return d;
+          }
+          return 0;
+        });
+        if (total) depth > 0 ? lines.push(total) : lines.unshift(total);
+      }
+      for (const line of lines) result.push(line);
     }
-    let result = [...rowGroups.values()].map((ids) => line(ids));
-    const by = Math.abs(sort) - 1;
-    result.sort((a, b) => {
-      const diff = Math.sign(sort) * compare(a[by], b[by]);
-      if (diff) return diff;
-      for (let i = 0; i < rw; i++) {
-        const d = compare(a[i], b[i]);
-        if (d) return d;
-      }
-      return 0;
-    });
-    if (depth) result = withTotal(result, line(selected, true), depth);
-    const rowHead = skip
-      ? rows.data[0].map(label)
-      : Array.from({ length: rw }, (_, i) => "Row" + (i + 1));
-    if (pivot) {
-      result.unshift([
-        ...(show ? rowHead : Array(rw).fill("")),
-        ...withTotal(
-          columns.map((k) => label(cols.data[colGroups.get(k)[0]][0])),
-          "Total",
-          colDepth,
-        ),
-      ]);
-    } else if (show)
-      result.unshift([
-        ...rowHead,
-        ...(skip
-          ? values.data[0].map(label)
-          : Array.from({ length: vw }, (_, i) => "Value" + (i + 1))),
-      ]);
     return SimpleRangeValue.onlyValues(result);
   }
 }

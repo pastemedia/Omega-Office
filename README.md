@@ -1,4 +1,4 @@
-# Omega Office 0.129.0
+# Omega Office 0.130.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -29,6 +29,15 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Nested subtotals in Sheets 0.130
+
+For a press log with product line, format, plant, shift and copies in columns A through E, put headings in row 3 and data in rows 4 through 8. Leave room for the results to expand.
+
+- `=GROUPBY(A3:B8,E3:E8,SUM,3,-2)` shows the grand total first and each line subtotal above its formats.
+- `=PIVOTBY(A3:B8,C3:D8,E3:E8,SUM,3,2,1,2,1)` shows formats within lines and shifts within plants. The first 2 adds row subtotals below each line. The second 2 adds column subtotals to the right of each plant.
+
+Use depth 2 or -2 on an axis with at least two fields. Subtotals use all matching source records, so an average gives each record equal weight. Sheets repeats parent labels and marks each subtotal with Total in the next field. The layout and labels can differ from Excel. One signed field index controls sorting on each axis. For example, -2 reverses the order of the second field within each parent. Hierarchies support up to 32 fields per axis and require a hierarchical field relationship.
+
 ## Live summaries in Sheets 0.129
 
 With product names in column A, shifts in B, copies in C and headings in row 2, enter either formula in an empty area.
@@ -41,7 +50,7 @@ Leave space for the result to grow. If the formula starts in E2, `=ROWS(E2#)` co
 
 Supported functions include SUM, COUNT, COUNTA, AVERAGE, MEDIAN, MIN, MAX, PRODUCT, STDEV.S, STDEV.P, VAR.S and VAR.P. Use total depth 0 for none, 1 below or right, and -1 above or left. For explicit headers use 0 for none, 1 to skip source headings, 2 to generate labels or 3 to show source headings. Generated labels and automatic header detection can differ from Excel.
 
-GROUPBY supports multiple row fields as a flat key and multiple value columns. PIVOTBY supports one column field and one value column. Use a single signed sort index for a row field or GROUPBY value, and 1 or -1 for the column field. Hierarchical subtotals, lists of aggregators, relative percentages and custom aggregation expressions are outside this implementation. Each input range and output table is limited to 100,000 cells.
+GROUPBY supports multiple row fields and value columns. PIVOTBY supports multiple row and column fields with one value column. Sorting by a GROUPBY value is available without nested subtotals. Lists of aggregators, relative percentages and custom aggregation expressions are outside this implementation. Each input range and output table is limited to 100,000 cells.
 
 Run `node tests/groupBy.mjs` for calculation checks. The desktop suite also imports, edits, saves and reopens a dispatch report.
 

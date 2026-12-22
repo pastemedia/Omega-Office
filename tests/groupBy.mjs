@@ -78,7 +78,58 @@ try {
     ["PAPER", "East", 6],
     ["Paper", "West", 2],
   ]);
+  const more = { A5: "Ink", B5: "East", C5: 12 };
+  assert.deepEqual(calc("GROUPBY(A1:B5,C1:C5,AVERAGE,0,2,-2)", more), [
+    ["Ink", "West", 8],
+    ["Ink", "East", 8],
+    ["Ink", "Total", 8],
+    ["Paper", "West", 2],
+    ["PAPER", "East", 6],
+    ["Paper", "Total", 4],
+    ["Total", "", 6.4],
+  ]);
+  assert.deepEqual(
+    calc("GROUPBY(A1:B5,C1:C5,AVERAGE,0,-2,1)", { ...more, C5: 18 }).slice(
+      0,
+      4,
+    ),
+    [
+      ["Total", "", 7.6],
+      ["Ink", "Total", 10],
+      ["Ink", "East", 11],
+      ["Ink", "West", 8],
+    ],
+  );
+  assert.deepEqual(
+    calc("PIVOTBY(A1:B4,A1:B4,C1:C4,SUM,0,2,1,-2,1)").map((row) =>
+      row.slice(0, 6),
+    ),
+    [
+      ["", "", "Total", "Ink", "Ink", "Ink"],
+      ["", "", "", "Total", "East", "West"],
+      ["Ink", "East", 4, 4, 4, ""],
+      ["Ink", "West", 8, 8, "", 8],
+      ["Ink", "Total", 12, 12, 4, 8],
+      ["PAPER", "East", 6, "", "", ""],
+      ["Paper", "West", 2, "", "", ""],
+      ["Paper", "Total", 8, "", "", ""],
+      ["Total", "", 20, 12, 4, 8],
+    ],
+  );
+  assert.deepEqual(calc("GROUPBY(A1:B4,C1:C4,SUM,0,2,1,C1:C4>5)"), [
+    ["Ink", "West", 8],
+    ["Ink", "Total", 8],
+    ["PAPER", "East", 6],
+    ["PAPER", "Total", 6],
+    ["Total", "", 14],
+  ]);
+  assert.equal(
+    calc("GROUPBY(A1:B4,C1:C4,SUM,0,2)", { H7: 36 })[0][0],
+    "#SPILL!",
+  );
   for (const expr of [
+    "PIVOTBY(A1:B4,B1:B4,C1:C4,SUM,0,2,1,2)",
+    "GROUPBY(A1:B4,C1:C4,SUM,0,2,1,,1)",
     "GROUPBY(A1:A4,C1:C3,SUM)",
     "GROUPBY(A1:A4,C1:C4,SUM,0,2)",
     "PIVOTBY(A1:A4,B1:B3,C1:C4,SUM)",

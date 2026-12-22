@@ -1,3 +1,4 @@
+import { groupLevels } from "./groupLevels.mjs";
 import { groupReport } from "./groupReport.mjs";
 import { sectionCounts } from "./sectionCounts.mjs";
 import { chapterOpenings } from "./chapterOpenings.mjs";
@@ -64,6 +65,7 @@ export async function scenarios(p, dir, native = false) {
   await spillOrders(p, dir, native);
   await trimOrders(p, dir, native);
   await groupReport(p,dir,native);
+  await groupLevels(p,dir,native);
   await exitTiming(p, dir, native);
   await reportPackage(p, dir, native);
   await stockReport(p,dir,native);
