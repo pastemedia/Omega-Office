@@ -1,3 +1,4 @@
+import { bindSpills, hasSpill } from "./spillReferences";
 import { TableReferences } from "./tableReferences";
 import { column, letter } from "./coordinates";
 import type { HyperFormula, SimpleCellAddress } from "hyperformula";
@@ -89,7 +90,9 @@ function bind(
   const stack: { pos: number; open: number; name: string; commas: number[] }[] =
     [];
   let output = "";
-  let measure = false;
+  const spill = bindSpills(formula, h, origin, sheets);
+  let measure = spill.found;
+  formula = spill.expression;
   for (const part of formula.split(
     new RegExp("(" + tokens.source + ")", "gi"),
   )) {
@@ -161,7 +164,9 @@ function bind(
   // Reserve the final rectangle, not the intermediate TEXTSPLIT result.
   // Only numeric dimensions enter the generated expression. User data
   // stays in worksheet cells and retains its normal dependency edges.
-  const expr = output.slice(1);
+  const expr = spill.found
+    ? "ARRAYFORMULA(" + output.slice(1) + ")"
+    : output.slice(1);
   let width = 1,
     height = 1;
   try {
@@ -197,16 +202,31 @@ export class DynamicReferences {
   track(address: SimpleCellAddress, value) {
     if (!this.entries.size && typeof value !== "string") return;
     const id = [address.sheet, address.row, address.col].join(":");
+    const spill = hasSpill(value);
     if (
       typeof value === "string" &&
       value.startsWith("=") &&
-      (/\bINDIRECT\s*\(/i.test(value) || variableArray.test(value))
+      (/\bINDIRECT\s*\(/i.test(value) || variableArray.test(value) || spill)
     ) {
       // Defer unbounded results until all input and obstacle cells exist.
-      const bound = variableArray.test(value) ? "=#VALUE!" : value;
+      const bound = variableArray.test(value) || spill ? "=#VALUE!" : value;
       this.entries.set(id, { address, source: value, bound });
       return bound;
     } else this.entries.delete(id);
+  }
+  releaseSpills(h: HyperFormula, unchanged: (a: SimpleCellAddress) => boolean) {
+    // Detach dependent rectangles before resizing an array vertex. Rebind
+    // after the edit batch so no formula reads a stale array mid-resize.
+    for (const cell of this.entries.values()) {
+      if (
+        !unchanged(cell.address) ||
+        !hasSpill(cell.source) ||
+        cell.bound === "=#REF!"
+      )
+        continue;
+      cell.bound = "=#REF!";
+      h.setCellContents(cell.address, cell.bound);
+    }
   }
   refresh(h: HyperFormula, sheets, changes) {
     // Rebind only changed targets. Direct references then participate in

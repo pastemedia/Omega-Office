@@ -1,3 +1,5 @@
+import { arrayFormula } from "./spillReferences";
+export { arrayFormula };
 import "./textSplit";
 import "./recursiveLambda";
 import { functionScopes, isFunctionArray } from "./workbookFunctions";
@@ -450,7 +452,18 @@ export function populate(
     value = dynamic?.track(addr, value) ?? value;
     h.setCellContents(addr, value);
   };
-  return h.batch(() =>
+  return h.batch(() => {
+    if (
+      previous.length &&
+      sheets.some(
+        (s, i) =>
+          s.cells !== previous[i]?.cells || s.formats !== previous[i]?.formats,
+      )
+    )
+      dynamic?.releaseSpills(h, ({ sheet, col, row }) => {
+        const key = letter(col) + (row + 1);
+        return input(previous[sheet], key) === input(sheets[sheet], key);
+      });
     sheets.forEach((s, i) => {
       const prev = previous[i];
       if (prev?.cells === s.cells && prev.formats === s.formats) return;
@@ -482,11 +495,9 @@ export function populate(
         const next = input(s, key);
         if (!prev || next !== input(prev, key)) write(address(i, key), next);
       }
-    }),
-  );
+    });
+  });
 }
-export const arrayFormula =
-  /^=(TRANSPOSE|TEXTSPLIT|MAP|BYROW|BYCOL|MAKEARRAY|SCAN|LET|LAMBDA|MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
 export function calculator() {
   let dynamic = new DynamicReferences();
   let h,

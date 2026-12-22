@@ -1,4 +1,4 @@
-# Omega Office 0.109.0
+# Omega Office 0.110.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,14 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Referencing expanding ranges in Omega Office 0.110
+
+Enter `3` in B2, then enter `=SEQUENCE(B2,1,100,100)` in B5. The three runs occupy B5:B7. Use `=B5#*2` in C5 to calculate the number of sheets for each run and `=SUM(C5#)` in E5 to total them. Changing B2 to 4 extends both ranges and updates the total from 1,200 to 2,000.
+
+The `#` suffix follows the formula at the top left of the result. A reference such as `=SUM('Press runs'!$B$5#)` works across sheets in the same workbook. Sheets converts these references to Excel’s `_xlfn.ANCHORARRAY` syntax on XLSX export and restores the editable notation on import. Quoted text such as `"B5#"` stays literal.
+
+Use a cell address within the workbook. References to ordinary input cells or blocked arrays return `#REF!`. External workbooks and spill references based on defined names are unsupported. The existing output-size and refresh limits apply. Run `node tests/spillReferences.mjs` for the focused regression tests.
 
 ## Resizing spreadsheet results in Omega Office 0.109
 

@@ -1,3 +1,4 @@
+import {spillSyntax} from "./spillReferences";
 import { folioFormat, folioStart, readFooter } from "./folio";
 import { applyFilter } from "./worksheetFilter";
 import { slideSize, validSlideSize, wide } from "./slideSize";
@@ -54,6 +55,7 @@ function excelFormula(
   writing: boolean,
   functions?: ReadonlyMap<string, string>,
 ) {
+  text = spillSyntax(text, writing);
   text = localFormula(text, writing ? "write" : "read", functions);
   // Excel writes the long form of a table's current-row selector to OOXML.
   if (writing && text.includes("[@"))
