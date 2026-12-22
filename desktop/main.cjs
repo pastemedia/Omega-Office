@@ -156,10 +156,14 @@ async function atomicSave(dest, bytes, source = null) {
       if (source) {
         const reader = await fs.open(source, "r");
         try {
-          for await (const chunk of reader.createReadStream({
-            autoClose: false,
-          }))
-            await file.writeFile(chunk);
+          // Keep handle ownership explicit. A stream waiting to emit close
+          // can otherwise hold up the final rename after encoding finishes.
+          const buffer = Buffer.allocUnsafe(1024 * 1024);
+          for (;;) {
+            const { bytesRead } = await reader.read(buffer, 0, buffer.length);
+            if (!bytesRead) break;
+            await file.writeFile(buffer.subarray(0, bytesRead));
+          }
         } finally {
           await reader.close();
         }
@@ -218,6 +222,7 @@ ipcMain.handle(
     const dir = await fs.mkdtemp(path.join(app.getPath("temp"), "omega-"));
     const args = [
       "-hide_banner",
+      "-nostdin",
       "-loglevel",
       "error",
       "-f",
@@ -242,7 +247,11 @@ ipcMain.handle(
         if (!bytes) continue;
         const file = path.join(dir, track);
         await fs.writeFile(file, bytes);
-        if (track === "music") args.push("-stream_loop", "-1");
+        if (track === "music") {
+          args.push("-stream_loop", "-1");
+          // Stop the demuxer itself, independently of the output muxer.
+          if (frameCount) args.push("-t", String(frameCount / 30));
+        }
         args.push(
           "-protocol_whitelist",
           "file",

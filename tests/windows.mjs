@@ -34,7 +34,7 @@ import { scenarios } from "./scenarios.mjs";
 import { _electron as electron } from "playwright-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, statSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 if (process.platform !== "win32") throw Error("Run on a Windows x64 machine");
@@ -291,7 +291,16 @@ await run(async (p, app) => {
   console.log(
     "Native paste, capture cancellation and live reading window passed",
   );
-  await videoOutput(p, profile, path.join(path.dirname(executablePath), "resources", "ffmpeg.exe"));
+  try {
+    await videoOutput(p, profile, path.join(path.dirname(executablePath), "resources", "ffmpeg.exe"));
+  } catch (error) {
+    for (const name of readdirSync(tmpdir()).filter(n => /^omega-[a-zA-Z0-9]{6}$/.test(n))) {
+      const file = path.join(tmpdir(), name, "out.mp4");
+      if (existsSync(file)) console.log("MP4 staging bytes", statSync(file).size);
+    }
+    console.log("MP4 destination files", readdirSync(profile).filter(n => /mp4|\.tmp$/i.test(n)));
+    throw error;
+  }
   await recovery(p, profile, app);
   await scenarios(p, profile, true);
   // Test-only download. The packaged reader has no dependency on the network.
