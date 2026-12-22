@@ -1,4 +1,4 @@
-# Omega Office 0.106.0
+# Omega Office 0.107.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,12 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Writer table pagination in Omega Office 0.107
+
+Select the last heading row and choose **Table tools → Repeat through this row**. Writer repeats all rows from the top through your selection. Leave at least one body row and include the full height of any merged header cells. Choose **Clear repeating headers** to undo the setting.
+
+Book layout moves a kept row to a fresh page when necessary. If the text still exceeds a full page, Writer continues it across pages and flags the exception in preflight. DOCX export keeps the original row and its keep setting. Writer preserves imported exact and minimum row heights in DOCX. On screen both act as minimum heights so content stays visible.
 
 ## Optional arguments and recursion in Omega Office 0.106
 
@@ -404,7 +410,7 @@ Links follow slide object order, so changing layers also changes which object co
 
 Open a DOCX and select Book layout. Tall rows can now continue across pages with horizontally merged cells, inline pictures, manual line breaks, superscripts and footnote markers. Repeated table headings retain their position relative to the mirrored margins. The page preview uses copies of the cells and leaves the editable table intact.
 
-Pictures stay whole. Vertically merged groups, nested tables, protected rows and objects taller than the printable area still need enough space to fit. Check the PDF before printing, particularly with floating images or custom fonts.
+Pictures stay whole. Vertically merged groups, nested tables and objects taller than the printable area still need enough space to fit. Check the PDF before printing, particularly with floating images or custom fonts.
 
 ## Sheets buyer comparisons in 0.54
 

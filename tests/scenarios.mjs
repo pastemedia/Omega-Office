@@ -1,3 +1,4 @@
+import { keptRows } from "./keptRows.mjs";
 import { optionalPricing } from "./optionalPricing.mjs";
 import { functionScope } from "./functionScope.mjs";
 import { namedFunctions } from "./namedFunctions.mjs";
@@ -53,6 +54,7 @@ export async function scenarios(p, dir, native = false) {
   await sheets27(p, dir, native);
   await writer32(p, dir, native);
   await writer25(p, dir, native);
+  await keptRows(p, dir, native);
   await illustratedFlow(p, dir, native);
   await writer24(p, dir, native);
   await writer22(p, dir, native);

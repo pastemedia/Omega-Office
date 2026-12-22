@@ -1488,6 +1488,11 @@ sup[data-note] {
   width: 100%;
   border-collapse: collapse;
 }
+.typeset :is(td, th) {
+  overflow-wrap: break-word;
+  padding: 0 0.35em;
+  text-align: start;
+}
 .typeset h1 {
   font: 700 28pt Tinos, serif;
   margin: 0 0 12mm;
@@ -2779,7 +2784,8 @@ body:has(.quiet) .dochead {
   .printManuscript {
     display: block !important;
   }
-  .page tr {
+  .page tr[data-keep-row="yes"],
+  .page thead {
     break-inside: avoid;
   }
   .page thead {

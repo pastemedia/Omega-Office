@@ -1,3 +1,4 @@
+import { repeatRows } from "./tableHeaders";
 import { repaint, themeValues } from "./liveTheme";
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
@@ -192,17 +193,34 @@ export function Writing({ el, cmd, sync, range, notice, data, mode, set }) {
         row.dataset.keepRow = "yes";
         notice("Row kept together.");
       }
-    } else if (action === "Repeat header") {
-      const top = t.rows[0],
-        active = top.dataset.repeat === "yes";
-      if (active) {
-        delete top.dataset.repeat;
-        (t.tBodies[0] || t.createTBody()).prepend(top);
-        if (!t.tHead?.rows.length) t.tHead?.remove();
-      } else {
-        top.dataset.repeat = "yes";
-        t.createTHead().append(top);
+    } else if (
+      [
+        "Repeat header",
+        "Repeat through this row",
+        "Clear repeating headers",
+      ].includes(action)
+    ) {
+      const count =
+        action === "Repeat through this row"
+          ? row.rowIndex + 1
+          : action === "Clear repeating headers" ||
+              t.rows[0].dataset.repeat === "yes"
+            ? 0
+            : 1;
+      try {
+        repeatRows(t, count);
+      } catch (e) {
+        return notice(e.message);
       }
+      notice(
+        count
+          ? "Repeating " +
+              count +
+              " header row" +
+              (count === 1 ? "" : "s") +
+              "."
+          : "Repeating headers cleared.",
+      );
     } else if (action === "Cell fill") {
       cell.dataset.fixedFill = "yes";
       delete cell.dataset.themeFill;
@@ -210,8 +228,10 @@ export function Writing({ el, cmd, sync, range, notice, data, mode, set }) {
     } else if (action === "Border")
       for (const r of t.rows)
         for (const c of r.cells) c.style.border = "1px solid " + value;
-    else if (action === "Row height") row.style.height = value + "px";
-    else if (action === "Column width")
+    else if (action === "Row height") {
+      row.style.height = value + "px";
+      delete row.dataset.exactHeight;
+    } else if (action === "Column width")
       for (const r of t.rows) {
         if (r.cells[cell.cellIndex])
           r.cells[cell.cellIndex].style.width = value + "px";
@@ -226,6 +246,7 @@ export function Writing({ el, cmd, sync, range, notice, data, mode, set }) {
       return notice("Choose a rectangular table without merged cells");
     if (action === "Add row") {
       const r = t.insertRow(row.rowIndex + 1);
+      if (r.parentElement === t.tHead) r.dataset.repeat = "yes";
       for (const c of row.cells) r.insertCell().innerHTML = "<br>";
     }
     if (action === "Add column")
@@ -395,6 +416,8 @@ export function Writing({ el, cmd, sync, range, notice, data, mode, set }) {
                 "Theme table",
                 "Reset cell fill",
                 "Repeat header",
+                "Repeat through this row",
+                "Clear repeating headers",
                 "Keep row together",
                 "Sum above",
                 "Sum left",

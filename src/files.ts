@@ -1117,8 +1117,14 @@ export async function word(d: any, reviewer = "") {
             children: cells,
             height: r.style.height
               ? {
-                  value: parseInt(r.style.height) * 15,
-                  rule: D.HeightRule.ATLEAST,
+                  value: Math.round(
+                    parseFloat(r.style.height) *
+                      (r.style.height.endsWith("pt") ? 20 : 15),
+                  ),
+                  rule:
+                    r.dataset.exactHeight === "yes"
+                      ? D.HeightRule.EXACT
+                      : D.HeightRule.ATLEAST,
                 }
               : undefined,
             tableHeader: r.dataset.repeat === "yes",

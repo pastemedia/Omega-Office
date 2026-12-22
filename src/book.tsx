@@ -30,25 +30,23 @@ function editableRuns(block: Element) {
 }
 // Measure each cell against the remaining area using stable column widths.
 // A horizontally merged cell keeps its colspan on every leaf.
-function continueRow(row: HTMLTableRowElement, fits: () => boolean) {
+function continueRow(
+  row: HTMLTableRowElement,
+  fits: () => boolean,
+  fresh = false,
+  relaxParagraphs = false,
+) {
   if (
-    row.dataset.keepRow === "yes" ||
+    (!fresh && row.dataset.keepRow === "yes") ||
     row.querySelector("table,hr,svg,video,[data-calc],[data-comment]")
   )
     return;
   const cells = Array.from(row.cells);
-  if (
-    cells.some(
-      (c) =>
-        c.rowSpan !== 1 ||
-        Array.from(c.children).some(
-          (child: HTMLElement) => child.style.breakInside === "avoid",
-        ),
-    )
-  )
-    return;
+  if (cells.some((c) => c.rowSpan !== 1)) return;
   const widths = cells.map((c) => c.getBoundingClientRect().width);
   const tail = row.cloneNode(false) as HTMLTableRowElement;
+  tail.style.height = "";
+  if (fresh) row.style.height = "";
   const placeholders = cells.map((c, i) => {
     const blank = c.cloneNode(false) as HTMLTableCellElement;
     blank.style.width = widths[i] + "px";
@@ -59,7 +57,7 @@ function continueRow(row: HTMLTableRowElement, fits: () => boolean) {
   const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   let consumed = 0;
   for (const [i, c] of cells.entries()) {
-    const { text, split, markers } = inlineContent(c);
+    const { text, split, markers, keeps } = inlineContent(c);
     let active = placeholders[i];
     function test(prefix) {
       prefix.style.width = widths[i] + "px";
@@ -69,13 +67,21 @@ function continueRow(row: HTMLTableRowElement, fits: () => boolean) {
       return fits();
     }
     if (test(c)) {
-      tail.append(c.cloneNode(false));
+      tail.append(placeholders[i]);
       consumed += text.length;
       continue;
     }
     if (!text.length) return;
+    let keep = 0;
     const cuts = Array.from(segmenter.segment(text), (g) => g.index).filter(
-      (i) => !markers.has(i) || !i,
+      (i) => {
+        if (!i) return true;
+        while (keep < keeps.length && keeps[keep][1] <= i) keep++;
+        return (
+          !markers.has(i) &&
+          (relaxParagraphs || keep === keeps.length || i < keeps[keep][0])
+        );
+      },
     );
     let lo = 0,
       hi = cuts.length - 1;
@@ -87,11 +93,18 @@ function continueRow(row: HTMLTableRowElement, fits: () => boolean) {
     if (!lo) return;
     // Avoid separating a footnote marker from its word.
     let word = lo;
-    while (word > 0 && !/[\s\uFFFC]/.test(text[cuts[word] - 1])) word--;
+    while (
+      word > 0 &&
+      cuts[word] === cuts[word - 1] + 1 &&
+      !/[\s\uFFFC]/.test(text[cuts[word] - 1])
+    )
+      word--;
     const pos = cuts[word || lo];
     const [a, b] = split(pos);
     if (!test(a)) return;
     consumed += pos;
+    b.style.width = widths[i] + "px";
+    b.style.boxSizing = "border-box";
     tail.append(b);
   }
   if (consumed && (tail.textContent || tail.querySelector("img,br")) && fits())
@@ -480,6 +493,31 @@ export function Book({ data, update, close, name, notice }) {
                 Array.from(row.cells).some((cell) => i + cell.rowSpan > first),
               );
             if (!crossesHeader && first < rows.length) {
+              // Auto layout otherwise recalculates column ratios from the
+              // different text on each leaf. Measure the intact table once.
+              if (
+                rows.length > 1 &&
+                !n.querySelector("colgroup,[rowspan],[colspan]") &&
+                rows.every((r) => r.cells.length === rows[0].cells.length)
+              ) {
+                body.append(n);
+                const widths = Array.from(
+                  rows[0].cells,
+                  (c) => c.getBoundingClientRect().width,
+                );
+                n.remove();
+                const total = widths.reduce((sum, value) => sum + value, 0);
+                if (total && widths.every((value) => value > 0)) {
+                  const group = document.createElement("colgroup");
+                  for (const width of widths) {
+                    const col = document.createElement("col");
+                    col.style.width = (100 * width) / total + "%";
+                    group.append(col);
+                  }
+                  n.insertBefore(group, n.tHead ?? n.tBodies[0]);
+                  n.style.tableLayout = "fixed";
+                }
+              }
               function fragment(cont) {
                 const block = n.cloneNode(false);
                 for (const child of n.children)
@@ -511,12 +549,25 @@ export function Book({ data, update, close, name, notice }) {
               }
               // A failed trial can mutate cell contents. Work on a clone so
               // a full row can still move intact when too little space remains.
-              function tryPartial(row: HTMLTableRowElement) {
+              function tryPartial(
+                row: HTMLTableRowElement,
+                fresh = false,
+                relaxParagraphs = false,
+              ) {
                 const trial = row.cloneNode(true) as HTMLTableRowElement;
                 row.replaceWith(trial);
-                const next = continueRow(trial, fits);
-                if (next && Array.from(trial.cells).some(hasTwoLines))
+                const next = continueRow(trial, fits, fresh, relaxParagraphs);
+                if (
+                  next &&
+                  (fresh || Array.from(trial.cells).some(hasTwoLines))
+                ) {
+                  if (
+                    fresh &&
+                    (trial.dataset.keepRow === "yes" || relaxParagraphs)
+                  )
+                    trial.dataset.relaxedKeep = "yes";
                   return next;
+                }
                 trial.replaceWith(row);
                 fits();
               }
@@ -601,7 +652,11 @@ export function Book({ data, update, close, name, notice }) {
                 if (blockRows.length === 1 && !fits()) {
                   let current = blockRows[0];
                   for (let split = 0; split < 500 && !fits(); split++) {
-                    const next = continueRow(current, fits);
+                    // The row already had a chance to move intact. Relax a
+                    // row keep only on a fresh leaf, then try paragraph keeps.
+                    const next =
+                      tryPartial(current, true) ??
+                      tryPartial(current, true, true);
                     if (!next)
                       throw Error(
                         "Cannot split row on page " +
@@ -791,6 +846,8 @@ export function Book({ data, update, close, name, notice }) {
       set(count + " pages · " + width + " × " + height + " mm");
       const frameError = flowFrames(host, opts, width, height, patch);
       const issues = [];
+      if (host.querySelector("[data-relaxed-keep]"))
+        issues.push("An oversized table row continued despite a keep setting.");
       if (overlaps(host))
         issues.push("Check frame overlap with page content or other frames");
       if (frameError) {

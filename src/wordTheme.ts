@@ -183,6 +183,12 @@ export function styleTables(root: HTMLElement, xml: Document, styles: Element) {
       const source = rows[y],
         header = child(child(source, "trPr"), "tblHeader");
       const keep = child(child(source, "trPr"), "cantSplit");
+      const height = child(child(source, "trPr"), "trHeight");
+      const twips = Number(attr(height, "val"));
+      if (twips > 0 && twips <= 31680 && attr(height, "hRule") !== "auto") {
+        row.style.height = twips / 15 + "px";
+        if (attr(height, "hRule") === "exact") row.dataset.exactHeight = "yes";
+      }
       if (keep && !["false", "off", "0"].includes(attr(keep, "val")))
         row.dataset.keepRow = "yes";
       if (header && !["false", "off", "0"].includes(attr(header, "val")))

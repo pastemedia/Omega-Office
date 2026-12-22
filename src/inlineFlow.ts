@@ -39,6 +39,7 @@ function divideAt(node, point, n) {
 export function inlineContent(cell: HTMLElement) {
   const runs: { node: Node; start: number }[] = [];
   const markers = new Set<number>();
+  const keeps: [number, number][] = [];
   let text = "";
   function visit(node: Node) {
     const atomic =
@@ -55,7 +56,20 @@ export function inlineContent(cell: HTMLElement) {
           ? "\n"
           : "\uFFFC"
         : node.textContent;
-    } else node.childNodes.forEach(visit);
+    } else {
+      const start = text.length;
+      node.childNodes.forEach(visit);
+      if (
+        node instanceof HTMLElement &&
+        node.parentNode === cell &&
+        text.length > start
+      ) {
+        if (node.style.breakInside === "avoid")
+          keeps.push([start + 1, text.length]);
+        if (node.style.breakAfter === "avoid")
+          keeps.push([text.length, text.length + 1]);
+      }
+    }
   }
   cell.childNodes.forEach(visit);
   function split(offset: number) {
@@ -78,5 +92,5 @@ export function inlineContent(cell: HTMLElement) {
     } else boundary.setStart(point, offset - run.start);
     return divideAt(cell, boundary.startContainer, boundary.startOffset);
   }
-  return { text, split, markers };
+  return { text, split, markers, keeps };
 }
