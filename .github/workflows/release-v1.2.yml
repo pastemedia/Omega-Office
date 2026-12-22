@@ -1,0 +1,77 @@
+name: Publish verified Omega Office 1.2.0 release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-v1.2.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'pastemedia/Omega-Office' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify tested Windows build and publish v1.2.0 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REVISION: 973aa665cea663c4ee1ee30676a6052d299482da
+          BUILD_RUN: '51065033854'
+          EXPECTED_DIGEST: '6536ab8bfeef37137377f08a59bb00ceefc49083027a58c7ce6d668b9801f061'
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          gh api "$repo/actions/runs/$BUILD_RUN" | jq -e '
+            .head_sha == env.REVISION and .head_branch == "main" and .event == "push"
+            and .path == ".github/workflows/windows.yml" and .conclusion == "success"'
+          gh api "$repo/actions/runs/$BUILD_RUN/artifacts" > artifacts.json
+          item=$(jq -ce '[.artifacts[] | select(.name == ("OmegaOffice-Windows-x64-"+env.BUILD_RUN+"-1") and (.expired|not))] | if length==1 then .[0] else error("Missing build") end' artifacts.json)
+          id=$(jq -r .id <<< "$item")
+          digest=$(jq -r '.digest | sub("^sha256:";"")' <<< "$item")
+          [[ "$digest" == "$EXPECTED_DIGEST" ]]
+          gh api "$repo/actions/artifacts/$id/zip" > tested.zip
+          echo "$digest  tested.zip" | sha256sum -c -
+          mkdir assets
+          cd assets
+          unzip -q ../tested.zip OmegaOffice-Setup-x64.exe OmegaOffice-Portable-x64.zip OmegaOffice-Source.zip BUILD.txt SHA256SUMS OmegaOffice-Preview.cer
+          sha256sum -c SHA256SUMS
+          grep -F "commit/$REVISION" BUILD.txt
+          unzip -p OmegaOffice-Source.zip package.json | jq -e '.version == "1.2.0"'
+          cat > ../notes.md <<'EOF'
+          ## Omega Office 1.2.0
+
+          ### Highlights
+          - **Upgraded Picture Format editor** (`Ctrl+Alt+F` or double-click): 8-handle crop box with rule-of-thirds overlay, aspect ratio presets (`Free`, `1:1`, `4:3`, `16:9`, `3:2`, `4:5`, `2:3`), one-click color presets (`Original`, `Vivid`, `Warm`, `Cool`, `B&W`, `Contrast`, `Vintage`, `Fade`), Blur & Opacity sliders, Straighten (-45° to +45°), Rotate Left/Right, Flip H/V, live `<canvas>` preview with pixel dimensions, in-dialog Undo/Redo, and keyboard shortcuts (`R`, `Shift+R`, `H`, `V`, `Enter`).
+          - **Improved drag-and-drop UX**: Global image drop-zone banner, live paragraph drop line in **Writer**, target cell highlight in **Sheets**, and live pixel/% resize badge.
+          - **Security & quality**: Additional `DOMPurify` hardening in read-only/sheet image HTML paths, tightened TypeScript config (`alwaysStrict`, `noFallthroughCasesInSwitch`, `forceConsistentCasingInFileNames`), Vite `manualChunks` vendor splitting, streamlined `README.md` + `CHANGELOG.md`, and new Linux **CI** workflow.
+
+          ### Verification
+          - Windows build & packaged suite: [Windows stability #51065033854](https://github.com/pastemedia/Omega-Office/actions/runs/51065033854)
+          - Linux CI (TypeScript, Vite build, core Node tests): [CI #51065033583](https://github.com/pastemedia/Omega-Office/actions/runs/51065033583)
+
+          ### SHA-256 Checksums
+          ```text
+          26badc40f27cf2f24868c9afec6f50403c9ca444258c23279ef0338c0b16f7e8  OmegaOffice-Setup-x64.exe
+          844c27c3c93719909e8659d660edc3743f41586a909c90bcdd4ee47407d0cc42  OmegaOffice-Portable-x64.zip
+          c6afc6a6542c63011e9aa7047a44945f71dd6d27b9aabdb9a93d60cec70c7327  OmegaOffice-Source.zip
+          5bef290adfe89fef876ddb610e8348539b1f4c4fd76cde775e28915268cc68f9  OmegaOffice-Preview.cer
+          869767636c279700d23470a90da4badb28e48f440634e13fbaf6c2fdd475e09c  BUILD.txt
+          ```
+
+          > **Note:** This build is self-signed. Windows may show an unknown publisher warning; leave Windows protections enabled and verify the SHA-256 hash before installing. The public certificate (`OmegaOffice-Preview.cer`) is for inspection only—do not install it.
+          EOF
+          if ! gh release view v1.2.0 >/dev/null 2>&1; then
+            gh release create v1.2.0 \
+              --target "$REVISION" \
+              --title "Omega Office 1.2.0 for Windows x64" \
+              --notes-file ../notes.md \
+              --draft
+          fi
+          for file in OmegaOffice-Setup-x64.exe OmegaOffice-Portable-x64.zip OmegaOffice-Source.zip OmegaOffice-Preview.cer BUILD.txt SHA256SUMS; do
+            gh release upload v1.2.0 "$file" --clobber
+          done
+          gh release edit v1.2.0 --draft=false --latest
+          gh release view v1.2.0 --json url,tagName,isDraft,assets --jq '{url, tagName, isDraft, assets: [.assets[] | {name, size}]}'
