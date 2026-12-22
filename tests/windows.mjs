@@ -291,9 +291,9 @@ await run(async (p, app) => {
   console.log(
     "Native paste, capture cancellation and live reading window passed",
   );
+  await videoOutput(p, profile, path.join(path.dirname(executablePath), "resources", "ffmpeg.exe"));
   await recovery(p, profile, app);
   await scenarios(p, profile, true);
-  await videoOutput(p, profile, path.join(path.dirname(executablePath), "resources", "ffmpeg.exe"));
   // Test-only download. The packaged reader has no dependency on the network.
   const sample = await fetch(
     "https://raw.githubusercontent.com/Hugoberry/pbixray/9a43a221bb36eac5b6dc256eb0cf22ac1fc93f12/data/null_data_id.xlsx",

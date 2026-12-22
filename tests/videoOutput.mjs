@@ -55,8 +55,18 @@ export async function videoOutput(p, dir, encoder) {
   await p.locator('input[accept=".wav,.mp3"]').first().setInputFiles(music);
   await p.getByTitle("Remove music").waitFor();
   await p.locator(".tools select").last().selectOption("720");
+  if (await p.locator(".toast").isVisible()) await p.locator(".toast").click();
   await p.getByText("Export MP4", { exact: true }).click();
-  await p.getByText("MP4 saved", { exact: true }).waitFor({ timeout: 90000 });
+  const notice = p.locator(".toast");
+  await notice.waitFor({ timeout: 45000 }).catch(async () => {
+    throw Error(
+      "No MP4 completion message. " +
+        (await p
+          .locator("progress")
+          .evaluateAll((nodes) => nodes.map((n) => n.value).join(", "))),
+    );
+  });
+  assert.equal(await notice.innerText(), "MP4 saved");
   const output = path.join(dir, name + ".mp4");
   const streams = fs.readFileSync(output).toString("latin1");
   assert.ok(streams.includes("avc1") && streams.includes("mp4a"));

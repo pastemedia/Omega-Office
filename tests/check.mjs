@@ -289,7 +289,7 @@ try {
       return btoa(s);
     };
     window.office = {
-      begin: (n, a, v, b, g, o, mix) =>
+      begin: (n, a, v, b, g, o, mix, frameCount) =>
         window.send(
           "begin",
           n,
@@ -299,6 +299,7 @@ try {
           g,
           o,
           mix && b64(mix),
+          frameCount,
         ),
       frame: (a) => window.send("frame", b64(a)),
       end: (c) => window.send("end", c),

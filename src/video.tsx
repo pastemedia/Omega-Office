@@ -469,6 +469,7 @@ export default function Video({ data, update, idx, index, notice, name }) {
     edit(false);
     stop.current = false;
     report(0);
+    const frameCount = Math.round(length * 30);
     try {
       let musicBytes = music
         ? new Uint8Array(await (await fetch(music)).arrayBuffer())
@@ -485,6 +486,7 @@ export default function Video({ data, update, idx, index, notice, name }) {
           data.gain ?? 1,
           data.offset ?? 0,
           await clipMix(data, length),
+          frameCount,
         ))
       )
         return;
@@ -492,13 +494,13 @@ export default function Video({ data, update, idx, index, notice, name }) {
         aspect > 1 ? (quality * 16) / 9 : quality,
         aspect < 1 ? (quality * 16) / 9 : quality,
       );
-      for (let i = 0; i < Math.round(length * 30) && !stop.current; i++) {
+      for (let i = 0; i < frameCount && !stop.current; i++) {
         await draw(c, scenes, i / 30, data.titles, overlays);
         const b = await new Promise<Blob>((ok) =>
           c.toBlob(ok, "image/jpeg", 0.96),
         );
         await window.office.frame(new Uint8Array(await b.arrayBuffer()));
-        report((i + 1) / (length * 30));
+        report((i + 1) / frameCount);
       }
       await window.office.end(stop.current);
       notice(stop.current ? "Export cancelled" : "MP4 saved");

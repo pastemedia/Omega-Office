@@ -208,8 +208,11 @@ ipcMain.handle(
     gain = 1,
     offset = 0,
     clips = null,
+    frameCount = null,
   ) => {
     if (job) throw Error("Export in progress");
+    if (frameCount != null && (!Number.isSafeInteger(frameCount) || frameCount < 1))
+      throw Error("Invalid video length");
     const dest = await choose(name + ".mp4");
     if (!dest) return false;
     const dir = await fs.mkdtemp(path.join(app.getPath("temp"), "omega-"));
@@ -279,7 +282,11 @@ ipcMain.handle(
           labels.join("") +
             "amix=inputs=" +
             labels.length +
-            ":normalize=0[mixed]",
+            ":normalize=0" +
+            // Bound looping music and padded narration to the same number
+            // of 48 kHz samples as the 30 fps timeline.
+            (frameCount ? ",atrim=end_sample=" + frameCount * 1600 : "") +
+            "[mixed]",
         );
         args.push(
           "-filter_complex",
@@ -288,7 +295,7 @@ ipcMain.handle(
           "0:v",
           "-map",
           "[mixed]",
-          "-shortest",
+          ...(frameCount ? ["-t", String(frameCount / 30)] : ["-shortest"]),
           "-c:a",
           "aac",
         );
