@@ -22,6 +22,19 @@ export async function videoOutput(p, dir, encoder) {
     ctx.fillRect(320, 0, 320, 360);
     return c.toDataURL();
   });
+  const cancelled = path.join(dir, "Cancelled.mp4");
+  fs.writeFileSync(cancelled, "existing video");
+  const staged = () => fs.readdirSync(process.env.OMEGA_TEST_TEMP || (process.platform === "win32" ? process.env.TEMP : dir))
+    .filter(n => /^omega-[a-zA-Z0-9]{6}$/.test(n)).sort();
+  const before = staged();
+  assert.equal(await p.evaluate(async () => {
+    if (!await window.office.begin("Cancelled", null, 1, null, 1, 0, null, 2))
+      throw Error("Could not start cancellation check");
+    await window.office.frame(new Uint8Array([1, 2]));
+    return window.office.end(true);
+  }), false);
+  assert.equal(fs.readFileSync(cancelled, "utf8"), "existing video");
+  assert.deepEqual(staged(), before);
   const name = "Motion check";
   const file = path.join(dir, name + ".omega");
   fs.writeFileSync(
@@ -68,6 +81,7 @@ export async function videoOutput(p, dir, encoder) {
   });
   assert.equal(await notice.innerText(), "MP4 saved");
   const output = path.join(dir, name + ".mp4");
+  assert.deepEqual(staged(), before);
   const streams = fs.readFileSync(output).toString("latin1");
   assert.ok(streams.includes("avc1") && streams.includes("mp4a"));
   const rgb = run(

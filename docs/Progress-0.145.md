@@ -37,3 +37,7 @@ Each row names a test under `tests/`. The Windows workflow runs the packaged des
 | 13. Proofing | proofing checks offline spelling, bulk corrections and undo in three editors. | Grammar and language coverage are limited. |
 | 14. Distribution | previewPackage compares the installer and portable payloads. updates checks update handling. | Self-signing does not establish a publicly trusted publisher. |
 | 15. Compatibility | compatibility and coverage39 check independent packages, original part preservation and exported results. | A larger collection of production files and direct visual comparisons would improve confidence. |
+
+### Video export storage
+
+Starting with 0.145.5, the desktop app writes JPEG frames into a temporary directory before encoding. Allow space on the system drive for those frames and the encoded MP4, plus space at the destination for the final file. Cancellation during rendering or encoding removes the temporary directory and preserves an existing destination. The videoOutput regression checks cleanup and cancellation before testing a complete export.
