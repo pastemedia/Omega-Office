@@ -1,0 +1,86 @@
+name: Publish verified Omega Office 1.2.2 release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-v1.2.2.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'pastemedia/Omega-Office' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify tested Windows build and publish v1.2.2 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REVISION: 34f105ed56cf3ec691dc13680f7181ced7e72335
+          BUILD_RUN: '51081594197'
+          EXPECTED_DIGEST: 'f19a841291549e650e846b6b2e511e1da5208f3d7d7bad215d382f7bc4b74383'
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          gh api "$repo/actions/runs/$BUILD_RUN" | jq -e '
+            .head_sha == env.REVISION and .head_branch == "main" and .event == "push"
+            and .path == ".github/workflows/windows.yml" and .conclusion == "success"'
+          gh api "$repo/actions/runs/$BUILD_RUN/artifacts" > artifacts.json
+          item=$(jq -ce '[.artifacts[] | select(.name == ("OmegaOffice-Windows-x64-"+env.BUILD_RUN+"-1") and (.expired|not))] | if length==1 then .[0] else error("Missing build") end' artifacts.json)
+          id=$(jq -r .id <<< "$item")
+          digest=$(jq -r '.digest | sub("^sha256:";"")' <<< "$item")
+          [[ "$digest" == "$EXPECTED_DIGEST" ]]
+          gh api "$repo/actions/artifacts/$id/zip" > tested.zip
+          echo "$digest  tested.zip" | sha256sum -c -
+          mkdir assets
+          cd assets
+          unzip -q ../tested.zip OmegaOffice-Setup-x64.exe OmegaOffice-Portable-x64.zip OmegaOffice-Source.zip BUILD.txt SHA256SUMS OmegaOffice-Preview.cer
+          sha256sum -c SHA256SUMS
+          grep -F "commit/$REVISION" BUILD.txt
+          unzip -p OmegaOffice-Source.zip package.json | jq -e '.version == "1.2.2"'
+          {
+            cat <<'EOF'
+          ## Omega Office 1.2.2
+
+          Includes all improvements from **1.2.1** and **1.2.2**:
+
+          ### Image Drag-and-Drop Overhaul (1.2.1)
+          - **Writer**: Exact vertical insertion caret (`.pfDropCaret`) matching the real drop position, faded source image (`.pfDragOrigin`), `caretPositionFromPoint` fallback, and `.manuscriptStage` auto-scrolling.
+          - **Sheets**: Smooth **pointer-based dragging** replacing clunky native HTML5 drag-and-drop, with a live cell coordinate chip (`→ G9`), target cell highlight (`.pfDropCell`), faded origin image, and 4-way grid auto-scrolling.
+          - **Slides**: Smart center & edge snap guides (hold **`Alt`** to bypass), **`Shift`** axis lock, canvas bounds clamping, live coordinate chip (`x, y`), and automatic toolbar hiding during drag.
+
+          ### Bug Fixes (1.2.2)
+          - **Video**: Added missing `onPointerUp`, `onPointerCancel`, and `onLostPointerCapture` cleanup (plus left-button and `preventDefault` guards) to Ken Burns Start/End crop frame drag.
+          - **Effects**: Added missing `onLostPointerCapture` cleanup to the video timeline trim handle so it cannot stay visually detached mid-drag.
+          - **Sheets Charts**: Added `onPointerCancel`, `onLostPointerCapture`, left-button guard, and `preventDefault` to the floating chart drag handle.
+          - **Slides**: Prevented accidental native text selection on `onPointerDown` while dragging slide items, and replaced blocking `alert()` on video import errors with non-blocking `notice()`.
+
+          ### Verification
+          - Windows build & packaged suite: [Windows stability #51081594197](https://github.com/pastemedia/Omega-Office/actions/runs/51081594197)
+          - Linux CI (TypeScript, Vite build, core Node tests): [CI #51081594182](https://github.com/pastemedia/Omega-Office/actions/runs/51081594182)
+          - Headless Chrome full feature sweep: 7/7 passed (0 page errors, 0 console errors)
+
+          ### SHA-256 Checksums
+          ```text
+          EOF
+            cat SHA256SUMS
+            cat <<'EOF'
+          ```
+
+          > **Note:** This build is self-signed. Windows may show an unknown publisher warning; leave Windows protections enabled and verify the SHA-256 hash before installing. The public certificate (`OmegaOffice-Preview.cer`) is for inspection only—do not install it.
+          EOF
+          } > ../notes.md
+          if ! gh release view v1.2.2 >/dev/null 2>&1; then
+            gh release create v1.2.2 \
+              --target "$REVISION" \
+              --title "Omega Office 1.2.2 for Windows x64" \
+              --notes-file ../notes.md \
+              --draft
+          fi
+          for file in OmegaOffice-Setup-x64.exe OmegaOffice-Portable-x64.zip OmegaOffice-Source.zip OmegaOffice-Preview.cer BUILD.txt SHA256SUMS; do
+            gh release upload v1.2.2 "$file" --clobber
+          done
+          gh release edit v1.2.2 --draft=false --latest
+          gh release view v1.2.2 --json url,tagName,isDraft,assets --jq '{url, tagName, isDraft, assets: [.assets[] | {name, size}]}'
