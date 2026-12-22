@@ -2961,3 +2961,20 @@ body:has(.quiet) .dochead {
 .functionManager textarea { width:100%; resize:vertical; font-family:Consolas,monospace; }
 .functionManager [role="alert"] { color: #cc5428; }
 .functionManager .row { flex-wrap:wrap; gap:5px; }
+.modelChanges {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.modelChanges th, .modelChanges td {
+  padding: 9px 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border-bottom: 1px solid var(--line);
+}
+.modelChanges th {position:sticky;top:0;background:var(--side)}
+.modelChanges td:last-child {background:color-mix(in srgb,#25ab74 10%,transparent)}
+dialog.modelCopy { margin: auto; border: none; color: inherit; }
+dialog.modelCopy::backdrop { background: #0b14284d; }

@@ -312,7 +312,7 @@ async function readSlides(file: File) {
   if (!slides.length) throw Error("No readable slides");
   return slides;
 }
-export async function openFile(file: File) {
+export async function openFile(file: File, retainModel?: (original:File)=>void) {
   const ext = file.name.split(".").pop()!.toLowerCase(),
     name = file.name.replace(/\.[^.]*$/, "");
   if (["xls", "ods", "json"].includes(ext))
@@ -573,6 +573,10 @@ export async function openFile(file: File) {
     const charts = await chartsOf(bytes);
     const normalized = await normalizeNotes(bytes);
     await wb.xlsx.load(normalized.bytes);
+    // Keep an immutable snapshot for this tab only. Never put the original
+    // workbook, model or VBA project in project JSON or autosave.
+    if (normalized.embeddedModel && bytes.byteLength <= 64000000)
+      retainModel?.(new File([bytes], file.name));
     const functions = [],
       locals = new Map<string, any[]>();
     for (const f of normalized.functions) {
@@ -613,7 +617,10 @@ export async function openFile(file: File) {
         if (normalized.embeddedModel)
           s.warning =
             (s.warning ? s.warning + " " : "") +
-            "Power Pivot data is omitted from this import and its exports. Use Edit a copy on the original to retain the model.";
+            "Power Pivot data is omitted from standard exports and Omega projects. " +
+            (bytes.byteLength <= 64000000
+              ? "For value edits use Export → Power Pivot copy while the original tab is open, or Edit a copy on the original file."
+              : "The original exceeds the 64 MB limit for model-preserving copies.");
         const config = normalized.reportData.reports.get(ws.name);
         if (config) s.modelReport = config;
         if (!i && normalized.reportData.skipped)

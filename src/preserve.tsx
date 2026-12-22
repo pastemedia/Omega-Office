@@ -465,3 +465,197 @@ export function Preserve({ notice }) {
     </>
   );
 }
+
+// The original package is authoritative. Reuse the same value-only writer
+// as Edit a copy, with explicit validation against the imported sheet grid.
+async function planModelCopy(source, sheets) {
+  if (
+    source.sheets.length !== sheets.length ||
+    source.sheets.some((s, i) => s.name !== sheets[i].name)
+  )
+    throw Error(
+      "Restore the original sheet names, order and number of sheets to save a Power Pivot copy.",
+    );
+  const original = await read(source.file);
+  if (!original.embeddedModel)
+    throw Error("No embedded Power Pivot model found.");
+  const indices = new Map(original.entries.map((entry, i) => [entry.label, i]));
+  const changes = new Map<number, string>();
+  const problems: string[] = [];
+  for (const [i, sheet] of sheets.entries()) {
+    const before = source.sheets[i].cells;
+    const after = sheet.cells;
+    for (const key of new Set([
+      ...Object.keys(before),
+      ...Object.keys(after),
+    ])) {
+      const old = before[key],
+        value = after[key];
+      if (old === value || (old == null && value === "")) continue;
+      const label = sheet.name + " · " + key;
+      const index = indices.get(label);
+      const entry = original.entries[index];
+      if (
+        !entry ||
+        typeof old !== typeof value ||
+        value === "" ||
+        (entry.numeric
+          ? !Number.isFinite(value) ||
+            typeof old !== "number" ||
+            Number(entry.value) !== old
+          : typeof value !== "string" ||
+            value.startsWith("=") ||
+            value.startsWith("'=") ||
+            old !== entry.value)
+      ) {
+        problems.push(label);
+        continue;
+      }
+      changes.set(index, String(value));
+    }
+  }
+  if (problems.length)
+    throw Error(
+      "Cannot save " +
+        problems.length +
+        " unsupported cell change(s) including " +
+        problems.slice(0, 5).join(", ") +
+        ". Restore those cells first. Only replace existing plain text or numeric values with the same type.",
+    );
+  if (!changes.size)
+    throw Error(
+      "No changed text or numbers. Edit an existing worksheet value first.",
+    );
+  return { original, changes };
+}
+export function ModelCopy({ source, sheets, close }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  React.useLayoutEffect(() => {
+    const node = dialog.current;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  const [plan, setPlan] = useState<Awaited<ReturnType<typeof planModelCopy>>>();
+  const [error, fail] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [offset, move] = useState(0);
+  React.useEffect(() => {
+    let active = true;
+    setPlan(undefined);
+    fail("");
+    move(0);
+    planModelCopy(source, sheets).then(
+      (result) => {
+        if (active) setPlan(result);
+      },
+      (err) => {
+        if (active) fail(err.message);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [source, sheets]);
+  const count = plan?.changes.size ?? 0;
+  const page = 30;
+  return (
+    <dialog
+      ref={dialog}
+      className="dialog preserve modelCopy"
+      aria-label="Power Pivot copy"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!saving) close();
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <h2>Power Pivot copy</h2>
+      <p>
+        Copy of <strong>{source.file.name}</strong>. Only the listed cell values
+        change. Formatting edits, new objects and Omega reports stay in your
+        project.
+      </p>
+      <p>
+        The embedded model, PivotTables and links are retained without refresh.
+        Their stored results may be out of date. Use trusted files only.
+        {source.file.name.toLowerCase().endsWith(".xlsm")
+          ? " Macros are retained and may run in other applications."
+          : ""}
+      </p>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !plan ? (
+        <p>Checking original workbook…</p>
+      ) : (
+        <>
+          <div className="copyRows">
+            <table className="modelChanges">
+              <thead>
+                <tr>
+                  <th>Cell</th>
+                  <th>Original value</th>
+                  <th>New value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Array.from(plan.changes)
+                  .slice(offset, offset + page)
+                  .map(([i, v]) => (
+                    <tr key={i}>
+                      <td>{plan.original.entries[i].label}</td>
+                      <td>{plan.original.entries[i].value}</td>
+                      <td>{v}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="line10">
+            <small>
+              {count} changed {count === 1 ? "cell" : "cells"}
+            </small>
+            {count > page && (
+              <>
+                <button disabled={!offset} onClick={() => move(offset - page)}>
+                  Previous
+                </button>
+                <span>
+                  {offset + 1}–{Math.min(offset + page, count)}
+                </span>
+                <button
+                  disabled={offset + page >= count}
+                  onClick={() => move(offset + page)}
+                >
+                  Next
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+      <div className="line10">
+        <div className="grow" />
+        <button disabled={saving} onClick={close}>
+          Cancel
+        </button>
+        <button
+          className="primary"
+          disabled={!plan || saving || !!error}
+          onClick={async () => {
+            setSaving(true);
+            try {
+              const saved = await plan.original.save(plan.changes);
+              if (saved !== false) close();
+            } catch (e) {
+              fail(e.message);
+            } finally {
+              setSaving(false);
+            }
+          }}
+        >
+          {saving ? "Saving…" : "Save Power Pivot copy"}
+        </button>
+      </div>
+    </dialog>
+  );
+}

@@ -4,7 +4,7 @@ import { checkpoint, useLocalSaves } from "./localSaves";
 import { PdfPages } from "./pdfPages";
 import { Reader } from "./reading";
 import { ImportModel } from "./modelImport";
-import { Preserve } from "./preserve";
+import { Preserve, ModelCopy } from "./preserve";
 import { Versions } from "./versions";
 import { History, AlertTriangle, RotateCw } from "lucide-react";
 import { Chart, series } from "./charts";
@@ -314,6 +314,8 @@ function App() {
       return () => clearTimeout(timer);
     }
   }, [msg]);
+  const modelFiles = useRef(new Map<string, { file: File; sheets: any[] }>());
+  const [copyId, setCopyId] = useState("");
   const savedAt = useRef(new Map<string, number>());
   const [historyOpen, historyMode] = useState(false);
   const { save, forget, pending } = useLocalSaves(notice);
@@ -345,6 +347,7 @@ function App() {
   }
   function select(id = "") {
     historyMode(false);
+    setCopyId("");
     activate(id);
     index(0);
     menu(false);
@@ -382,7 +385,21 @@ function App() {
   }
   async function load(files) {
     try {
-      for (const f of files) open(await openFile(f));
+      for (const f of files) {
+        let original: File;
+        const doc = await openFile(f, (file) => {
+          original = file;
+        });
+        if (original)
+          modelFiles.current.set(doc.id, {
+            file: original,
+            sheets: doc.data.map((s) => ({
+              name: s.name,
+              cells: { ...s.cells },
+            })),
+          });
+        open(doc);
+      }
     } catch (e) {
       notice(String(e));
     }
@@ -440,6 +457,15 @@ function App() {
         return;
     }
     try {
+      if (
+        p.type === 1 &&
+        modelFiles.current.has(p.id) &&
+        ["xlsx", "ods"].includes(ext) &&
+        !window.confirm(
+          "This export omits the Power Pivot model and any macros. To retain them for supported value edits, cancel and choose Power Pivot copy. Continue without the model?",
+        )
+      )
+        return;
       if (
         p.type === 1 &&
         ["xlsx", "ods"].includes(ext) &&
@@ -601,6 +627,7 @@ function App() {
                         await library("delete", d.id);
                         if (pending.get(d.id) !== attempt && pending.has(d.id))
                           return;
+                        modelFiles.current.delete(d.id);
                         forget(d.id);
                         setDocs((old) =>
                           old.filter((x) => x.id !== d.id || x !== d),
@@ -725,6 +752,7 @@ function App() {
                     <button
                       title="Close tab"
                       onClick={() => {
+                        modelFiles.current.delete(id);
                         setTabs(tabs.filter((x) => x !== id));
                         if (active === id) select();
                       }}
@@ -983,6 +1011,16 @@ function App() {
                       {ext === "omega" ? "Omega project" : ext.toUpperCase()}
                     </button>
                   ))}
+                  {p.type === 1 && modelFiles.current.has(p.id) && (
+                    <button
+                      onClick={() => {
+                        menu(false);
+                        setCopyId(p.id);
+                      }}
+                    >
+                      Power Pivot copy
+                    </button>
+                  )}
                   {p.type === 1 && p.data.some((s) => s.modelReport) && (
                     <button
                       title="Include editable Omega measures, filters and source references"
@@ -1023,6 +1061,13 @@ function App() {
           </>
         )}
       </section>
+      {copyId && p?.id === copyId && modelFiles.current.has(copyId) && (
+        <ModelCopy
+          source={modelFiles.current.get(copyId)}
+          sheets={p.data}
+          close={() => setCopyId("")}
+        />
+      )}
       {naming && p && (
         <TemplateDialog
           p={p}
@@ -1065,7 +1110,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.118 · GPL v3 or later</p>
+            <p>Omega Office 0.119 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>

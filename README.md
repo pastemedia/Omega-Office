@@ -1,4 +1,4 @@
-# Omega Office 0.118.0
+# Omega Office 0.119.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,19 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Save worksheet edits with the original Power Pivot model in 0.119
+
+Use **Open** to load a trusted XLSX or XLSM workbook with an embedded Power Pivot model. Edit an existing number or plain text value in the Sheets grid. Choose **Export → Power Pivot copy**, review the original and new values, then select **Save Power Pivot copy**. The suggested filename ends in “ - Edited”. Keep your original file.
+
+The copy starts from the original workbook and changes the listed cell values. It requests formula recalculation on opening. Embedded model data, VBA projects, external links and PivotTables stay in the package. Macros are never run by this workflow but may run in another application. Stored model and PivotTable results can be stale. This command does not write new VertiPaq data or refresh connections.
+
+- Replace text with text or numbers with numbers. Changes to formulas, new cells, cleared values, unsupported cell types or protected sheets block the copy. Restore the affected values first.
+- Keep worksheet names, order and count unchanged. Formatting edits, new objects and Omega report changes are excluded. Save a separate Omega project to keep those edits.
+- Use this command before closing the original tab. The original package is held in memory only. Autosave and standard XLSX exports omit the embedded model. For a new editing session, open the original workbook again.
+- The copy editor accepts up to 64 MB compressed, 160 MB expanded and 5,000 package entries. It declines digitally signed packages.
+
+Choose **Import Power Pivot** on Home to analyze stored tables and measures offline. That workflow creates a separate snapshot.
 
 ## Chapter headers and footers in Writer 0.118
 

@@ -1,3 +1,4 @@
+import { modelCopy } from "./modelCopy.mjs";
 import "./daxFinance.mjs";
 import "./daxBalances.mjs";
 import "./spillReferences.mjs";
@@ -296,7 +297,7 @@ await run(async (p, app) => {
     "ab272fa10bcf4cffd1a5eab89c47776e7ee49e31875f01cc6b72b76129529fa6",
   );
   const fixture = path.join(profile, "Model test.xlsx");
-  writeFileSync(fixture, bytes);
+  writeFileSync(fixture, await modelCopy(p, profile, true, bytes));
   await app.evaluate(({ dialog }, file) => {
     dialog.showOpenDialog = async () => ({
       canceled: false,
