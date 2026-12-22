@@ -310,7 +310,8 @@ export function Visual({ v, values, change, remove, notice }) {
       <div
         className="plotHandle"
         onPointerDown={(e) => {
-          if ((e.target as HTMLElement).closest("button")) return;
+          if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+          e.preventDefault();
           drag.current = [e.clientX, e.clientY];
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
@@ -322,6 +323,16 @@ export function Visual({ v, values, change, remove, notice }) {
               "px," +
               (e.clientY - drag.current[1]) +
               "px)";
+        }}
+        onPointerCancel={(e) => {
+          if (!drag.current) return;
+          e.currentTarget.parentElement.style.transform = "";
+          drag.current = null;
+        }}
+        onLostPointerCapture={(e) => {
+          if (!drag.current) return;
+          e.currentTarget.parentElement.style.transform = "";
+          drag.current = null;
         }}
         onPointerUp={(e) => {
           if (!drag.current) return;

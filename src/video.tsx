@@ -185,6 +185,8 @@ function Framing({ img, ratio, s, change }) {
                 color: i ? "#fe4545" : "#16ee98",
               }}
               onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
                 raise(i);
                 e.currentTarget.setPointerCapture(e.pointerId);
                 drag.current = {
@@ -193,6 +195,9 @@ function Framing({ img, ratio, s, change }) {
                   resize: e.target !== e.currentTarget,
                 };
               }}
+              onPointerUp={() => (drag.current = null)}
+              onPointerCancel={() => (drag.current = null)}
+              onLostPointerCapture={() => (drag.current = null)}
               onPointerMove={(e) => {
                 let d = drag.current;
                 if (!d || !e.buttons) return;

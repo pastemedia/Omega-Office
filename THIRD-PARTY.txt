@@ -1,4 +1,4 @@
-Omega Office 1.2.1 · GPL-3.0-or-later
+Omega Office 1.2.2 · GPL-3.0-or-later
 
 Includes a private CPython runtime, PBIXRay and dependencies. See resources/model-reader for licenses and sources.json.
 Includes a separate Ghostscript 10.08.1 executable, AGPL v3. See resources/press/SOURCE.txt and doc/COPYING.
@@ -3833,7 +3833,7 @@ THE SOFTWARE.
 
 
 
-ieee754 1.2.1 · "BSD-3-Clause" · https://www.npmjs.com/package/ieee754/v/1.2.1
+ieee754 1.2.2 · "BSD-3-Clause" · https://www.npmjs.com/package/ieee754/v/1.2.2
 Copyright 2008 Fair Oaks Labs, Inc.
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:

@@ -2433,6 +2433,7 @@ export function SlideView({
           }
           onPointerDown={(e) => {
             if (!move || e.button !== 0) return;
+            e.preventDefault();
             e.stopPropagation();
             select(i);
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -2839,7 +2840,7 @@ export function Slides({
                   h: (w * pic.height) / pic.width,
                 });
               } catch (e) {
-                alert(e.message);
+                notice(e.message);
               }
             }}
           >

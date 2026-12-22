@@ -203,6 +203,10 @@ export function Handle({ left, a, commit }) {
         start.current = null;
         e.currentTarget.style.transform = "";
       }}
+      onLostPointerCapture={(e) => {
+        start.current = null;
+        e.currentTarget.style.transform = "";
+      }}
       onPointerUp={(e) => {
         if (start.current == null) return;
         const rate = a.rate ?? 1;
