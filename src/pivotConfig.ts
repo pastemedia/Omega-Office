@@ -83,6 +83,8 @@ export function pivotDefinition(
     );
     config.bounds = { top, left, right };
   }
+  const items = pivotValues({ ...config, additional: raw.additional });
+  if (items.length > 1) config.additional = items.slice(1);
   if (raw.dateFields != null) {
     check(
       Array.isArray(raw.dateFields) &&
@@ -105,4 +107,43 @@ export function pivotDefinition(
     }
   }
   return config;
+}
+
+export type PivotValue = { value: number; op: string };
+export const nativeOperations = [
+  "Sum",
+  "Average",
+  "Count",
+  "Min",
+  "Max",
+  "Product",
+];
+export function pivotValues(config: any): PivotValue[] {
+  const { value, op, additional = [] } = config;
+  if (
+    !Array.isArray(additional) ||
+    additional.length > 7 ||
+    (additional.length && config.column >= 0)
+  )
+    throw Error("Use up to eight calculations with Column set to None.");
+  const items = [{ value, op }, ...additional];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const key = item.value + ":" + item.op;
+    if (
+      !Number.isInteger(item.value) ||
+      item.value < 0 ||
+      item.value > 16383 ||
+      !operations.includes(item.op) ||
+      (config.bounds &&
+        (item.value < config.bounds.left || item.value > config.bounds.right))
+    )
+      throw Error("Check the pivot value fields.");
+    if (seen.has(key))
+      throw Error(
+        "Choose a different calculation or value field for each column.",
+      );
+    seen.add(key);
+  }
+  return items.map(({ value, op }) => ({ value, op }));
 }

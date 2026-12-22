@@ -1,6 +1,6 @@
 import type JSZip from "jszip";
 import { bounded } from "./reportPackage";
-import { pivotDefinition } from "./pivotConfig";
+import { pivotDefinition, nativeOperations } from "./pivotConfig";
 import { rectangle } from "./ranges";
 import { letter } from "./coordinates";
 
@@ -246,32 +246,47 @@ export function pivotReader(
         !nodes(cache, "calculatedItems").length &&
           !nodes(cache, "cacheHierarchies").length,
       );
-      const measure = one(one(t, "dataFields"), "dataField");
+      const items = nodes(one(t, "dataFields"), "dataField");
+      requireValid(items.length > 0 && items.length <= 8);
+      const measures = items.map((measure) => {
+        requireValid(
+          (measure.getAttribute("showDataAs") ?? "normal") === "normal",
+        );
+        const agg = measure.getAttribute("subtotal") ?? "sum";
+        const op = nativeOperations.find((o) => o.toLowerCase() === agg);
+        const value = integer(measure, "fld");
+        requireValid(op && value < fields.length);
+        return { op, value };
+      });
+      // Excel uses -2 for the Values axis. Normalize Values on rows or
+      // columns into adjacent summary columns, with one grouping field.
+      const rows = nodes(one(t, "rowFields"), "field");
+      const columns = nodes(t, "colFields").length
+        ? nodes(one(t, "colFields"), "field")
+        : [];
+      const real = (field: Element) => field.getAttribute("x") !== "-2";
+      const axes = [...rows, ...columns].filter((f) => !real(f));
+      requireValid(axes.length === (measures.length > 1 ? 1 : 0));
+      const rowFields = rows.filter(real),
+        colFields = columns.filter(real);
       requireValid(
-        (measure.getAttribute("showDataAs") ?? "normal") === "normal",
+        rowFields.length === 1 &&
+          colFields.length <= (measures.length > 1 ? 0 : 1),
       );
-      const agg = measure.getAttribute("subtotal") ?? "sum";
+      const row = integer(rowFields[0], "x");
+      const column = colFields.length ? integer(colFields[0], "x") : -1;
       requireValid(
-        ["sum", "count", "average", "min", "max", "product"].includes(agg),
+        row < fields.length &&
+          column < fields.length &&
+          row !== column &&
+          measures.every((m) => m.value !== row && m.value !== column),
       );
-      const value = integer(measure, "fld");
-      const row = integer(one(one(t, "rowFields"), "field"), "x");
-      const column = nodes(t, "colFields").length
-        ? integer(one(one(t, "colFields"), "field"), "x")
-        : -1;
-      requireValid(
-        [row, column, value].every((i) => i < fields.length) &&
-          new Set([row, column, value]).size === 3,
-      );
+      const used = [row, column, ...measures.map((m) => m.value)];
       const pages = new Map<number, Element>();
       if (nodes(t, "pageFields").length) {
         for (const page of nodes(one(t, "pageFields"), "pageField")) {
           const x = integer(page, "fld");
-          requireValid(
-            x < fields.length &&
-              ![row, column, value].includes(x) &&
-              !pages.has(x),
-          );
+          requireValid(x < fields.length && !used.includes(x) && !pages.has(x));
           pages.set(x, page);
         }
       }
@@ -320,8 +335,11 @@ export function pivotReader(
           bounds: { top: area.y, left: area.x, right: area.right },
           row: row + area.x,
           column: column < 0 ? -1 : column + area.x,
-          value: value + area.x,
-          op: agg[0].toUpperCase() + agg.slice(1),
+          value: measures[0].value + area.x,
+          op: measures[0].op,
+          additional: measures
+            .slice(1)
+            .map((m) => ({ ...m, value: m.value + area.x })),
           end: area.bottom + 1,
           totals: flag(t, "colGrandTotals", true),
           filters,

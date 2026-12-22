@@ -1,4 +1,4 @@
-# Omega Office 0.123.0
+# Omega Office 0.124.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -29,6 +29,14 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Compare several pivot values in 0.124
+
+In Sheets, choose **Pivot table**, pick a row field and leave **Column** set to **None**. Choose **Value** and **Calculate**, then **Add value** to compare up to eight calculations side by side. For example, compare Sum of Sales, Average of Sales, Sum of Copies and Count of Sales per product. **Largest** sorts by the first value. Grand averages use the contributing records, so groups of different sizes have the right weight.
+
+**Edit pivot** changes the field or calculation for each extra column. Remove the extra values to use a category column again. All values share the same source rows and slicers. Percentage denominators are calculated separately for each value.
+
+**XLSX with Omega reports** preserves these settings. For native export choose **XLSX + native PivotTables** with one ungrouped row field, no active slicers and numeric measures using Sum, Average, Count, Min, Max or Product. **Copy pivot** can also read those calculations from a supported worksheet PivotTable with Excel Values on either axis. The editable copy places values in columns. Multiple values together with a separate column category or calculated Excel measures remain unsupported.
+
 ## Named sources and PivotTable report filters in 0.123
 
 Choose **Copy pivot** on a sheet with a supported native PivotTable. Sheets can now resolve Excel tables and workbook names referring directly to a single absolute range. For example, a table in C3:F10 with a totals row becomes a summary over C3:F9. The copy uses row 3 as its header, and the field picker and slicers show columns C through F. The totals row stays out of the calculation.
@@ -41,7 +49,7 @@ Choose **Copy pivot** on a sheet with a supported native PivotTable. Sheets can 
 
 Open a workbook in Sheets and select a tab containing a native PivotTable. Choose **Copy pivot** beside the formula bar and select the report by name, source and calculation. Omega reads the current source cells and builds an editable summary on a new tab. Use **Edit pivot**, **Slicers** and **Refresh pivot** there. Save an Omega project or choose **XLSX with Omega reports** to retain this editable copy.
 
-- Supported inputs use a worksheet range with a single header row, one row field, an optional column field and one distinct numeric value field. Sum, Average, Count, Min, Max and Product are supported. Check source headings before copying.
+- Supported inputs use a worksheet range with a single header row, one row field, an optional column field and one distinct numeric value field, or up to eight calculations without a column field. Sum, Average, Count, Min, Max and Product are supported. Check source headings before copying.
 - Manual item exclusions become slicer selections of up to 500 visible values per field. New categories may need to be selected manually. Date-only labels from supported date caches use YYYY-MM-DD. Layout, custom sorting, blank handling and totals may differ from Excel.
 - The original PivotTable tab remains a snapshot. Copying does not update an Excel cache in place. External sources, grouped fields, calculated measures, Power Pivot models and broken links are outside this importer. Keep the original file. Standard XLSX export writes saved cells only.
 - The importer checks up to 64 tables with up to 100 source fields and 250,000 cells per range. It reads internal definition parts up to 2 MiB each and 8 MiB combined.

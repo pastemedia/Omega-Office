@@ -400,4 +400,130 @@ export async function pivotReport(p, dir, native = false) {
   console.log(
     "Pivot XLSX source edit, slicers, totals, average, plain export and invalid field fallback passed",
   );
+  const sales = {
+    name: "Jobs",
+    cells: {},
+    styles: {},
+    chart: "",
+    widths: [20, 18, 18],
+  };
+  [
+    ["Product", "Sales", "Copies"],
+    ["Books", 200, 100],
+    ["Labels", 900, 450],
+    ["Books", 400, 100],
+  ].forEach((row, y) =>
+    row.forEach((v, x) => {
+      const k = "ABC"[x] + (y + 1);
+      sales.cells[k] = v;
+      sales.styles[k] = y
+        ? { background: y % 2 ? "#edf6f4" : "#ffffff" }
+        : { fontWeight: "bold", color: "#ffffff", background: "#185c55" };
+    }),
+  );
+  fs.writeFileSync(
+    path.join(dir, "Sales.omega"),
+    JSON.stringify({ name: "Sales", type: 1, data: [sales] }),
+  );
+  await open("Sales.omega");
+  await tab("Jobs");
+  await click("Pivot table");
+  await click("Add value");
+  assert.equal(await label("Operation 2").inputValue(), "Average");
+  await click("Add value");
+  await label("Field 3").selectOption("2");
+  await label("Operation 3").selectOption("Sum");
+  await click("Add value");
+  await label("Operation 4").selectOption("Count");
+  if (!native && process.env.OMEGA_CAPTURE)
+    await p.screenshot({ path: path.join(dir, "values.png") });
+  await click("Create pivot");
+  const check = async (cells) => {
+    for (const [k, v] of Object.entries(cells))
+      assert.equal(await label(k).inputValue(), String(v), k);
+  };
+  await check({
+    B1: "Sum of Sales",
+    C1: "Average of Sales",
+    D1: "Sum of Copies",
+    E1: "Count of Sales",
+    B2: 600,
+    C2: 300,
+    D2: 200,
+    E2: 2,
+    B4: 1500,
+    C4: 500,
+    D4: 650,
+    E4: 3,
+  });
+  const metrics = await save("XLSX + native PivotTables", "Sales-Analysis");
+  const tableXml = await metrics
+    .file("xl/pivotTables/pivotTable1.xml")
+    .async("string");
+  assert.match(tableXml, /<colFields count="1"><field x="-2"/);
+  assert.match(tableXml, /<dataFields count="4">/);
+  assert.match(
+    tableXml,
+    /<dataField name="Sum of Copies" fld="2" subtotal="sum"/,
+  );
+  await home();
+  await open("Sales-Analysis.xlsx");
+  await tab("Jobs");
+  await label("B2").fill("500");
+  await label("B2").blur();
+  await tab("Pivot 1");
+  await click("Refresh pivot");
+  await check({ B4: 1800, C4: 600, D4: 650, E4: 3 });
+  await tab("Excel Pivot 1");
+  await label("Copy pivot").selectOption("0");
+  await tab("Pivot 2");
+  await check({ B4: 1800, C4: 600, D4: 650, E4: 3 });
+  await click("Edit pivot");
+  await label("Remove value 4").click();
+  await label("Operation 2").selectOption("Max");
+  await field("Order").selectOption("Largest");
+  await click("Update pivot");
+  await check({ C1: "Max of Sales", C2: 500, C4: 900, D4: 650, E1: "" });
+  await click("Slicers");
+  await p.locator(".slice10").getByText("Labels", { exact: true }).click();
+  await click("Apply slicers");
+  await check({ A2: "Labels", B3: 900, C3: 900, D3: 450 });
+  await home();
+  const pivotPath = "xl/pivotTables/pivotTable1.xml";
+  metrics.file(
+    pivotPath,
+    tableXml
+      .replace(
+        '<rowFields count="1"><field x="0"/>',
+        '<rowFields count="2"><field x="0"/><field x="-2"/>',
+      )
+      .replace('<colFields count="1"><field x="-2"/></colFields>', "")
+      .replace('dataCaption="Values"', 'dataCaption="Values" dataOnRows="1"'),
+  );
+  fs.writeFileSync(
+    path.join(dir, "RowValues.xlsx"),
+    await metrics.generateAsync({ type: "nodebuffer" }),
+  );
+  await open("RowValues.xlsx");
+  await tab("Excel Pivot 1");
+  await label("Copy pivot").selectOption("0");
+  await tab("Pivot 2");
+  await check({ B4: 1500, C4: 500, D4: 650, E4: 3 });
+  await home();
+  metrics.file(
+    pivotPath,
+    tableXml.replace('fld="2" subtotal="sum"', 'fld="99" subtotal="sum"'),
+  );
+  fs.writeFileSync(
+    path.join(dir, "InvalidValues.xlsx"),
+    await metrics.generateAsync({ type: "nodebuffer" }),
+  );
+  await open("InvalidValues.xlsx");
+  await tab("Excel Pivot 1");
+  assert.equal(await label("Copy pivot").count(), 0);
+  await check({ B4: 1500, C4: 500, D4: 650, E4: 3 });
+  await home();
+  console.log(
+    "Four pivot values, weighted totals, native and Omega reopen, source edits, removal and filtered refresh passed",
+  );
 }

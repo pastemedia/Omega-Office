@@ -1017,11 +1017,31 @@ article:hover .actions,
   width: 20%;
   min-width: 70px;
 }
-.pivot {
+.dialog.pivot {
   display: grid;
-  gap: 14px;
-  width: 360px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  width: min(610px, 95vw);
+  padding-bottom: 0;
   white-space: normal;
+}
+.dialog.pivot > :is(h2,small,button,.row,.pivotMeasure) {
+  grid-column: 1 / -1;
+}
+.dialog.pivot > .row {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  margin: 0;
+  background: var(--panel);
+  border-top: 1px solid #83959f50;
+  padding: 12px 0 16px;
+}
+.dialog.pivot select { max-width: 100%; }
+.dialog.pivot label > :is(select,input) { width: 60%; }
+.dialog.pivot label > input[type=checkbox] { width: auto; }
+@media (max-width: 600px) {
+  .dialog.pivot { grid-template-columns: minmax(0, 1fr); }
 }
 .pivot label {
   display: flex;
@@ -2978,3 +2998,20 @@ body:has(.quiet) .dochead {
 .modelChanges td:last-child {background:color-mix(in srgb,#25ab74 10%,transparent)}
 dialog.modelCopy { margin: auto; border: none; color: inherit; }
 dialog.modelCopy::backdrop { background: #0b14284d; }
+.pivotMeasure {
+  background: var(--panel, #f3f6f8);
+  border: 1px solid #83959f50;
+  border-radius: 9px;
+  padding: 8px;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) minmax(0,1fr) auto;
+  gap: 6px;
+}
+.pivotMeasure > div { display: contents; }
+.pivotMeasure strong { align-self: center; }
+.pivotMeasure button { grid-column: 4; grid-row: 1; }
+@media (max-width: 500px) {
+  .pivotMeasure { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .pivotMeasure button { grid-column: 2; }
+}
+.pivot .pivotMeasure select { width: 100%; min-width: 0; }

@@ -1,3 +1,4 @@
+import { pivotValues } from "./pivotConfig";
 import { validFunctions } from "./workbookFunctions";
 import { slideSize, validSlideSize } from "./slideSize";
 import { modelCells } from "./modelCatalog";
@@ -358,6 +359,7 @@ export function validate(p) {
                 ),
             ),
         );
+      if (s.pivot?.additional !== undefined) pivotValues(s.pivot);
       if (s.pivot?.filters)
         valid(
           Object.values(s.pivot.filters).every(

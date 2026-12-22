@@ -2,7 +2,7 @@ import type JSZip from "jszip";
 import type { Workbook } from "exceljs";
 import { summary } from "./analysis";
 import { letter } from "./coordinates";
-import { pivotDefinition } from "./pivotConfig";
+import { pivotDefinition, nativeOperations, pivotValues } from "./pivotConfig";
 
 const ns = "http://schemas.openxmlformats.org/";
 const rel = ns + "officeDocument/2006/relationships";
@@ -34,12 +34,17 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
   for (const s of sheets) {
     if (!s.pivot) continue;
     const cfg = pivotDefinition(s.pivot, s.name, names);
-    const { source, op, end, totals } = cfg;
+    const { source, end, totals } = cfg;
     const left = cfg.bounds?.left ?? 0,
       top = cfg.bounds?.top ?? 0;
     const row = cfg.row - left,
-      value = cfg.value - left,
       column = cfg.column < 0 ? -1 : cfg.column - left;
+    const measures = pivotValues(cfg).map((m) => ({
+      ...m,
+      value: m.value - left,
+    }));
+    const valuesUsed = new Set(measures.map((m) => m.value));
+    const multi = measures.length > 1;
     const input = sheets.findIndex((t) => t.name === source);
     const fail = (why: string): never => {
       throw Error(
@@ -50,14 +55,14 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
       );
     };
     if (
-      !["Sum", "Average", "Count", "Min", "Max", "Product"].includes(op) ||
+      measures.some((m) => !nativeOperations.includes(m.op)) ||
       cfg.period !== "None" ||
       cfg.secondary >= 0
     )
       fail(
         "Choose a single ungrouped row field and Sum, Average, Count, Min, Max or Product",
       );
-    if (new Set([row, column, value]).size !== 3)
+    if (row === column || valuesUsed.has(row) || valuesUsed.has(column))
       fail("Use different fields for rows, columns and values");
     if (Object.values<string[]>(cfg.filters || {}).some((list) => list.length))
       fail("Clear slicers before creating native PivotTables");
@@ -66,7 +71,7 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
       width = cfg.bounds ? cfg.bounds.right - left + 1 : grid[0]?.length || 0;
     if (
       width > 100 ||
-      width <= Math.max(row, column, value) ||
+      width <= Math.max(row, column, ...valuesUsed) ||
       (budget -= width * (end - top)) < 0
     )
       fail(
@@ -120,7 +125,7 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
           range.min = Math.min(range.min, v);
           range.max = Math.max(range.max, v);
           record += '<n v="' + v + '"/>';
-        } else if (isText(v) && x !== value) {
+        } else if (isText(v) && !valuesUsed.has(x)) {
           range.text = true;
           record += '<s v="' + escapeXML(v) + '"/>';
         } else fail("Check the value at " + key + " and use numeric measures");
@@ -140,10 +145,33 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
     const hasCols = column >= 0,
       offset = hasCols ? 1 : 0;
     const rows = shared[row].size,
-      cols = hasCols ? shared[column].size : 1;
-    const caption = op + " of " + headers[value];
-    if (headers.some((h) => h.toLowerCase() === caption.toLowerCase()))
-      fail("Rename the source heading matching " + caption);
+      cols = hasCols ? shared[column].size : measures.length;
+    const captions = measures.map((m) => m.op + " of " + headers[m.value]);
+    const caption = captions[0];
+    const labels = [...headers, ...captions].map((h) => h.toLowerCase());
+    if (new Set(labels).size !== labels.length)
+      fail("Rename duplicate pivot captions in the source");
+    const dataFields = measures
+      .map(
+        (m, i) =>
+          '<dataField name="' +
+          escapeXML(captions[i]) +
+          '" fld="' +
+          m.value +
+          '" subtotal="' +
+          m.op.toLowerCase() +
+          '"/>',
+      )
+      .join("");
+    const valueAxis = multi
+      ? '<colFields count="1"><field x="-2"/></colFields><colItems count="' +
+        cols +
+        '">' +
+        measures
+          .map((_, i) => '<i i="' + i + '"><x v="' + i + '"/></i>')
+          .join("") +
+        "</colItems>"
+      : '<colItems count="1"><i t="data"><x/></i></colItems>';
     let n = id;
     while (
       wb.worksheets.some((ws) => ws.name.toLowerCase() === "excel pivot " + n)
@@ -215,7 +243,7 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
         if (!map.size)
           return (
             '<pivotField showAll="0"' +
-            (x === value ? ' dataField="1"' : "") +
+            (valuesUsed.has(x) ? ' dataField="1"' : "") +
             "/>"
           );
         const order = x === row ? rowOrder : [...map.values()];
@@ -309,16 +337,12 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
         pivotFields +
         "</pivotFields>" +
         axis("row", row, rows, totals) +
-        (hasCols
-          ? axis("col", column, cols, false)
-          : '<colItems count="1"><i t="data"><x/></i></colItems>') +
-        '<dataFields count="1"><dataField name="' +
-        escapeXML(caption) +
-        '" fld="' +
-        value +
-        '" subtotal="' +
-        op.toLowerCase() +
-        '"/></dataFields><pivotTableStyleInfo name="PivotStyleMedium9" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0"/></pivotTableDefinition>',
+        (hasCols ? axis("col", column, cols, false) : valueAxis) +
+        '<dataFields count="' +
+        measures.length +
+        '">' +
+        dataFields +
+        '</dataFields><pivotTableStyleInfo name="PivotStyleMedium9" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0"/></pivotTableDefinition>',
     });
   }
   return parts;

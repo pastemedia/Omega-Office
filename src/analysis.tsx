@@ -1,4 +1,11 @@
-import { operations, periods, orders, pivotDefinition } from "./pivotConfig";
+import {
+  operations,
+  periods,
+  orders,
+  pivotDefinition,
+  pivotValues,
+  type PivotValue,
+} from "./pivotConfig";
 import { Slicers } from "./query";
 
 import {
@@ -53,8 +60,28 @@ export function display(v, fmt) {
     return v.toLocaleString("en-US", { style: "currency", currency: "USD" });
   return v;
 }
+function aggregate(op: string, vs: number[]) {
+  if (op === "Count") return vs.length;
+  if (op === "Distinct numbers") return new Set(vs).size;
+  if (!vs.length) return null;
+  if (op === "Median") {
+    const sorted = [...vs].sort((a, b) => a - b);
+    return (
+      (sorted[Math.floor((vs.length - 1) / 2)] +
+        sorted[Math.floor(vs.length / 2)]) /
+      2
+    );
+  }
+  if (op === "Product") return vs.reduce((a, b) => a * b, 1);
+  if (op === "Max") return vs.reduce((a, b) => Math.max(a, b));
+  if (op === "Min") return vs.reduce((a, b) => Math.min(a, b));
+  const sum = vs.reduce((a, b) => a + b, 0);
+  return op === "Average" ? sum / vs.length : sum;
+}
 export function summary(data, config, name, calculated = calculate(data)) {
-  const { source, row, column, value, op, end } = config;
+  const { source, row, column, op, end } = config;
+  const measures = pivotValues(config),
+    multi = measures.length > 1;
   const input = data.findIndex((s) => s.name === source);
   if (input < 0) throw Error("Source worksheet missing");
   const raw = calculated[input],
@@ -106,14 +133,21 @@ export function summary(data, config, name, calculated = calculate(data)) {
       col = column < 0 ? op : category(column, record[column]);
     if (!groups.has(key)) groups.set(key, new Map());
     const g = groups.get(key)!;
-    columns.add(col);
-    if (columns.size > 16383)
-      throw Error("Choose a field with at most 16383 column groups");
-    const v = record[value];
-    if (v == null || v === "" || (op !== "Count" && !Number.isFinite(+v)))
-      continue;
-    if (!g.has(col)) g.set(col, []);
-    g.get(col)!.push(+v);
+    for (const [index, measure] of measures.entries()) {
+      const field = multi ? String(index) : col;
+      columns.add(field);
+      if (columns.size > 16383 || columns.size * groups.size > 250000)
+        throw Error("Reduce pivot size with fewer groups");
+      const v = record[measure.value];
+      if (
+        v == null ||
+        v === "" ||
+        (measure.op !== "Count" && !Number.isFinite(+v))
+      )
+        continue;
+      if (!g.has(field)) g.set(field, []);
+      g.get(field)!.push(measure.op === "Count" ? 1 : +v);
+    }
   }
   if (!groups.size) throw Error("No data below the header");
   let out: any = { ...sheet(name), pivot: config };
@@ -128,24 +162,45 @@ export function summary(data, config, name, calculated = calculate(data)) {
       };
   }
   set(0, 0, data[input].cells[addr(row, config.bounds?.top ?? 0)] || "Group");
-  [...columns].forEach((c, i) => set(i + 1, 0, c));
+  if (multi) out.widths = [20];
+  [...columns].forEach((c, i) => {
+    const m = measures[i];
+    const caption = multi
+      ? m.op +
+        " of " +
+        (data[input].cells[addr(m.value, config.bounds?.top ?? 0)] ||
+          letter(m.value))
+      : c;
+    set(i + 1, 0, caption);
+    if (multi) out.widths.push(Math.max(18, Math.min(42, caption.length + 4)));
+  });
   const ordered = [...groups];
   const total = (g) =>
     [...g.values()].flat().reduce((a, b) => a + (op === "Count" ? 1 : b), 0);
   if (config.sort === "Label") ordered.sort((a, b) => a[0].localeCompare(b[0]));
-  if (config.sort === "Largest")
-    ordered.sort((a, b) => total(b[1]) - total(a[1]));
+  if (config.sort === "Largest") {
+    const scores = new Map(
+      ordered.map(([k, g]) => [
+        k,
+        multi ? (aggregate(op, g.get("0") ?? []) ?? -Infinity) : total(g),
+      ]),
+    );
+    ordered.sort(([a], [b]) => scores.get(b) - scores.get(a));
+  }
   if (columns.size * groups.size > 250000)
     throw Error("Reduce pivot size with fewer groups");
   const columnTotals = new Map<string, number>();
-  if (op === "% of column total")
+  if (multi || op === "% of column total")
     for (const [, g] of ordered)
       for (const [col, vs] of g)
         columnTotals.set(
           col,
           (columnTotals.get(col) || 0) + vs.reduce((a, b) => a + b, 0),
         );
-  const grand = ordered.reduce((v, [, g]) => v + total(g), 0);
+  const grand =
+    !multi && op === "% of grand total"
+      ? ordered.reduce((v, [, g]) => v + total(g), 0)
+      : 0;
   if (config.totals) {
     const sums = new Map<string, number[]>();
     for (const [, g] of groups)
@@ -159,46 +214,22 @@ export function summary(data, config, name, calculated = calculate(data)) {
     set(0, y + 1, label);
     const rowTotal = op === "% of row total" ? total(g) : 0;
     [...columns].forEach((c, i) => {
-      const vs = g.get(c) ?? [],
-        sum = vs.reduce((a, b) => a + b, 0);
-      const median = () => {
-        const sorted = [...vs].sort((a, b) => a - b);
-        return (
-          (sorted[Math.floor((vs.length - 1) / 2)] +
-            sorted[Math.floor(vs.length / 2)]) /
-          2
-        );
-      };
-      const result =
-        op === "Median" && vs.length
-          ? median()
-          : op === "Distinct numbers"
-            ? new Set(vs).size
-            : op === "Count"
-              ? vs.length
-              : !vs.length
-                ? null
-                : op === "Sum"
-                  ? sum
-                  : op === "Average"
-                    ? sum / vs.length
-                    : op === "Min"
-                      ? vs.reduce((a, b) => Math.min(a, b))
-                      : vs.reduce((a, b) => Math.max(a, b));
-      if (op === "Product") {
-        set(i + 1, y + 1, vs.length ? vs.reduce((a, b) => a * b, 1) : null);
-      } else if (
-        ["% of grand total", "% of column total", "% of row total"].includes(op)
-      ) {
+      const vs = g.get(c) ?? [];
+      const operation = multi ? measures[i].op : op;
+      if (operation.startsWith("%")) {
+        const sum = vs.reduce((a, b) => a + b, 0);
+        // Each measure has its own denominator. Never add unlike units.
         const base =
-          op === "% of grand total"
-            ? grand
-            : op === "% of row total"
-              ? rowTotal
+          operation === "% of row total"
+            ? multi
+              ? sum
+              : rowTotal
+            : !multi && operation === "% of grand total"
+              ? grand
               : columnTotals.get(c);
         (out.formats ??= {})[addr(i + 1, y + 1)] = "0.00%";
         set(i + 1, y + 1, base ? sum / base : null);
-      } else set(i + 1, y + 1, result);
+      } else set(i + 1, y + 1, aggregate(operation, vs));
     });
   });
   return out;
@@ -218,6 +249,7 @@ export function Analysis({
   const defaults = {
     row: 0,
     secondary: -1,
+    additional: [] as PivotValue[],
     period: "None",
     column: -1,
     value: 1,
@@ -232,6 +264,27 @@ export function Analysis({
   const header = form.bounds?.top ?? 0;
   const [slicing, filter] = useState(false);
   const inputSheet = s.pivot ? data.find((a) => a.name === s.pivot.source) : s;
+  const fieldOptions =
+    active &&
+    inputSheet &&
+    sheetColumns(inputSheet)
+      .filter(
+        (i) =>
+          !form.bounds || (i >= form.bounds.left && i <= form.bounds.right),
+      )
+      .map((i) => (
+        <option key={i} value={i}>
+          {letter(i)} · {inputSheet.cells[addr(i, header)]}
+        </option>
+      ));
+  function editValue(i: number, patch: Partial<PivotValue>) {
+    set({
+      ...form,
+      additional: form.additional.map((m, j) =>
+        i === j ? { ...m, ...patch } : m,
+      ),
+    });
+  }
   function copyPivot(view) {
     try {
       const source = data.find((a) => a.name === view.config.source);
@@ -386,23 +439,14 @@ export function Analysis({
               <label key={k}>
                 {k}
                 <select
+                  disabled={k === "column" && !!form.additional.length}
                   value={form[k]}
                   onChange={(e) => set({ ...form, [k]: +e.target.value })}
                 >
                   {(k === "column" || k === "secondary") && (
                     <option value="-1">None</option>
                   )}
-                  {sheetColumns(inputSheet)
-                    .filter(
-                      (i) =>
-                        !form.bounds ||
-                        (i >= form.bounds.left && i <= form.bounds.right),
-                    )
-                    .map((i) => (
-                      <option key={i} value={i}>
-                        {letter(i)} · {inputSheet.cells[addr(i, header)]}
-                      </option>
-                    ))}
+                  {fieldOptions}
                 </select>
               </label>
             ))}
@@ -417,6 +461,66 @@ export function Analysis({
                 ))}
               </select>
             </label>
+            {form.additional.length > 0 && (
+              <small>
+                Values appear side by side. Largest sorts by the first value.
+              </small>
+            )}
+            {form.additional.map((entry, i) => (
+              <div key={i} className="pivotMeasure">
+                <div>
+                  <strong>Value {i + 2}</strong>
+                  <button
+                    aria-label={"Remove value " + (i + 2)}
+                    onClick={() =>
+                      set({
+                        ...form,
+                        additional: form.additional.filter((_, j) => i !== j),
+                      })
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+                <select
+                  aria-label={"Field " + (i + 2)}
+                  value={entry.value}
+                  onChange={(e) => editValue(i, { value: +e.target.value })}
+                >
+                  {fieldOptions}
+                </select>
+                <select
+                  aria-label={"Operation " + (i + 2)}
+                  value={entry.op}
+                  onChange={(e) => editValue(i, { op: e.target.value })}
+                >
+                  {operations.map((o) => (
+                    <option key={o}>{o}</option>
+                  ))}
+                </select>
+              </div>
+            ))}
+            {form.column >= 0 && (
+              <small>Set Column to None to add more values.</small>
+            )}
+            {form.additional.length < 7 && form.column < 0 && (
+              <button
+                className="chosen"
+                onClick={() => {
+                  const used = [form, ...form.additional];
+                  const op = operations.find(
+                    (o) =>
+                      !used.some((m) => m.value === form.value && m.op === o),
+                  );
+                  set({
+                    ...form,
+                    additional: [...form.additional, { value: form.value, op }],
+                  });
+                }}
+              >
+                Add value
+              </button>
+            )}
             <label>
               Group dates
               <select
@@ -431,6 +535,11 @@ export function Analysis({
             <label>
               Order
               <select
+                title={
+                  form.additional.length
+                    ? "Largest sorts by the first value"
+                    : undefined
+                }
                 value={form.sort}
                 onChange={(e) => set({ ...form, sort: e.target.value })}
               >
