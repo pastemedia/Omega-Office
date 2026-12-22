@@ -432,7 +432,7 @@ function App() {
       notice(String(e));
     }
   };
-  async function send(ext, withReports = false) {
+  async function send(ext, withReports: boolean | "pivots" = false) {
     menu(false);
     if (p?.type === 0 && ["docx", "odt", "rtf", "epub"].includes(ext)) {
       const risks = [...(p.data.warnings || [])];
@@ -1021,6 +1021,14 @@ function App() {
                       Power Pivot copy
                     </button>
                   )}
+                  {p.type === 1 && p.data.some((s) => s.pivot) && (
+                    <button
+                      title="Add native PivotTable sheets and source caches alongside the Omega summaries"
+                      onClick={() => send("xlsx", "pivots")}
+                    >
+                      XLSX + native PivotTables
+                    </button>
+                  )}
                   {p.type === 1 && p.data.some((s) => s.modelReport || s.pivot) && (
                     <button
                       title="Include editable Omega pivots, measures, filters and source references"
@@ -1110,7 +1118,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.120 · GPL v3 or later</p>
+            <p>Omega Office 0.121 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>

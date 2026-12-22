@@ -1,4 +1,4 @@
-# Omega Office 0.120.0
+# Omega Office 0.121.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,15 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Export native PivotTables in 0.121
+
+In Sheets, refresh your Omega summaries and choose **Export → XLSX + native PivotTables**. This creates an additional sheet for each pivot with an Excel PivotTable, worksheet source reference and cached records. The new views use current source values. Original tabs stay in place so existing formulas still point to the same cells. The export also includes Omega report settings.
+
+- Use unique text headings starting at A1, one text row field, an optional separate text column field and one numeric value field. Choose Sum, Average, Count, Min, Max or Product.
+- For date groups, secondary fields or active slicers, use **XLSX with Omega reports**. The native export stops if a pivot is unsupported. Clearing slicers includes previously excluded records.
+- The cache includes all columns under the headings, including unused fields. Review the source before sharing. Limits are 100 columns per source, 250,000 combined source cells and 8 million characters of data across caches.
+- Sheets opens native PivotTable sheets as saved cells. Edit the original Omega summary to change its settings. Export from the original project to avoid adding another set of static copies. These are worksheet pivots and do not create a Power Pivot data model.
 
 ## Reopen and edit pivot summaries in 0.120
 

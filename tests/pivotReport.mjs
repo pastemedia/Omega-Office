@@ -96,8 +96,54 @@ export async function pivotReport(p, dir, native = false) {
   await click("Pivot table");
   assert.equal(await field("Calculate").inputValue(), "Sum");
   assert.equal(await field("column").inputValue(), "-1");
-  await click("Cancel");
+  await click("Create pivot");
+  await click("Export");
+  await click("XLSX + native PivotTables");
+  await p
+    .getByText(/Clear slicers before creating native/)
+    .first()
+    .waitFor();
+  await tab("Pivot 1");
+  await click("Slicers");
+  await p.locator(".dialog.queryBox").getByText("Clear all").click();
+  await click("Apply slicers");
+  const nativeZip = await save("XLSX + native PivotTables", "Native-Orders");
+  const part = (path) => nativeZip.file("xl/" + path).async("string");
+  const book = await part("workbook.xml");
+  assert.match(
+    book,
+    /<pivotCaches><pivotCache cacheId="1".*<pivotCache cacheId="2"/,
+  );
+  for (const id of [1, 2]) {
+    assert.match(
+      await part("worksheets/_rels/sheet" + (3 + id) + ".xml.rels"),
+      new RegExp("pivotTables/pivotTable" + id + ".xml"),
+    );
+    assert.match(
+      await part("pivotCache/pivotCacheDefinition" + id + ".xml"),
+      /ref="A1:D7" sheet="Orders"/,
+    );
+    const records = await part("pivotCache/pivotCacheRecords" + id + ".xml");
+    assert.equal(records.match(/<r>/g).length, 6);
+    assert.match(records, /<n v="600"/);
+    const table = await part("pivotTables/pivotTable" + id + ".xml");
+    assert.match(table, id === 1 ? /subtotal="average"/ : /subtotal="sum"/);
+  }
   await home();
+  await open("Native-Orders.xlsx");
+  await tab("Excel Pivot 1");
+  await p.getByText(/Native PivotTables open as saved cells/).first().waitFor();
+  assert.equal(await label("B3").inputValue(), "350");
+  assert.equal(await label("C3").inputValue(), "550");
+  await tab("Excel Pivot 2");
+  assert.equal(await label("B4").inputValue(), "2550");
+  await tab("Pivot 1");
+  await click("Refresh pivot");
+  assert.equal(await label("C2").inputValue(), "550");
+  await home();
+  console.log(
+    "Two native PivotTables, cached values, slicer guard and XLSX reopen passed",
+  );
   zip.file("customXml/item1.xml", xml.replace('"column":2', '"column":16384'));
   fs.writeFileSync(
     path.join(dir, "InvalidPivot.xlsx"),

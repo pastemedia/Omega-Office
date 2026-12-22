@@ -53,11 +53,11 @@ export function display(v, fmt) {
     return v.toLocaleString("en-US", { style: "currency", currency: "USD" });
   return v;
 }
-export function summary(data, config, name) {
+export function summary(data, config, name, calculated = calculate(data)) {
   const { source, row, column, value, op, end } = config;
   const input = data.findIndex((s) => s.name === source);
   if (input < 0) throw Error("Source worksheet missing");
-  const raw = calculate(data)[input],
+  const raw = calculated[input],
     rows = Object.keys(raw)
       .filter((k) => +k > 0 && +k < end)
       .map((k) => raw[+k]);

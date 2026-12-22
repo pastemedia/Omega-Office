@@ -126,6 +126,7 @@ export async function workbook(
   arrays = [],
   withReports = false,
   functions: { name: string; formula: string; localSheetId?: number }[] = [],
+  pivots: import("./nativePivots").PivotParts[] = [],
 ) {
   const totals = new Map<string, ReturnType<typeof totalColumns>>();
   for (const sheet of sheets)
@@ -431,6 +432,8 @@ export async function workbook(
       drawing.replace(/(<xdr:oneCellAnchor\b[^>]*?) editAs="[^"]*"/g, "$1"),
     );
   }
+  if (pivots.length)
+    types = await (await import("./nativePivots")).writePivots(z, pivots, types);
   z.file("[Content_Types].xml", types);
   return z.generateAsync({ type: "blob", compression: "DEFLATE" });
 }
@@ -527,6 +530,7 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
   const structure = attrs(tags(book, "workbookProtection")[0]),
     filters = new Map(),
     protections = new Map();
+  const nativePivots = new Set<string>();
   const sheets = tags(book, "sheet");
   const rels = tags(await parse("xl/_rels/workbook.xml.rels"), "Relationship");
   for (const sheet of sheets) {
@@ -572,6 +576,7 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
     let rewrite = false;
     for (const rel of tags(xml, "Relationship")) {
       const type = rel.getAttribute("Type")?.split("/").pop();
+      if (type === "pivotTable") nativePivots.add(sheet.getAttribute("name"));
       if (type === "drawing" && rel.getAttribute("TargetMode") !== "External") {
         const part =
           "xl/drawings/" + rel.getAttribute("Target")?.split("/").pop();
@@ -650,6 +655,7 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
     protections,
     filters,
     descriptions,
+    nativePivots,
     reportData: await readReports(zip, rels, sheets),
     embeddedModel: Object.keys(zip.files).some((p) =>
       /^xl\/model\/[^/]+\.data$/i.test(p),

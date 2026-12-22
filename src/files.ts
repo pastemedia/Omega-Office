@@ -621,6 +621,10 @@ export async function openFile(file: File, retainModel?: (original:File)=>void) 
             (bytes.byteLength <= 64000000
               ? "For value edits use Export → Power Pivot copy while the original tab is open, or Edit a copy on the original file."
               : "The original exceeds the 64 MB limit for model-preserving copies.");
+        if (normalized.nativePivots.has(ws.name))
+          s.warning =
+            (s.warning ? s.warning + " " : "") +
+            "Native PivotTables open as saved cells. Keep the original workbook for refresh. Standard XLSX export omits native pivot settings.";
         const config = normalized.reportData.reports.get(ws.name);
         if (config) Object.assign(s, config);
         if (!i && normalized.reportData.skipped)
@@ -1821,7 +1825,7 @@ export async function output(
   p: any,
   ext: string,
   index = 0,
-  withReports = false,
+  withReports: boolean | "pivots" = false,
 ) {
   let d = p.data,
     b: Blob;
@@ -2062,12 +2066,15 @@ export async function output(
         };
       }
     });
+    const pivots = withReports === "pivots"
+      ? (await import("./nativePivots")).preparePivots(wb, d, values)
+      : [];
     b = await workbook(
       await wb.xlsx.writeBuffer(),
       d,
       values,
       arrays,
-      withReports,
+      !!withReports,
       [
         ...workbookFunctions(d).map((f) => ({
           name: f.name,
@@ -2081,6 +2088,7 @@ export async function output(
           })),
         ),
       ],
+      pivots,
     );
   } else if (ext === "png")
     b = await (await fetch(await renderSlide(d[index]))).blob();
