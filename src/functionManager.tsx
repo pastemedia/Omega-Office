@@ -8,14 +8,19 @@ import {
 } from "./workbookFunctions";
 import { protectedBook, protectedSheet } from "./sheetProtection";
 
-export function FunctionManager({ data, update }) {
-  const list = workbookFunctions(data);
+export function FunctionManager({ data, update, idx }) {
+  const [local, setLocal] = useState(false);
+  const list = local
+    ? (data[idx].localFunctions ?? [])
+    : workbookFunctions(data);
   const [editing, select] = useState("");
   const [name, rename] = useState("");
   const [text, write] = useState("");
   const [error, warn] = useState("");
   const [confirm, ask] = useState(false);
-  const owner = data.find((s) => s.functions?.length) ?? data[0];
+  const owner = local
+    ? data[idx]
+    : (data.find((s) => s.functions?.length) ?? data[0]);
   const locked = protectedBook(data) || protectedSheet(owner);
   function load(item?) {
     select(item?.name ?? "");
@@ -25,7 +30,13 @@ export function FunctionManager({ data, update }) {
     ask(false);
   }
   function commit(functions) {
-    update(data.map((s) => (s === owner ? { ...owner, functions } : s)));
+    update(
+      data.map((s) =>
+        s === owner
+          ? { ...owner, [local ? "localFunctions" : "functions"]: functions }
+          : s,
+      ),
+    );
     load();
   }
   function save() {
@@ -55,12 +66,26 @@ export function FunctionManager({ data, update }) {
     const next = editing
       ? list.map((f) => (f.name === editing ? item : f))
       : [...list, item];
+    if (
+      !editing &&
+      data.reduce(
+        (sum, s) =>
+          sum + (s.functions?.length ?? 0) + (s.localFunctions?.length ?? 0),
+        0,
+      ) >= 4096
+    )
+      return warn("This workbook has reached the limit of 4,096 functions.");
     if (!validFunctions(next))
       return warn(
-        "Use =LAMBDA(parameters, calculation) with up to 8,192 characters and 256 functions per workbook.",
+        "Use =LAMBDA(parameters, calculation) with up to 8,192 characters and 256 functions per scope.",
       );
     try {
-      localFormula(formula, "write", functionLookup(data), true);
+      localFormula(
+        formula,
+        "write",
+        functionLookup(data, local ? idx : -1),
+        true,
+      );
       const parser = createEngine(data);
       try {
         if (!parser.validateFormula(formula)) throw Error("Invalid formula");
@@ -77,6 +102,26 @@ export function FunctionManager({ data, update }) {
   return (
     <section className="functionManager">
       <h3>Workbook functions</h3>
+      <label>
+        Scope
+        <select
+          aria-label="Function scope"
+          value={local ? "sheet" : "workbook"}
+          onChange={(e) => {
+            load();
+            setLocal(e.target.value === "sheet");
+          }}
+        >
+          <option value="workbook">Workbook</option>
+          <option value="sheet">Worksheet · {data[idx].name}</option>
+        </select>
+      </label>
+      {local && (
+        <small>
+          A worksheet function takes precedence here when the workbook uses the
+          same name.
+        </small>
+      )}
       {list.length > 0 && (
         <label>
           Manage function
@@ -117,8 +162,12 @@ export function FunctionManager({ data, update }) {
         />
       </label>
       <small>
-        Use ={name.trim() || "LineTotal"}(A1,B1) on any sheet for a two-argument
-        function.
+        {local
+          ? "Call from another sheet with ='" +
+            owner.name.replaceAll("'", "''") +
+            "'!"
+          : "Call on any sheet with ="}
+        {name.trim() || "LineTotal"}(A1,B1) for two arguments.
       </small>
       {error && <p role="alert">{error}</p>}
       {locked ? (
@@ -127,7 +176,7 @@ export function FunctionManager({ data, update }) {
         </small>
       ) : confirm ? (
         <>
-          <p>Deleting {name} will break formulas that call it.</p>
+          <p>Deleting {name} may change or break formulas that call it.</p>
           <div className="row">
             <button onClick={() => ask(false)}>Cancel</button>
             <button

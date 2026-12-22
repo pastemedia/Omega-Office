@@ -1,4 +1,4 @@
-# Omega Office 0.104.0
+# Omega Office 0.105.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,13 +27,21 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Worksheet functions in Omega Office 0.105
+
+In **Sheets → Formulas → Workbook functions**, choose **Workbook** or **Worksheet** in the Scope list. A worksheet definition takes precedence on that tab. A workbook function continues to use its workbook definitions when called from another scope. Deleting a worksheet override restores the workbook definition for unqualified calls.
+
+For example, define `TierPrice` as `=LAMBDA(n,n*2)` for the workbook and `=LAMBDA(n,n*4)` for a sheet named Special rates. With 20 in A1, `=TierPrice(A1)` returns 40 on Orders and 80 on Special rates. Use `='Special rates'!TierPrice(A1)` to select the local function from Orders. You can also use `=MAP(A1:A2,'Special rates'!TierPrice)`.
+
+XLSX export writes each local name against the current tab order. Renaming a sheet updates explicit references in formulas and definitions. Keep cell references inside definitions explicitly qualified when they must use a fixed sheet. Pass caller-specific values as arguments. Each scope supports up to 256 functions with a total import and editor limit of 4,096 functions.
+
 ## Workbook functions in Omega Office 0.104
 
 Open **Sheets → Formulas → Workbook functions**. Enter `LineTotal` as the name and `=LAMBDA(qty,rate,qty*rate)` as the definition. Choose **Add function**. On any worksheet, `=LineTotal(10,4)` returns 40. To price multiple lines at once, enter `=MAP(A1:A5,B1:B5,LineTotal)` with room below for the results.
 
 Use **Manage function** to update a definition or confirm deletion. Changes recalculate callers across sheets. Deleting a function breaks cells that call it. Save as XLSX to retain workbook-level LAMBDA names alongside named ranges. For fixed references use an explicit worksheet and absolute address, such as `Rates!$A$1`. Rename worksheet updates explicit sheet references in definitions. Check references after moving, inserting or deleting rows and columns.
 
-This release supports up to 256 workbook functions of up to 8,192 characters each. Worksheet-local functions and oversized definitions are omitted with an import warning. Recursive calls and optional parameters are unsupported. These functions use the offline formula evaluator and do not run VBA.
+This release supports up to 256 workbook functions of up to 8,192 characters each. Invalid or oversized definitions can be omitted with an import warning. Recursive calls and optional parameters are unsupported. These functions use the offline formula evaluator and do not run VBA.
 
 ## Array formulas in Omega Office 0.103
 

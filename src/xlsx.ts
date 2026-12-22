@@ -125,7 +125,7 @@ export async function workbook(
   values,
   arrays = [],
   withReports = false,
-  functions: { name: string; formula: string }[] = [],
+  functions: { name: string; formula: string; localSheetId?: number }[] = [],
 ) {
   const totals = new Map<string, ReturnType<typeof totalColumns>>();
   for (const sheet of sheets)
@@ -217,6 +217,8 @@ export async function workbook(
     for (const f of functions) {
       const node = doc.createElementNS(root.namespaceURI, "definedName");
       node.setAttribute("name", f.name);
+      if (f.localSheetId != null)
+        node.setAttribute("localSheetId", String(f.localSheetId));
       node.textContent = f.formula;
       names.appendChild(node);
     }
@@ -494,18 +496,22 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
   // first to avoid losing them or creating bogus ranges from their bodies.
   const functions = [];
   let skippedFunctions = false;
+  const orderedSheets = tags(book, "sheet");
   for (const node of tags(book, "definedName")) {
     const formula = node.textContent.trim().replace(/^=/, "");
     if (!/^(?:_xlfn\.)?LAMBDA\s*\(/i.test(formula)) continue;
     const name = node.getAttribute("name");
+    const id = node.getAttribute("localSheetId");
+    const sheet =
+      id == null ? undefined : orderedSheets[Number(id)]?.getAttribute("name");
     if (
-      node.hasAttribute("localSheetId") ||
+      (id != null && (!/^\d+$/.test(id) || !sheet)) ||
       !name ||
-      functions.length >= 256 ||
+      functions.length >= 4096 ||
       formula.length > 8191
     )
       skippedFunctions = true;
-    else functions.push({ name, formula });
+    else functions.push({ name, formula, sheet });
     node.remove();
     changed = true;
   }

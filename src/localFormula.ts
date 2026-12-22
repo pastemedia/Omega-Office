@@ -1,5 +1,6 @@
 // Bind Excel local names before passing ordinary formulas to HyperFormula.
 // The project keeps the editable expression. Never substitute cell contents.
+import { qualifiedName } from "./workbookFunctions";
 import { helpers } from "./arrayHelpers";
 import { column } from "./coordinates";
 type Binding = string | { open: number; scope: Scope; prefix: string };
@@ -25,10 +26,12 @@ export function localFormula(
   mode: "calculate" | "write" | "read" = "calculate",
   functions?: ReadonlyMap<string, string>,
   strict = false,
+  locals?: ReadonlyMap<string, Map<string, string>>,
+  current = "",
 ) {
   if (
     typeof source !== "string" ||
-    (!functions?.size && !localCall.test(source))
+    (!functions?.size && !locals?.size && !localCall.test(source))
   )
     return source;
   const calc = mode === "calculate";
@@ -41,28 +44,75 @@ export function localFormula(
   const end = new Map<number, number>(),
     commas = new Map<number, number[]>(),
     stack: number[] = [];
-  const skip = (i: number) => (/^\s+$/.test(tokens[i]) ? i + 1 : i);
+  const skip = (i: number) => {
+    // Qualified function tokens leave two empty positions before the name.
+    while (i < tokens.length && !tokens[i].trim()) i++;
+    return i;
+  };
   const fail = (): never => {
     throw Error("Unsupported local expression");
   };
   try {
     // Append only referenced definitions, once per name, including forward
     // references. Separate token intervals keep definitions out of cell text.
-    if (functions?.size) {
+    if (functions?.size || locals?.size) {
       let total = source.length;
-      for (let i = 0; i < tokens.length; i++) {
-        const name = tokens[i].toUpperCase(),
-          formula = functions.get(name);
-        if (!formula || global.has(name)) continue;
-        if ((total += formula.length) > 65536) fail();
-        const parts = formula.slice(1).trim().match(lexical) ?? [];
-        const offset = tokens.length;
-        tokens.push(...parts);
-        const open = skip(offset + 1);
-        if (tokens[offset].toUpperCase() !== "LAMBDA" || tokens[open] !== "(")
-          fail();
-        global.set(name, { open, scope: global, prefix: tokens[i] });
-        ends.set(open, tokens.length - 1);
+      // Each definition captures the scope where it was declared. A local
+      // override at the call site must not alter a workbook function's body.
+      const environments = new Map<string, Scope>([[current, global]]);
+      const intervals = [{ start: 0, stop: sourceEnd, sheet: current }];
+      const compiled = new Map<string, Binding>();
+      for (const { start, stop, sheet } of intervals) {
+        const scope = environments.get(sheet)!;
+        for (let i = start; i < stop; i++) {
+          const qualified =
+            calc &&
+            i + 2 < stop &&
+            tokens[i + 1] === "!" &&
+            tokens[i - 1] !== "]";
+          const target = qualified ? qualifiedName(tokens[i]) : sheet;
+          const key = tokens[qualified ? i + 2 : i].toUpperCase();
+          const local = locals?.get(target)?.get(key);
+          const formula =
+            local ?? (!qualified ? functions?.get(key) : undefined);
+          if (!formula) continue;
+          const owner = local ? target : "";
+          const id = owner + "!" + key;
+          let name = key;
+          if (qualified) {
+            name = "@" + id;
+            tokens[i] = "";
+            tokens[i + 1] = "";
+            tokens[i + 2] = name;
+            i += 2;
+          }
+          if (scope.has(name)) continue;
+          if (!compiled.has(id)) {
+            if ((total += formula.length) > 65536) fail();
+            const parts = formula.slice(1).trim().match(lexical) ?? [];
+            const offset = tokens.length;
+            tokens.push(...parts);
+            const open = skip(offset + 1);
+            if (
+              tokens[offset].toUpperCase() !== "LAMBDA" ||
+              tokens[open] !== "("
+            )
+              fail();
+            if (!environments.has(owner)) environments.set(owner, new Map());
+            compiled.set(id, {
+              open,
+              scope: environments.get(owner),
+              prefix: tokens[i],
+            });
+            ends.set(open, tokens.length - 1);
+            intervals.push({
+              start: offset,
+              stop: tokens.length,
+              sheet: owner,
+            });
+          }
+          scope.set(name, compiled.get(id));
+        }
       }
       if (!global.size && !localCall.test(source)) return source;
     }

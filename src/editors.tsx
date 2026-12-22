@@ -32,7 +32,7 @@ import {
 import { Diagram, Timing, animateItem, AnimationPane } from "./diagram";
 import { WorkbookFind } from "./checks";
 import { Search as FindCells } from "lucide-react";
-import { workbookFunctions } from "./workbookFunctions";
+import { functionLookup } from "./workbookFunctions";
 import { editedCells, calculator, formulaNames } from "./engine";
 import { region, extend, each, editing, keyAt } from "./workbookTools";
 import { SheetRibbon } from "./sheetRibbon";
@@ -1460,10 +1460,7 @@ export function Sheets({
           />
           {suggest && query && (
             <div className="formulaSuggest">
-              {[
-                ...workbookFunctions(data).map((f) => f.name.toUpperCase()),
-                ...formulaNames,
-              ]
+              {[...functionLookup(data, idx).keys(), ...formulaNames]
                 .filter((n) => n.startsWith(query))
                 .slice(0, 7)
                 .map((n) => (

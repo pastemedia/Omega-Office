@@ -42,6 +42,8 @@ import { themeWriter } from "./themeExport";
 import {
   validFunctions,
   workbookFunctions,
+  functionScopes,
+  isFunctionArray,
   functionLookup,
 } from "./workbookFunctions";
 import { localFormula } from "./localFormula";
@@ -511,16 +513,26 @@ export async function openFile(file: File) {
     const charts = await chartsOf(bytes);
     const normalized = await normalizeNotes(bytes);
     await wb.xlsx.load(normalized.bytes);
-    const functions = [];
+    const functions = [],
+      locals = new Map<string, any[]>();
     for (const f of normalized.functions) {
       const item = {
         name: f.name,
         formula: "=" + excelFormula(f.formula, false),
       };
-      if (validFunctions([...functions, item])) functions.push(item);
-      else normalized.skippedFunctions = true;
+      const target = f.sheet ? (locals.get(f.sheet) ?? []) : functions;
+      if (validFunctions([...target, item])) {
+        target.push(item);
+        if (f.sheet) locals.set(f.sheet, target);
+      } else normalized.skippedFunctions = true;
     }
-    const functionNames = new Set(functions.map((f) => f.name.toUpperCase()));
+    const scopes = functionScopes(
+      wb.worksheets.map((ws, i) => ({
+        name: ws.name,
+        functions: i ? undefined : functions,
+        localFunctions: locals.get(ws.name),
+      })),
+    );
     if (!wb.worksheets.length) throw Error("Empty workbook");
     return project(
       1,
@@ -549,10 +561,11 @@ export async function openFile(file: File) {
             (s.warning ? s.warning + " " : "") +
             "Some custom workbook data could not be restored. Check report settings before saving.";
         if (!i && functions.length) s.functions = functions;
+        if (locals.has(ws.name)) s.localFunctions = locals.get(ws.name);
         if (!i && normalized.skippedFunctions)
           s.warning =
             (s.warning ? s.warning + " " : "") +
-            "Some sheet-local, invalid or oversized functions were omitted.";
+            "Some invalid or oversized functions were omitted.";
         s.names = {};
         for (const { name, ranges } of wb.definedNames.model) {
           if (ranges.length !== 1 || name.startsWith("_xlnm.")) continue;
@@ -676,9 +689,7 @@ export async function openFile(file: File) {
               f?.shareType === "array" &&
               f.ref &&
               (arrayFormula.test(s.cells[c.address]) ||
-                functionNames.has(
-                  /^=([^(]+)\(/.exec(s.cells[c.address])?.[1]?.toUpperCase(),
-                ))
+                isFunctionArray(s.cells[c.address], scopes, ws.name))
             ) {
               const r = rectangle(f.ref.replaceAll("$", ""));
               if (r?.size <= 100000 && r.a === c.address)
@@ -1717,6 +1728,9 @@ export async function output(
   else if (ext === "csv") b = csv(d[index]);
   else if (ext === "xlsx") {
     const functions = functionLookup(d);
+    const perSheet = d.map((s, i) =>
+      s.localFunctions?.length ? functionLookup(d, i) : functions,
+    );
     const Excel = (await import("exceljs")).default;
     let wb = new Excel.Workbook(),
       arrays = [],
@@ -1828,7 +1842,7 @@ export async function output(
         c.value =
           String(v).startsWith("=") && s.formats?.[key] !== "@"
             ? {
-                formula: excelFormula(v.slice(1), true, functions),
+                formula: excelFormula(v.slice(1), true, perSheet[i]),
                 ...(arrays[i]?.[key]
                   ? { ref: arrays[i][key], shareType: "array" as const }
                   : {}),
@@ -1947,10 +1961,19 @@ export async function output(
       values,
       arrays,
       withReports,
-      workbookFunctions(d).map((f) => ({
-        name: f.name,
-        formula: excelFormula(f.formula.slice(1), true, functions),
-      })),
+      [
+        ...workbookFunctions(d).map((f) => ({
+          name: f.name,
+          formula: excelFormula(f.formula.slice(1), true, functions),
+        })),
+        ...d.flatMap((s, i) =>
+          (s.localFunctions ?? []).map((f) => ({
+            name: f.name,
+            formula: excelFormula(f.formula.slice(1), true, perSheet[i]),
+            localSheetId: i,
+          })),
+        ),
+      ],
     );
   } else if (ext === "png")
     b = await (await fetch(await renderSlide(d[index]))).blob();

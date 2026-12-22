@@ -4,7 +4,7 @@ import { PictureInsert, ArrangePictures } from "./sheetPictures";
 import { SparkTools } from "./sparklines";
 import { AuditButtons } from "./sheetAudit";
 import { addChart } from "./sheetDesk";
-import { workbookFunctions } from "./workbookFunctions";
+import { functionLookup } from "./workbookFunctions";
 import { formulaNames } from "./engine";
 import {
   ChartLine,
@@ -945,8 +945,8 @@ export function SheetRibbon(p) {
                         Object.keys(a.names || {}).map((k) => k.toLowerCase()),
                       ),
                     );
-                  for (const fn of workbookFunctions(data))
-                    existing.add(fn.name.toLowerCase());
+                  for (const fn of functionLookup(data, idx).keys())
+                    existing.add(fn.toLowerCase());
                   for (let i = r.x; i <= r.right; i++) {
                     const header = String(values[r.y]?.[i] ?? "")
                       .trim()

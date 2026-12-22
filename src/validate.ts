@@ -193,6 +193,7 @@ export function validate(p) {
     );
     valid(d.filter((s) => s.functions?.length).length <= 1);
     for (const s of d) {
+      if (s.localFunctions != null) valid(validFunctions(s.localFunctions));
       if (s.functions != null) valid(validFunctions(s.functions));
       valid(
         s.name &&

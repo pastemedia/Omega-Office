@@ -152,18 +152,19 @@ export function changeStructure(data, idx, action, cell, name = "") {
       const out = { ...a };
       if (action === "Rename") {
         if (i === idx) out.name = name;
-        if (a.functions) {
-          const functions = a.functions.map((f) => ({
-            ...f,
-            formula: renameInDefinition(f.formula, s.name, name),
-          }));
-          if (functions.some((f) => f.formula.length > 8192))
-            throw Error(
-              "The new sheet name would exceed the function length limit",
-            );
-          if (functions.some((f, j) => f.formula !== a.functions[j].formula))
-            out.functions = functions;
-        }
+        for (const field of ["functions", "localFunctions"])
+          if (a[field]) {
+            const functions = a[field].map((f) => ({
+              ...f,
+              formula: renameInDefinition(f.formula, s.name, name),
+            }));
+            if (functions.some((f) => f.formula.length > 8192))
+              throw Error(
+                "The new sheet name would exceed the function length limit",
+              );
+            if (functions.some((f, j) => f.formula !== a[field][j].formula))
+              out[field] = functions;
+          }
         if (
           [a.modelReport?.source, a.modelReport?.secondary].includes(s.name) ||
           (a.modelReport?.related === s.name &&
@@ -208,11 +209,13 @@ export function changeStructure(data, idx, action, cell, name = "") {
             typeof v === "string" &&
             v.startsWith("=") &&
             a.formats?.[k] !== "@"
-              ? (h.getCellFormula({
-                  sheet: i,
-                  row: rowNum(key) - 1,
-                  col: column(key),
-                }) ?? v)
+              ? action === "Rename"
+                ? renameInDefinition(v, s.name, name)
+                : (h.getCellFormula({
+                    sheet: i,
+                    row: rowNum(key) - 1,
+                    col: column(key),
+                  }) ?? v)
               : v;
         }
         out[field] = dest;

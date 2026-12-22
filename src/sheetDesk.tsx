@@ -1,5 +1,5 @@
 import { FunctionManager } from "./functionManager";
-import { workbookFunctions } from "./workbookFunctions";
+import { functionLookup } from "./workbookFunctions";
 import { totalColumns, totalFunctions, totalsPatch } from "./tableTotals";
 import { Macros } from "./macros";
 import { Model } from "./dataModel";
@@ -506,9 +506,7 @@ export function Desk({
             if (
               !/^[A-Za-z_][A-Za-z_0-9]{0,120}$/.test(n) ||
               /^[a-z]{1,3}\d+$|^(TRUE|FALSE)$/i.test(n) ||
-              workbookFunctions(data).some(
-                (f) => f.name.toUpperCase() === n.toUpperCase(),
-              ) ||
+              functionLookup(data, idx).has(n.toUpperCase()) ||
               data.some((a) =>
                 Object.keys(a.names || {}).some(
                   (k) => k.toLowerCase() === n.toLowerCase(),
@@ -526,14 +524,11 @@ export function Desk({
               change({ names });
             }),
           )}
-          <FunctionManager data={data} update={update} />
+          <FunctionManager key={s.name} idx={idx} data={data} update={update} />
           <h3>Function browser</h3>
           {input("Search functions", func, fn)}
           <div className="functionList">
-            {[
-              ...workbookFunctions(data).map((f) => f.name.toUpperCase()),
-              ...formulaNames,
-            ]
+            {[...functionLookup(data, idx).keys(), ...formulaNames]
               .filter((f) => f.includes(func.toUpperCase()))
               .slice(0, 50)
               .map((f) =>
