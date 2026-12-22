@@ -1,3 +1,4 @@
+import { LibraryBackup } from "./backupDialog";
 import { starters } from "./templates";
 import { TemplateDialog } from "./templateDialog";
 import { checkpoint, useLocalSaves } from "./localSaves";
@@ -701,6 +702,11 @@ function App() {
             </button>
           ))}
           <div style={{ flex: 1 }} />
+          <LibraryBackup docs={docs} personal={personal} notice={notice} commit={copies=>{
+            setDocs(old=>[...copies.filter(d=>!d.reusable),...old]);
+            setPersonal(old=>[...copies.filter(d=>d.reusable),...old]);
+            go("Recent");
+          }} />
           <PdfPages notice={notice} />
           <ImportModel open={open} notice={notice} />
           {(window as any).office?.officeOriginal && (
@@ -1118,7 +1124,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.133 · GPL v3 or later</p>
+            <p>Omega Office 0.134 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>

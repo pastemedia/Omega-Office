@@ -437,3 +437,20 @@ export function decoration(s) {
     },
   ].filter(Boolean);
 }
+
+// A restore must commit both stores or neither. Use add so even a key
+// collision cannot replace an existing project or checkpoint.
+export async function restoreLibrary(projects:any[], history:any[]) {
+  const tx = (await db).transaction(["projects","recovery"], "readwrite", {durability:"strict"});
+  return new Promise<void>((resolve,reject)=>{
+    tx.oncomplete=()=>resolve();
+    tx.onabort=()=>reject(Error("Restore failed. Check available storage. No copies were added."));
+    try {
+      for(const item of projects)tx.objectStore("projects").add(item);
+      for(const item of history)tx.objectStore("recovery").add(item);
+    } catch {
+      // An earlier request may already have aborted the transaction.
+      try { tx.abort(); } catch { /* onabort reports the failure */ }
+    }
+  });
+}

@@ -1,0 +1,78 @@
+dialog.backupDialog {
+  margin: auto;
+  border: none;
+  color: inherit;
+  width: min(570px, 96vw);
+  max-height: 92vh;
+  overflow: auto;
+}
+.backupDialog::backdrop {
+  background: #0b142860;
+}
+.backupDialog fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.backupDialog header,
+.backupDialog footer,
+.backupDialog label,
+.backupActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.backupDialog h2,
+.backupDialog footer span,
+.backupDialog .backupActions button:first-child {
+  margin: 0 auto 0 0;
+}
+.backupDialog p {
+  line-height: 1.45;
+  margin: 14px 0;
+}
+.backupDialog .backupItems {
+  margin: 12px 0;
+  overflow: auto;
+  max-height: 34vh;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.backupDialog .backupItems label {
+  padding: 9px 12px;
+  cursor: pointer;
+}
+.backupItems label + label {
+  border-top: 1px solid var(--line);
+}
+.backupItems label:hover {
+  background: #3984ff12;
+}
+.backupItems span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.backupDialog small {
+  display: block;
+  color: var(--sub);
+  margin-top: 4px;
+  line-height: 1.45;
+}
+.backupDialog footer {
+  margin-top: 16px;
+}
+.backupDialog [role="alert"] {
+  font-weight: 600;
+  color: var(--text);
+  border-left: 3px solid #ed812b;
+  padding-left: 10px;
+}
+.backupDialog input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.backupDialog .backupActions {
+  flex-wrap: wrap;
+  gap: 4px;
+}

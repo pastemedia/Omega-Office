@@ -1,4 +1,4 @@
-# Omega Office 0.133.0
+# Omega Office 0.134.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,12 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Library backups 0.134
+
+Save your work, then choose **Home → Backup & restore**. Select projects and personal templates, optionally include version history and save the .omegabackup file to a separate drive. Choose **Open backup to restore** to preview the contents and restore selected copies. Existing projects stay in place even if you restore the same backup twice.
+
+Each file can hold up to 128 MiB. Backups are unencrypted. A checksum detects accidental damage. Only restore files you trust. Keep original Office files and app settings separately. See the [recovery drill and 15-area review](docs/Progress-0.134.md).
 
 ## Morph in Slides 0.133
 

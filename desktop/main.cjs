@@ -131,7 +131,7 @@ app.on("window-all-closed", () => app.quit());
 async function choose(name) {
   const ext = name.split(".").pop().toLowerCase();
   if (
-    !/^(docx|docm|xlsm|odt|rtf|epub|ods|xlsx|pptx|pptm|pdf|txt|png|csv|omega|zip|mp4)$/.test(
+    !/^(docx|docm|xlsm|odt|rtf|epub|ods|xlsx|pptx|pptm|pdf|txt|png|csv|omega|omegabackup|zip|mp4)$/.test(
       ext,
     )
   )

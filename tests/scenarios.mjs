@@ -1,3 +1,4 @@
+import { libraryBackup } from "./libraryBackup.mjs";
 import { morphSlides } from "./morphSlides.mjs";
 import { filterReport } from "./filterReport.mjs";
 import { groupLevels } from "./groupLevels.mjs";
@@ -58,6 +59,7 @@ export async function scenarios(p, dir, native = false) {
   const home = () => p.getByTitle("Home", { exact: true }).click();
   await checkPages(p, dir, native);
   await templateGallery(p, dir, native);
+  await libraryBackup(p,dir,native);
   await rehearsal(p, dir, native);
   await localWorkbook(p, dir, native);
   await namedFunctions(p, dir, native);
