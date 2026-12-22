@@ -21,6 +21,8 @@ For the portable version, extract the complete ZIP and run **Omega Office.exe**.
 
 Under GitHub Actions, choose **Windows stability → Run workflow** and enable **Build and retain a tested self-signed Windows preview**. The Windows runner extracts the installer and portable ZIP, compares every file to the signed build and runs the desktop suite on the extracted installer payload. Only successful runs offer the preview artifact. Sign in to GitHub to download it within seven days. The ZIP includes the installer, portable ZIP, source, public certificate, build details and SHA-256 hashes. Compare the hashes with the Windows test log. This check does not exercise the installer wizard.
 
+Maintainers can also request the same self-signed Windows tests and seven-day download by updating `docs/windows-preview-version.txt` on `main`. The build uses the version in `package.json`.
+
 ### Self-signed preview builds
 
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
