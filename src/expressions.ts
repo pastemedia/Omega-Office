@@ -32,7 +32,7 @@ export function compileExpression(
   if (scalar)
     tokens = tokens.flatMap((t) =>
       /^[a-z_]\w*\./i.test(t) &&
-      !/^(?:application\.)?worksheetfunction\./i.test(t)
+      !/^(?:application|worksheetfunction)\./i.test(t)
         ? t.split(/(\.)/)
         : [t],
     );
@@ -203,9 +203,10 @@ export function compileExpression(
           args.push(undefined);
         else if (
           scalar &&
-          ["split", "filter", "instrrev", "replace"].includes(
-            t.toLowerCase(),
-          ) &&
+          (/^(?:application|worksheetfunction)\./i.test(t) ||
+            ["split", "filter", "instrrev", "replace"].includes(
+              t.toLowerCase(),
+            )) &&
           [",", ")"].includes(tokens[i])
         )
           args.push(() => undefined);

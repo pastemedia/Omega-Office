@@ -1,4 +1,4 @@
-# Omega Office 0.137.0
+# Omega Office 0.138.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,26 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## VBA worksheet functions in Sheets 0.138
+
+Open a blank sheet and choose **Formulas → VBA worksheet macros → Import VBA source**. Select [PressSummary.bas](docs/PressSummary.bas), read it and choose **Preview macro**. The example writes 25 cells in A1:C5 and E1:F5. **Apply macro** produces 450 printed book copies, three printed jobs, a first card run of 200, a rounded average of 216.67 and Books as the first held job. **Discard preview** leaves the sheet alone. Large previews show 30 changes per page.
+
+The standalone interpreter accepts these 71 additional calculations through WorksheetFunction, Application.WorksheetFunction and direct Application calls. Use underscores for dotted function names, for example `WorksheetFunction.Percentile_Inc(Range("B2:B5"), 0.25)`.
+
+- VLOOKUP, HLOOKUP, XLOOKUP, LOOKUP, INDEX, MATCH, XMATCH, TRANSPOSE
+- COUNTIF, COUNTIFS, COUNTBLANK, SUMIF, SUMIFS, SUMPRODUCT, AVERAGEIF, AVERAGEIFS, MAXIFS, MINIFS
+- ROUND, ROUNDDOWN, ROUNDUP, MROUND, CEILING, CEILING.MATH, FLOOR, FLOOR.MATH, POWER, SQRT, PI, LOG10
+- SMALL, LARGE, RANK, RANK.EQ, RANK.AVG, STDEV, STDEV.S, STDEV.P, VAR, VAR.S, VAR.P, PERCENTILE, PERCENTILE.INC, PERCENTILE.EXC, QUARTILE, QUARTILE.INC, QUARTILE.EXC
+- TRIM, CLEAN, PROPER, TEXT, EXACT
+- DAYS, DAYS360, EDATE, EOMONTH, WEEKDAY, WEEKNUM, NETWORKDAYS, NETWORKDAYS.INTL, WORKDAY, WORKDAY.INTL
+- PMT, PV, FV, NPV, IRR, RATE, NPER, IPMT, PPMT
+
+For a lookup that may fail, store the result of Application.Match or Application.VLookup in a Variant and check IsError before using it. A failed WorksheetFunction lookup stops the preview. Text arguments are passed as data. This feature provides no general Application object, COM integration or external execution.
+
+Calls use the active worksheet’s calculated snapshot and values already written by the preview. Apply new formulas before reading their results. The existing preview budget applies to calls, copied ranges and arrays. Use matching dimensions for array writes. Save an Omega project to keep the source. Standard XLSX export carries the results.
+
+Run `node tests/macroNavigation.mjs` for calculation and interpreter checks. The desktop suite also imports the example, inspects the last page of a 63-cell preview, discards it and checks the example outputs in the exported workbook.
 
 ## Offline spelling in Writer, Sheets and Slides 0.137
 

@@ -1,3 +1,4 @@
+import { ApplicationError, worksheetCalls } from "./vbaFunctions";
 import { VbaDictionary } from "./vbaDictionary";
 import { VbaCollection } from "./vbaCollection";
 import { parameters, Parameter, missing, bindArguments } from "./vbaParameters";
@@ -19,7 +20,6 @@ import {
   SheetRange,
   navigation,
   Axis,
-  aggregate,
   reference,
   region,
   requireRange,
@@ -210,8 +210,10 @@ export function executeMacro(source, s, values) {
     }
     return values[y]?.[x];
   }
+  const worksheet = worksheetCalls(read, spend);
   const search = finder(cells, formats, read, scalar, spend);
   function scalar(v) {
+    if (v instanceof ApplicationError) throw Error(v.message);
     if (v === missing)
       throw Error("Check IsMissing before using an omitted Variant");
     if (v === nothing) throw Error("Object variable is Nothing");
@@ -288,8 +290,15 @@ export function executeMacro(source, s, values) {
         }
         if (id.startsWith("."))
           return member(id, params[0], params.slice(1).map(scalar), scalar);
-        if (params && /^(?:application\.)?worksheetfunction\./.test(id))
-          return aggregate(id.split(".").at(-1), params, read, spend);
+        if (
+          params &&
+          /^(?:application\.(?:worksheetfunction\.)?|worksheetfunction\.)\w+$/.test(
+            id,
+          )
+        )
+          return worksheet.call(id, params);
+        if (id === "iserror" && params?.length === 1)
+          return params[0] instanceof ApplicationError;
         if (params && vars.get(id)?.value instanceof WorksheetArray)
           return vars.get(id).value.get(params.map(scalar));
         if (id === "isarray" && params?.length === 1)
@@ -891,11 +900,13 @@ export function executeMacro(source, s, values) {
         const rhs = evaluate(m[2]);
         assign(
           m[1].toLowerCase(),
-          rhs instanceof WorksheetArray
-            ? rhs.copy(spend)
-            : rhs === null
-              ? null
-              : scalar(rhs),
+          rhs instanceof ApplicationError
+            ? rhs
+            : rhs instanceof WorksheetArray
+              ? rhs.copy(spend)
+              : rhs === null
+                ? null
+                : scalar(rhs),
         );
         continue;
       }
@@ -957,8 +968,12 @@ export function executeMacro(source, s, values) {
       });
     }
   }
-  if (entry) invoke(entry, [], "sub");
-  else if (run(0, lines.length, 0)) throw Error("Exit outside matching loop");
+  try {
+    if (entry) invoke(entry, [], "sub");
+    else if (run(0, lines.length, 0)) throw Error("Exit outside matching loop");
+  } finally {
+    worksheet.dispose();
+  }
   if (!writes.size) throw Error("No changes requested");
   return {
     keys: [...writes],
@@ -968,6 +983,7 @@ export function executeMacro(source, s, values) {
 export function Macros({ s, values, change, notice }) {
   const [code, set] = useState(s.macroSource ?? example),
     [preview, show] = useState(null);
+  const [start, page] = useState(0);
   const [sources, loaded] = useState<{ name: string; text: string }[]>([]);
   const ready = preview?.sheet === s && preview.values === values;
   return (
@@ -979,7 +995,9 @@ export function Macros({ s, values, change, notice }) {
         Nothing, Copy Destination, FillDown, FillUp, FillLeft, FillRight,
         Formula reads, Rows.Count, Columns.Count, IsEmpty, IsNumeric,
         two-dimensional Value and Value2 arrays, IsArray, LBound, UBound, Array,
-        ReDim Preserve, Erase, WorksheetFunction aggregates, variables, Select
+        ReDim Preserve, Erase, WorksheetFunction totals, lookups, conditional
+        calculations, rounding and Transpose. Use IsError to check a failed
+        Application.Match or Application.VLookup. Supports variables, Select
         Case, While…Wend, Do…Loop (While or Until), Exit Do, Exit For, For…Next,
         single-line and block If statements, logical operators, Mod, arithmetic,
         formulas and basic formatting. Local Subs and Functions accept named
@@ -1049,6 +1067,7 @@ export function Macros({ s, values, change, notice }) {
         onClick={() => {
           show(null);
           try {
+            page(0);
             show({ ...executeMacro(code, s, values), sheet: s, values });
           } catch (e) {
             notice(e.message);
@@ -1060,7 +1079,23 @@ export function Macros({ s, values, change, notice }) {
       {ready && (
         <>
           <strong>{preview.keys.length} cells targeted</strong>
-          {preview.keys.slice(0, 30).map((k) => (
+          {preview.keys.length > 30 && (
+            <div className="macroPages">
+              <button disabled={!start} onClick={() => page(start - 30)}>
+                Previous changes
+              </button>
+              <span aria-live="polite">
+                {start + 1}–{Math.min(start + 30, preview.keys.length)}
+              </span>
+              <button
+                disabled={start + 30 >= preview.keys.length}
+                onClick={() => page(start + 30)}
+              >
+                Next changes
+              </button>
+            </div>
+          )}
+          {preview.keys.slice(start, start + 30).map((k) => (
             <small key={k}>
               {k} · {String(s.cells[k] ?? "∅")} →{" "}
               {String(preview.patch.cells[k] ?? "∅")}{" "}
@@ -1070,6 +1105,7 @@ export function Macros({ s, values, change, notice }) {
                 : ""}
             </small>
           ))}
+          <button onClick={() => show(null)}>Discard preview</button>
           <button
             className="chosen"
             onClick={() => {

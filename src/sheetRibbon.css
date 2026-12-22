@@ -443,3 +443,17 @@
   padding: 6px;
   overflow-wrap: anywhere;
 }
+
+.macroPages {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.macroPages button {
+  padding: 5px;
+  flex: 1;
+  white-space: normal;
+}

@@ -1,3 +1,4 @@
+import {pressSummary} from "./pressSummary.mjs";
 import { proofing } from "./proofing.mjs";
 import { pivotDashboard } from "./pivotDashboard.mjs";
 import { sampleBook } from "./sampleBook.mjs";
@@ -64,6 +65,7 @@ export async function scenarios(p, dir, native = false) {
   await templateGallery(p, dir, native);
   await libraryBackup(p,dir,native);
   await proofing(p,dir,native);
+  await pressSummary(p, dir, native);
   await rehearsal(p, dir, native);
   await localWorkbook(p, dir, native);
   await namedFunctions(p, dir, native);
