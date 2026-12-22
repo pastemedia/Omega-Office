@@ -1,4 +1,4 @@
-import { sectionFields } from "./folio";
+import { sectionFields, folioText } from "./folio";
 import { folioFormat, folioStart } from "./folio";
 import { hasTwoLines, inlineContent } from "./inlineFlow";
 import { addLocators } from "./referenceLists";
@@ -110,38 +110,6 @@ function continueRow(
   }
   if (consumed && (tail.textContent || tail.querySelector("img,br")) && fits())
     return tail;
-}
-function folioText(n: number, format: string) {
-  if (n < 1 || n > 32767 || !Number.isInteger(n)) return String(n);
-  let text = "";
-  if (format === "upperRoman" || format === "lowerRoman") {
-    for (const [k, v] of [
-      [1000, "M"],
-      [900, "CM"],
-      [500, "D"],
-      [400, "CD"],
-      [100, "C"],
-      [90, "XC"],
-      [50, "L"],
-      [40, "XL"],
-      [10, "X"],
-      [9, "IX"],
-      [5, "V"],
-      [4, "IV"],
-      [1, "I"],
-    ] as const)
-      while (n >= k) {
-        text += v;
-        n -= k;
-      }
-  } else if (format === "upperLetter" || format === "lowerLetter") {
-    while (n) {
-      n--;
-      text = String.fromCharCode(65 + (n % 26)) + text;
-      n = Math.floor(n / 26);
-    }
-  } else return String(n);
-  return format.startsWith("lower") ? text.toLowerCase() : text;
 }
 export function Book({ data, update, close, name, notice }) {
   const opts = {
@@ -301,7 +269,14 @@ export function Book({ data, update, close, name, notice }) {
         let initial = Number(data.pageStart ?? 1),
           first = 1,
           format = data.pageFormat ?? "decimal",
-          sectionText = {};
+          sectionText = {
+            firstHeader: data.firstHeader,
+            firstFooter: data.firstFooter,
+            firstNumbers: data.firstNumbers,
+            firstPageCount: data.firstPageCount,
+            titlePage: data.titlePage,
+          };
+        const openings = new Set<number>([0]);
         const pageText = [];
         const numberOf = (i: number) => folioText(initial + i - first, format);
         let body,
@@ -432,8 +407,10 @@ export function Book({ data, update, close, name, notice }) {
               body.parentElement.dataset.folio = numberOf(count);
             }
             sectionText = sectionFields(sectionText, n.dataset);
-            if (kind !== "Continuous" || !body.childNodes.length)
+            if (kind !== "Continuous" || !body.childNodes.length) {
               pageText[count - 1] = sectionText;
+              openings.add(count - 1);
+            }
             continue;
           }
           if (n.tagName === "H1") {
@@ -779,14 +756,22 @@ export function Book({ data, update, close, name, notice }) {
           .querySelectorAll(".leaf")
           .forEach((leaf: HTMLElement, i: number) => {
             const footer = leaf.querySelector(".folio");
-            if (!i && data.titlePage) {
+            const section = pageText[i];
+            if (openings.has(i) && section.titlePage) {
               leaf.querySelector(".running").textContent =
-                data.firstHeader || "";
-              footer.textContent = data.firstFooter || "";
+                section.firstHeader || "";
+              footer.textContent = [
+                section.firstFooter,
+                section.firstNumbers
+                  ? leaf.dataset.folio +
+                    (section.firstPageCount ? " / " + count : "")
+                  : "",
+              ]
+                .filter(Boolean)
+                .join("   ·   ");
               return;
             }
             const even = data.evenAndOddHeaders && i % 2 === 1;
-            const section = pageText[i];
             const running = even ? section.evenHeader : section.header;
             if (running !== undefined && opts.master !== "Minimal")
               leaf.querySelector(".running").textContent = running;

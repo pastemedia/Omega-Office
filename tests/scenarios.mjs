@@ -1,3 +1,4 @@
+import { chapterOpenings } from "./chapterOpenings.mjs";
 import { pivotReport } from "./pivotReport.mjs";
 import { facingPages } from "./facingPages.mjs";
 import { cashReport } from "./cashReport.mjs";
@@ -76,6 +77,7 @@ export async function scenarios(p, dir, native = false) {
   await paragraphFlow(p, dir, native);
   await folios(p, dir, native);
   await facingPages(p, dir, native);
+  await chapterOpenings(p,dir,native);
   await writer21(p, dir, native);
   await writerTools(p, dir, native);
   const doc = new Document({

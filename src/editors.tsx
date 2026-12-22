@@ -324,7 +324,9 @@ export function Writer({
                   cssString(data.firstHeader) +
                   '"}@bottom-left{content:"' +
                   cssString(data.firstFooter) +
-                  '"}@bottom-right{content:none}}'
+                  '"}@bottom-right{content:' +
+                  printNumber({numbers:data.firstNumbers,pageCount:data.firstPageCount,pageFormat:data.pageFormat}) +
+                  '}}'
                 : "") +
               " .page{width:auto!important;min-height:0!important}}"}
           </style>

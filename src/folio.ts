@@ -15,7 +15,11 @@ export function folioStart(value: unknown) {
     : undefined;
 }
 export function hasFolios(data) {
-  return data.numbers || (data.evenAndOddHeaders && data.evenNumbers);
+  return (
+    data.numbers ||
+    (data.evenAndOddHeaders && data.evenNumbers) ||
+    (data.titlePage && data.firstNumbers)
+  );
 }
 export function printNumber(
   data,
@@ -97,6 +101,14 @@ export function readFooter(doc: Document) {
 // Absence links a part to its predecessor. An empty string explicitly
 // suppresses inherited text. A footer owns its PAGE and NUMPAGES fields.
 export const runningParts = [
+  ["firstHeader", "sectionFirstHeader", "first header"],
+  [
+    "firstFooter",
+    "sectionFirstFooter",
+    "first footer",
+    "firstNumbers",
+    "firstPageCount",
+  ],
   ["header", "running", "header"],
   ["footer", "sectionFooter", "footer", "numbers", "pageCount"],
   ["evenHeader", "runningEven", "even header"],
@@ -109,7 +121,9 @@ export const runningParts = [
   ],
 ] as const;
 export function sectionFields(previous, ds: DOMStringMap) {
-  const fields = { ...previous };
+  // First-page parts can link across a section that does not display them.
+  // The title-page switch itself belongs only to the current section.
+  const fields = { ...previous, titlePage: ds.titlePage === "true" };
   for (const [name, key, , numbers, total] of runningParts) {
     if (ds[key] === undefined) continue;
     fields[name] = ds[key];
@@ -135,3 +149,110 @@ export const cssString = (s) =>
   Array.from(String(s || ""))
     .map((v) => String.fromCharCode(92) + v.codePointAt(0).toString(16) + " ")
     .join("");
+
+export function folioText(n: number, format: string) {
+  if (n < 1 || n > 32767 || !Number.isInteger(n)) return String(n);
+  let text = "";
+  if (format === "upperRoman" || format === "lowerRoman") {
+    for (const [k, v] of [
+      [1000, "M"],
+      [900, "CM"],
+      [500, "D"],
+      [400, "CD"],
+      [100, "C"],
+      [90, "XC"],
+      [50, "L"],
+      [40, "XL"],
+      [10, "X"],
+      [9, "IX"],
+      [5, "V"],
+      [4, "IV"],
+      [1, "I"],
+    ] as const)
+      while (n >= k) {
+        text += v;
+        n -= k;
+      }
+  } else if (format === "upperLetter" || format === "lowerLetter") {
+    while (n) {
+      n--;
+      text = String.fromCharCode(65 + (n % 26)) + text;
+      n = Math.floor(n / 26);
+    }
+  } else return String(n);
+  return format.startsWith("lower") ? text.toLowerCase() : text;
+}
+
+// Chromium's :first matches the document only. Use a section-local counter
+// with a one-symbol style and fall back to the normal left/right page text.
+export function openingMargins(
+  fields,
+  leaf: string,
+  even: boolean,
+  counter: string,
+  format: string,
+  restart?: number,
+) {
+  let rules = "";
+  const tag = leaf + (even ? "Left" : "Right");
+  function style(
+    id: string,
+    system: string,
+    symbol: string,
+    fallback?: string,
+  ) {
+    rules +=
+      "@counter-style " +
+      id +
+      "{system:" +
+      system +
+      ';symbols:"' +
+      cssString(symbol || "\u200b") +
+      '";suffix:"";' +
+      (fallback ? "fallback:" + fallback + ";" : "") +
+      "}";
+    return id;
+  }
+  function text(id: string, first: string, later: string) {
+    const base = style(tag + id + "Base", "cyclic", later);
+    return (
+      "counter(" + leaf + ", " + style(tag + id, "fixed 1", first, base) + ")"
+    );
+  }
+  const head = text(
+    "Head",
+    fields.firstHeader,
+    even ? fields.evenHeader : fields.header,
+  );
+  const foot = text(
+    "Foot",
+    fields.firstFooter,
+    even ? fields.evenFooter : fields.footer,
+  );
+  const show = even ? fields.evenNumbers : fields.numbers;
+  const count = even ? fields.evenPageCount : fields.pageCount;
+  let number = printNumber(fields, counter, format, even);
+  if (restart != null && !!show !== !!fields.firstNumbers && !count) {
+    const fallback = show
+      ? (styles.get(format) ?? "decimal")
+      : style(tag + "Empty", "cyclic", "");
+    const symbol = fields.firstNumbers ? folioText(restart, format) : "";
+    number =
+      "counter(" +
+      counter +
+      ", " +
+      style(tag + "Number", "fixed " + restart, symbol, fallback) +
+      ")";
+  }
+  return {
+    rules,
+    content:
+      "@top-left{content:" +
+      head +
+      "}@bottom-left{content:" +
+      foot +
+      "}@bottom-right{content:" +
+      number +
+      "}",
+  };
+}

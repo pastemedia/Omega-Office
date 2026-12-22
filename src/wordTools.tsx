@@ -671,7 +671,34 @@ export function WordTools({
                 value={data.firstFooter || ""}
                 onChange={(e) => patch({ firstFooter: e.target.value })}
               />
-              <small>The first page has no page number.</small>
+              <label>
+                First page number
+                <input
+                  type="checkbox"
+                  aria-label="Show first page number"
+                  checked={!!data.firstNumbers}
+                  onChange={(e) =>
+                    patch({
+                      firstNumbers: e.target.checked,
+                      firstPageCount: e.target.checked && !!data.firstPageCount,
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Include page count
+                <input
+                  type="checkbox"
+                  aria-label="Include first page count"
+                  checked={!!data.firstPageCount}
+                  onChange={(e) =>
+                    patch({
+                      firstNumbers: true,
+                      firstPageCount: e.target.checked,
+                    })
+                  }
+                />
+              </label>
             </>
           )}
         </>

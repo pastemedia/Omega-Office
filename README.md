@@ -1,4 +1,4 @@
-# Omega Office 0.125.0
+# Omega Office 0.126.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,14 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## First pages of chapters in Writer 0.126
+
+For the cover, choose **Word tools → Pagination → Different first page**. You can show the opening page number and total page count. For later chapters, open **Word tools → Sections**, expand the section’s headers and footers and enable **Different first page**. Clear **Link to previous** on the first header or first footer to give the chapter its own text. Leave an unlinked field empty to suppress inherited text.
+
+First-page links follow the preceding first-page parts, even through a section where the option is off. Opening text takes precedence over even-page text. The next page returns to the usual odd or even header. A hidden page number still counts.
+
+DOCX saves each section’s title-page setting and header and footer references. **Book layout** shows independent numbering and totals on the opening pages. For standard PDF printing use page-starting section breaks. First-page number visibility changes in later chapters depend on an explicit number restart, and a separate page-count setting may follow the regular footer. Use Book layout for those cases. Continuous sections that share a page and rich header artwork remain limited.
 
 ## Group multiple pivot values by column in 0.125
 
@@ -98,7 +106,7 @@ Open **Word tools → Sections** and expand **Section 2 headers and footers** un
 
 Headers and footers link separately. With **Different odd and even pages** enabled in Pagination, each side has independent links. An unlinked footer can show its own page numbers and document page count. Check **Book layout** or export a PDF to inspect the result. DOCX export omits linked references so Word can follow the preceding section, and saves explicit blank parts for intentional gaps.
 
-Use page-starting breaks for predictable printed results. Writer supports plain running text and simple page fields. Rich designs, first-page exceptions on later chapters and running text changes partway through a page remain limited.
+Use page-starting breaks for predictable printed results. Writer supports plain running text and simple page fields. Rich designs and running text changes partway through a page remain limited.
 
 ## Facing pages in Writer 0.117
 
@@ -106,7 +114,7 @@ Open **Word tools → Pagination** and enable **Different odd and even pages**. 
 
 Enable **Different first page** for a cover with its own text and no number. In Book layout, check the facing pages before printing. Numbering can restart at a section break while the total still counts physical pages in the document. For example, a four-page document with a restart at 7 on page three can display 7 / 4.
 
-DOCX export uses Word’s even and odd page setting, header and footer parts, and live PAGE and NUMPAGES fields. The first-page override applies to the cover. Rich header artwork, complex field placement and exact Word pagination remain limited.
+DOCX export uses Word’s even and odd page setting, header and footer parts, and live PAGE and NUMPAGES fields. For chapter openings, see the section controls in 0.126. Rich header artwork, complex field placement and exact Word pagination remain limited.
 
 ## Investment and loan reports in Omega Office 0.116
 

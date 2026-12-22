@@ -248,7 +248,28 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
         <React.Fragment key={i}>
           <details>
             <summary>Section {i + 2} headers and footers</summary>
+            <label>
+              Different first page
+              <input
+                type="checkbox"
+                aria-label={"Section " + (i + 2) + " different first page"}
+                checked={hr.dataset.titlePage === "true"}
+                onChange={(e) => {
+                  if (e.target.checked) hr.dataset.titlePage = "true";
+                  else delete hr.dataset.titlePage;
+                  sync();
+                }}
+              />
+            </label>
+            {hr.dataset.titlePage === "true" && (
+              <small>
+                Use Book layout for exact placement of opening page numbers.
+                Continuous sections may share a page.
+              </small>
+            )}
             {runningParts.map(([name, key, caption, numbers, total]) => {
+              if (name.startsWith("first") && hr.dataset.titlePage !== "true")
+                return null;
               if (name.startsWith("even") && !data.evenAndOddHeaders)
                 return null;
               const title = "Section " + (i + 2) + " " + caption;

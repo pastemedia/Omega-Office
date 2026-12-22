@@ -1,11 +1,5 @@
-import { sectionFields, marginContent } from "./folio";
-import {
-  hasFolios,
-  folioStart,
-  folioFormat,
-  printNumber,
-  firstIncrement,
-} from "./folio";
+import { sectionFields, marginContent, openingMargins } from "./folio";
+import { folioStart, folioFormat, printNumber, firstIncrement } from "./folio";
 import { flowColumns } from "./columnFlow";
 import { columnLayout, placeTracks, tracks } from "./writerColumns";
 import { useLayoutEffect } from "react";
@@ -172,15 +166,39 @@ export function usePrintSections(el, data, book) {
             seeds.push(counter + " " + (restart - 1));
           }
           format = folioFormat(node.dataset.numberFormat) ?? format;
-          const numbering =
-            hasFolios(fields) || hasFolios(data) || counter !== "page"
-              ? (counter === "page"
-                  ? ""
-                  : "counter-increment: page 1 " + counter + " 1;") +
+          const leaf = "omegaLeaf" + id;
+          const increments = [counter === "page" ? "" : counter + " 1"];
+          if (fields.titlePage) {
+            seeds.push(leaf + " 0");
+            increments.push(leaf + " 1");
+          }
+          const increment = increments.some(Boolean)
+            ? "counter-increment: page 1 " + increments.join(" ") + ";"
+            : "";
+          function margins(even: boolean) {
+            if (fields.titlePage) {
+              const opening = openingMargins(
+                fields,
+                leaf,
+                even,
+                counter,
+                format,
+                restart,
+              );
+              return opening;
+            }
+            return {
+              rules: "",
+              content:
+                marginContent(fields, even) +
                 "@bottom-right{content:" +
-                printNumber(fields, counter, format) +
-                ";}"
-              : "";
+                printNumber(fields, counter, format, even) +
+                ";}",
+            };
+          }
+          const odd = margins(false),
+            even = data.evenAndOddHeaders ? margins(true) : null;
+          style.textContent += odd.rules + (even?.rules ?? "");
           style.textContent +=
             "@page " +
             last +
@@ -190,19 +208,11 @@ export function usePrintSections(el, data, book) {
             "; margin:" +
             pageInsets(data, node) +
             ";" +
-            marginContent(fields) +
-            numbering +
+            increment +
+            odd.content +
             "}" +
             mirrorRule(data, last, node) +
-            (data.evenAndOddHeaders
-              ? "@page " +
-                last +
-                ":left{" +
-                marginContent(fields, true) +
-                "@bottom-right{content:" +
-                printNumber(fields, counter, format, true) +
-                ";}}"
-              : "");
+            (even ? "@page " + last + ":left{" + even.content + "}" : "");
           part.style.breakBefore =
             section === "Odd page"
               ? "right"

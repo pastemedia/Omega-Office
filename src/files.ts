@@ -408,6 +408,9 @@ export async function openFile(file: File, retainModel?: (original:File)=>void) 
           if (type === "default") {
             fields.numbers = footer.numbers;
             fields.pageCount = footer.pageCount;
+          } else if(type==="first"){
+            fields.firstNumbers=footer.numbers;
+            fields.firstPageCount=footer.pageCount;
           } else if (type === "even") {
             fields.evenNumbers = footer.numbers;
             fields.evenPageCount = footer.pageCount;
@@ -420,17 +423,13 @@ export async function openFile(file: File, retainModel?: (original:File)=>void) 
           .join("")
           .trimEnd();
       };
-      const firstTitle = sectionNodes[0]?.getElementsByTagNameNS(
-        "*",
-        "titlePg",
-      )[0];
-      layout.titlePage =
-        !!firstTitle &&
-        !["0", "false", "off"].includes(firstTitle.getAttribute("w:val"));
-      if (layout.titlePage) {
-        layout.firstHeader = await readPart("header", "first");
-        layout.firstFooter = await readPart("footer", "first");
+      function hasTitle(section:Element){
+        const title=Array.from(section?.children??[]).find(n=>n.localName==="titlePg");
+        return !!title&&!["0","false","off"].includes(title.getAttribute("w:val"));
       }
+      layout.titlePage=hasTitle(sectionNodes[0]);
+      layout.firstHeader=await readPart("header","first");
+      layout.firstFooter=await readPart("footer","first");
       layout.header = await readPart("header");
       layout.footer = await readPart("footer");
       const settingsFile = zip.file("word/settings.xml");
@@ -461,13 +460,14 @@ export async function openFile(file: File, retainModel?: (original:File)=>void) 
       const sectionText = [];
       for (const section of sectionNodes.slice(1)) {
         const attrs: Record<string, string> = {};
+        if(hasTitle(section))attrs.titlePage="true";
         for (const [name, key, , numbers, total] of runningParts) {
           const even = name.startsWith("even");
           if (even && !layout.evenAndOddHeaders) continue;
           const fields = {};
           const text = await readPart(
             numbers ? "footer" : "header",
-            even ? "even" : "default",
+            even ? "even" : name.startsWith("first")?"first":"default",
             section,
             fields,
           );
@@ -1661,6 +1661,7 @@ export async function word(d: any, reviewer = "") {
               : content,
           headers: i
             ? {
+                first: ds.sectionFirstHeader!==undefined ? header(ds.sectionFirstHeader):undefined,
                 default:
                   ds.running !== undefined ? header(ds.running) : undefined,
                 even:
@@ -1668,9 +1669,9 @@ export async function word(d: any, reviewer = "") {
                     ? header(ds.runningEven)
                     : undefined,
               }
-            : d.header || d.titlePage || d.evenAndOddHeaders || art
+            : d.header || d.titlePage || d.firstHeader!=null || d.evenAndOddHeaders || art
               ? {
-                  first: d.titlePage ? header(d.firstHeader || "") : undefined,
+                  first: d.titlePage||d.firstHeader!=null ? header(d.firstHeader || "") : undefined,
                   even: d.evenAndOddHeaders
                     ? header(d.evenHeader || "")
                     : undefined,
@@ -1682,7 +1683,7 @@ export async function word(d: any, reviewer = "") {
             lineNumbers: d.lineNumbers
               ? { countBy: 1, restart: D.LineNumberRestartFormat.NEW_PAGE }
               : undefined,
-            titlePage: !i && d.titlePage,
+            titlePage: i ? ds.titlePage==="true" : d.titlePage,
             column: {
               count: part.columns ?? 1,
               space: gapTwips(part.columnGapTwips),
@@ -1748,6 +1749,7 @@ export async function word(d: any, reviewer = "") {
           },
           footers: i
             ? {
+                first:ds.sectionFirstFooter!==undefined?footer(ds.sectionFirstFooter,ds.firstNumbers==="true",ds.firstPageCount==="true"):undefined,
                 default:
                   ds.sectionFooter !== undefined
                     ? footer(
@@ -1765,13 +1767,9 @@ export async function word(d: any, reviewer = "") {
                       )
                     : undefined,
               }
-            : d.numbers || d.footer || d.titlePage || d.evenAndOddHeaders
+            : d.numbers || d.footer || d.titlePage || d.firstFooter!=null || d.evenAndOddHeaders
               ? {
-                  first: d.titlePage
-                    ? new D.Footer({
-                        children: [new D.Paragraph(d.firstFooter || "")],
-                      })
-                    : undefined,
+                  first: d.titlePage||d.firstFooter!=null?footer(d.firstFooter,d.firstNumbers,d.firstPageCount):undefined,
                   default: footer(d.footer, d.numbers, d.pageCount),
                   even: d.evenAndOddHeaders
                     ? footer(d.evenFooter, d.evenNumbers, d.evenPageCount)
