@@ -1,4 +1,4 @@
-# Omega Office 0.102.0
+# Omega Office 0.103.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -27,6 +27,21 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Array formulas in Omega Office 0.103
+
+Choose **Formulas → Logical** in Sheets. With quantities in A1:A2 and unit prices in B1:B2, enter these formulas in separate unused columns. Leave room below and to the right for results.
+
+| Formula | What it calculates |
+| --- | --- |
+| `=MAP(A1:A2,B1:B2,LAMBDA(qty,rate,qty*rate))` | Each line amount |
+| `=BYROW(A1:B2,LAMBDA(line,PRODUCT(line)))` | Product of the two numbers in each row |
+| `=BYCOL(A1:B2,LAMBDA(group,MAX(group)))` | Largest value in each column |
+| `=SCAN(0,A1:A2,LAMBDA(acc,n,acc+n))` | Running quantities |
+| `=REDUCE(0,A1:A2,LAMBDA(acc,n,acc+n))` | Total quantity |
+| `=MAKEARRAY(2,3,LAMBDA(ri,ci,ri*ci))` | A two-row multiplication table |
+
+The helpers accept inline or LET-bound LAMBDA functions. Each invocation must return a single value. MAP requires equal-sized inputs. MAKEARRAY requires positive integer constants for dimensions, including constants bound through LET. The calculation budget is 100,000 input elements or generated positions per outer helper call, shared with nested calls. Unsupported dimensions, arguments and oversized calculations may return errors. An XLSX round trip retains the Excel formulas and supported array ranges.
+
 ## Local formulas in Omega Office 0.102
 
 In Sheets, choose **Formulas → Logical** or enter a formula directly. For a quantity in A1 and a unit price in B1, try these examples.
@@ -39,7 +54,7 @@ In Sheets, choose **Formulas → Logical** or enter a formula directly. For a qu
 
 Local names can refer to earlier bindings. Nested functions capture the names visible where they were defined. XLSX export retains formulas, calculated values and supported spill ranges. Reopening a workbook recalculates these examples offline.
 
-The evaluator expands expressions with limits on depth, calls and total size. It supports directly invoked and LET-bound functions with required arguments. Recursive functions, workbook-defined LAMBDA functions and higher-order helpers such as MAP are outside this release. Bindings containing RAND, RANDBETWEEN, RANDARRAY or NOW return a value error because repeated evaluation could give inconsistent results.
+The evaluator expands expressions with limits on depth, calls and total size. It supports directly invoked and LET-bound functions with required arguments. Recursive functions and workbook-defined LAMBDA functions remain unsupported. Bindings containing RAND, RANDBETWEEN, RANDARRAY or NOW return a value error because repeated evaluation could give inconsistent results.
 
 ## Rehearsal and hidden slides in Omega Office 0.101
 

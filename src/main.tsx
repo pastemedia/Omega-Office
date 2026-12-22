@@ -1065,7 +1065,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.102 · GPL v3 or later</p>
+            <p>Omega Office 0.103 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>

@@ -839,6 +839,12 @@ export function SheetRibbon(p) {
                   Logical: [
                     "LET",
                     "LAMBDA",
+                    "MAP",
+                    "BYROW",
+                    "BYCOL",
+                    "REDUCE",
+                    "SCAN",
+                    "MAKEARRAY",
                     "IF",
                     "IFS",
                     "IFERROR",

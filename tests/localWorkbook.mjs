@@ -10,7 +10,45 @@ export async function localWorkbook(p, dir, native) {
     sheet = book.addWorksheet("Press");
   sheet.getCell("A1").value = 50;
   sheet.getCell("B1").value = 12;
+  sheet.getCell("A2").value = 3;
+  sheet.getCell("B2").value = 7;
   const examples = [
+    [
+      "E1",
+      "_xlfn.MAP(A1:A2,B1:B2,_xlfn.LAMBDA(_xlpm.qty,_xlpm.rate,_xlpm.qty*_xlpm.rate))",
+      600,
+      960,
+    ],
+    [
+      "F1",
+      "_xlfn.BYROW(A1:B2,_xlfn.LAMBDA(_xlpm.line,SUM(_xlpm.line)))",
+      62,
+      92,
+    ],
+    [
+      "E3",
+      "_xlfn.BYCOL(A1:B2,_xlfn.LAMBDA(_xlpm.group,SUM(_xlpm.group)))",
+      53,
+      83,
+    ],
+    [
+      "E4",
+      "_xlfn.SCAN(0,A1:B2,_xlfn.LAMBDA(_xlpm.acc,_xlpm.n,_xlpm.acc+_xlpm.n))",
+      50,
+      80,
+    ],
+    [
+      "E6",
+      "_xlfn.REDUCE(0,A1:B2,_xlfn.LAMBDA(_xlpm.acc,_xlpm.n,_xlpm.acc+_xlpm.n))",
+      72,
+      102,
+    ],
+    [
+      "E7",
+      "_xlfn.MAKEARRAY(2,2,_xlfn.LAMBDA(_xlpm.ri,_xlpm.ci,_xlpm.ri*_xlpm.ci))",
+      1,
+      1,
+    ],
     [
       "C1",
       "_xlfn.LET(_xlpm.qty,A1,_xlpm.rate,B1,_xlpm.qty*_xlpm.rate)",
@@ -45,6 +83,14 @@ export async function localWorkbook(p, dir, native) {
         String(row[index]),
         row[0],
       );
+    for (const [id, expected] of Object.entries({
+      E2: 21,
+      F2: 10,
+      F3: 19,
+      F5: index === 2 ? 72 : 102,
+      F8: 4,
+    }))
+      assert.equal(await label(id).inputValue(), String(expected), id);
     assert.equal(await label("D7").inputValue(), "6");
   };
   await open(file);
@@ -65,12 +111,17 @@ export async function localWorkbook(p, dir, native) {
     assert.equal(cell.result, expected);
     if (id !== "C4") assert.equal(cell.formula, f);
   }
+  for (const range of ["E1:E2", "F1:F2", "E3:F3", "E4:F5", "E7:F8"])
+    assert.equal(
+      saved.worksheets[0].getCell(range.split(":")[0]).value.ref,
+      range,
+    );
   assert.equal(saved.worksheets[0].getCell("C5").value.ref, "C5:D7");
   await home();
   await open(out);
   await check(3);
   await home();
   console.log(
-    "XLSX local names, inline and local LAMBDA, recalculated caches and array reopen passed",
+    "XLSX six array helpers, local names, inline and local LAMBDA, recalculated caches and array reopen passed",
   );
 }

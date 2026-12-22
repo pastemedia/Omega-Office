@@ -1,3 +1,4 @@
+import { helpers } from "./arrayHelpers";
 import { localFormula } from "./localFormula";
 import { subtotalSources } from "./subtotal";
 import { TableReferences } from "./tableReferences";
@@ -377,6 +378,7 @@ HF.registerFunctionPlugin(Functions, {
 });
 export const formulaNames = [
   ...HF.getRegisteredFunctionNames("enGB"),
+  ...helpers,
   "INDIRECT",
   "LET",
   "LAMBDA",
@@ -476,7 +478,7 @@ export function populate(
   );
 }
 export const arrayFormula =
-  /^=(LET|LAMBDA|MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
+  /^=(MAP|BYROW|BYCOL|MAKEARRAY|SCAN|LET|LAMBDA|MODE\.MULT|XLOOKUP|FREQUENCY|LINEST|LOGEST|TREND|GROWTH|MINVERSE|UNIQUE|FILTER|SORT|SORTBY|SEQUENCE|HSTACK|VSTACK|TAKE|DROP|CHOOSEROWS|CHOOSECOLS|WRAPROWS|WRAPCOLS|EXPAND|TOROW|TOCOL)\(/i;
 export function calculator() {
   let dynamic = new DynamicReferences();
   let h,

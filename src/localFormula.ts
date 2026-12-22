@@ -1,5 +1,6 @@
 // Bind Excel local names before passing ordinary formulas to HyperFormula.
 // The project keeps the editable expression. Never substitute cell contents.
+import { helpers } from "./arrayHelpers";
 import { column } from "./coordinates";
 type Binding = string | { open: number; scope: Scope; prefix: string };
 type Scope = Map<string, Binding>;
@@ -82,7 +83,60 @@ export function localFormula(
         const binding = env.get(name);
         const closure =
           typeof binding === "object" && tokens[open] === "(" ? binding : null;
-        if (closure && !calc) {
+        if (helpers.includes(fn) && tokens[open] === "(" && !closure) {
+          if (--calls < 0) fail();
+          const id = calls;
+          const list = args(open),
+            last = list.pop();
+          const arity =
+            fn === "MAP" ? list.length : fn.startsWith("BY") ? 1 : 2;
+          if (
+            !last ||
+            !list.length ||
+            arity > 253 ||
+            (fn !== "MAP" && list.length !== arity)
+          )
+            fail();
+          const first = skip(last[0]),
+            definition = skip(first + 1);
+          const named = env.get(plain(tokens[first]).toUpperCase());
+          const ref =
+            typeof named === "object" && definition === last[1] ? named : null;
+          if (
+            !ref &&
+            (!/^(?:_xlfn\.)?LAMBDA$/i.test(tokens[first]) ||
+              tokens[definition] !== "(" ||
+              skip(end.get(definition) + 1) !== last[1])
+          )
+            fail();
+          const supplied = list.map(([lo, hi]) =>
+            render(lo, hi, env, depth + 1),
+          );
+          if (!calc) {
+            const expression =
+              ref?.prefix ?? render(last[0], last[1], env, depth + 1);
+            value = fn + "(" + [...supplied, expression].join(",") + ")";
+          } else {
+            const parameters = args(ref?.open ?? definition),
+              body = parameters.pop();
+            if (!body || parameters.length !== arity) fail();
+            const scope = new Map(ref?.scope ?? env),
+              seen = new Set<string>();
+            parameters.forEach(([a, b], j) => {
+              const key = plain(
+                tokens.slice(a, b).join("").trim(),
+              ).toUpperCase();
+              if (!validName(key) || seen.has(key)) fail();
+              seen.add(key);
+              scope.set(key, "HF.LOCALARG(" + id + "," + j + ")");
+            });
+            const expression = render(body[0], body[1], scope, depth + 1);
+            if (!expression.trim()) fail();
+            value =
+              "HF." + fn + "(" + [...supplied, id, expression].join(",") + ")";
+          }
+          i = end.get(open);
+        } else if (closure && !calc) {
           value = closure.prefix;
         } else if (
           closure ||
