@@ -1,6 +1,6 @@
 import { expandTrim } from "./spillReferences";
 import { spillSyntax } from "./spillReferences";
-import { folioFormat, folioStart, readFooter } from "./folio";
+import { runningParts, folioFormat, folioStart, readFooter } from "./folio";
 import { applyFilter } from "./worksheetFilter";
 import { slideSize, validSlideSize, wide } from "./slideSize";
 import { groupXml } from "./slideGroups";
@@ -370,10 +370,21 @@ export async function openFile(file: File) {
           e.getAttribute("Target"),
         ]),
       );
-      const readPart = async (part, type = "default") => {
-        const ref = Array.from(
-          xml.getElementsByTagNameNS("*", part + "Reference"),
-        ).find((n) => n.getAttribute("w:type") === type);
+      const sectionNodes = Array.from(
+        xml.getElementsByTagNameNS("*", "sectPr"),
+      );
+      const readPart = async (
+        part,
+        type = "default",
+        section = sectionNodes[0],
+        fields = layout,
+      ) => {
+        const ref = Array.from(section?.children ?? []).find(
+          (n) =>
+            n.localName === part + "Reference" &&
+            n.getAttribute("w:type") === type,
+        );
+        if (!ref) return undefined;
         const target = parts.get(ref?.getAttribute("r:id"));
         const f = target
           ? zip.file(
@@ -389,17 +400,17 @@ export async function openFile(file: File) {
           const art = Array.from(x.getElementsByTagNameNS("*", "docPr")).find(
             (n) => n.getAttribute("name") === "OmegaWatermark",
           );
-          if (art)
+          if (art && fields === layout)
             layout.watermark = (art.getAttribute("descr") || "").slice(0, 80);
         }
         if (part === "footer") {
           const footer = readFooter(x);
           if (type === "default") {
-            layout.numbers = footer.numbers;
-            layout.pageCount = footer.pageCount;
+            fields.numbers = footer.numbers;
+            fields.pageCount = footer.pageCount;
           } else if (type === "even") {
-            layout.evenNumbers = footer.numbers;
-            layout.evenPageCount = footer.pageCount;
+            fields.evenNumbers = footer.numbers;
+            fields.evenPageCount = footer.pageCount;
           }
           return footer.footer;
         }
@@ -409,9 +420,13 @@ export async function openFile(file: File) {
           .join("")
           .trimEnd();
       };
+      const firstTitle = sectionNodes[0]?.getElementsByTagNameNS(
+        "*",
+        "titlePg",
+      )[0];
       layout.titlePage =
-        !!tag("titlePg") &&
-        !["0", "false"].includes(tag("titlePg").getAttribute("w:val"));
+        !!firstTitle &&
+        !["0", "false", "off"].includes(firstTitle.getAttribute("w:val"));
       if (layout.titlePage) {
         layout.firstHeader = await readPart("header", "first");
         layout.firstFooter = await readPart("footer", "first");
@@ -442,6 +457,28 @@ export async function openFile(file: File) {
       if (layout.evenAndOddHeaders) {
         layout.evenHeader = await readPart("header", "even");
         layout.evenFooter = await readPart("footer", "even");
+      }
+      const sectionText = [];
+      for (const section of sectionNodes.slice(1)) {
+        const attrs: Record<string, string> = {};
+        for (const [name, key, , numbers, total] of runningParts) {
+          const even = name.startsWith("even");
+          if (even && !layout.evenAndOddHeaders) continue;
+          const fields = {};
+          const text = await readPart(
+            numbers ? "footer" : "header",
+            even ? "even" : "default",
+            section,
+            fields,
+          );
+          if (text === undefined) continue;
+          attrs[key] = text;
+          if (numbers) {
+            attrs[numbers] = String(!!fields[numbers]);
+            attrs[total] = String(!!fields[total]);
+          }
+        }
+        sectionText.push(attrs);
       }
       for (const name of ["header", "footer", "gutter"]) {
         const val = tag("pgMar")?.getAttribute("w:" + name);
@@ -495,14 +532,20 @@ export async function openFile(file: File) {
           return doc;
         };
         layout.baseline = clean(
-          await richWord(await JSZip.loadAsync(input), version(true), m, {}),
+          await richWord(
+            await JSZip.loadAsync(input),
+            version(true),
+            m,
+            {},
+            sectionText,
+          ),
         );
-        html = await richWord(zip, version(false), m, layout);
+        html = await richWord(zip, version(false), m, layout, sectionText);
         layout.warnings = [
           ...(layout.warnings || []),
           "Word text revisions became a review comparison. Original authors, dates and formatting revisions are omitted.",
         ];
-      } else html = await richWord(zip, xml, m, layout);
+      } else html = await richWord(zip, xml, m, layout, sectionText);
     } else {
       let pre = document.createElement("pre");
       pre.textContent = await file.text();
@@ -880,7 +923,7 @@ export async function word(d: any, reviewer = "") {
         at: children.length,
         restart: n.dataset.restart,
         numberFormat: n.dataset.numberFormat,
-        running: n.dataset.running,
+        runningText: n.dataset,
         columnTracks: tracks(n.dataset.coltracks, +n.dataset.cols),
         columnGapTwips: gapTwips(n.dataset.colgap),
         columnSeparator: n.dataset.colsep === "true",
@@ -1586,6 +1629,7 @@ export async function word(d: any, reviewer = "") {
         ...parts,
       ].map((part, i) => {
         const content = children.slice(part.at, parts[i]?.at);
+        const ds = part.runningText ?? {};
         const margin = part.margin;
         return {
           children:
@@ -1598,18 +1642,22 @@ export async function word(d: any, reviewer = "") {
                   ...content,
                 ]
               : content,
-          headers:
-            part.running ||
-            d.header ||
-            d.titlePage ||
-            d.evenAndOddHeaders ||
-            art
+          headers: i
+            ? {
+                default:
+                  ds.running !== undefined ? header(ds.running) : undefined,
+                even:
+                  d.evenAndOddHeaders && ds.runningEven !== undefined
+                    ? header(ds.runningEven)
+                    : undefined,
+              }
+            : d.header || d.titlePage || d.evenAndOddHeaders || art
               ? {
                   first: d.titlePage ? header(d.firstHeader || "") : undefined,
                   even: d.evenAndOddHeaders
                     ? header(d.evenHeader || "")
                     : undefined,
-                  default: header(part.running || d.header || ""),
+                  default: header(d.header || ""),
                 }
               : undefined,
           properties: {
@@ -1681,8 +1729,26 @@ export async function word(d: any, reviewer = "") {
               },
             },
           },
-          footers:
-            d.numbers || d.footer || d.titlePage || d.evenAndOddHeaders
+          footers: i
+            ? {
+                default:
+                  ds.sectionFooter !== undefined
+                    ? footer(
+                        ds.sectionFooter,
+                        ds.numbers === "true",
+                        ds.pageCount === "true",
+                      )
+                    : undefined,
+                even:
+                  d.evenAndOddHeaders && ds.sectionEvenFooter !== undefined
+                    ? footer(
+                        ds.sectionEvenFooter,
+                        ds.evenNumbers === "true",
+                        ds.evenPageCount === "true",
+                      )
+                    : undefined,
+              }
+            : d.numbers || d.footer || d.titlePage || d.evenAndOddHeaders
               ? {
                   first: d.titlePage
                     ? new D.Footer({

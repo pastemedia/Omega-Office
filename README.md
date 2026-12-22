@@ -1,4 +1,4 @@
-# Omega Office 0.117.0
+# Omega Office 0.118.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -29,13 +29,21 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Chapter headers and footers in Writer 0.118
+
+Open **Word tools → Sections** and expand **Section 2 headers and footers** under an existing break. Clear **Link to previous** beside the part you want to customize. The text starts as a copy of the preceding section. Clear the text to leave that part blank, or enter a new chapter label. Turn the link back on to inherit subsequent edits from the preceding section.
+
+Headers and footers link separately. With **Different odd and even pages** enabled in Pagination, each side has independent links. An unlinked footer can show its own page numbers and document page count. Check **Book layout** or export a PDF to inspect the result. DOCX export omits linked references so Word can follow the preceding section, and saves explicit blank parts for intentional gaps.
+
+Use page-starting breaks for predictable printed results. Writer supports plain running text and simple page fields. Rich designs, first-page exceptions on later chapters and running text changes partway through a page remain limited.
+
 ## Facing pages in Writer 0.117
 
 Open **Word tools → Pagination** and enable **Different odd and even pages**. Use the regular Header and Footer fields for odd pages. Enter separate text for even pages and choose whether to show numbers and the document page count there. The even-page controls initially copy the regular settings. Turning the option off and on keeps your edits in the open document.
 
 Enable **Different first page** for a cover with its own text and no number. In Book layout, check the facing pages before printing. Numbering can restart at a section break while the total still counts physical pages in the document. For example, a four-page document with a restart at 7 on page three can display 7 / 4.
 
-DOCX export uses Word’s even and odd page setting, header and footer parts, and live PAGE and NUMPAGES fields. Writer uses one set of odd, even and first-page text across the document. Unique designs per section, rich header artwork, complex field placement and exact Word pagination remain limited.
+DOCX export uses Word’s even and odd page setting, header and footer parts, and live PAGE and NUMPAGES fields. The first-page override applies to the cover. Rich header artwork, complex field placement and exact Word pagination remain limited.
 
 ## Investment and loan reports in Omega Office 0.116
 

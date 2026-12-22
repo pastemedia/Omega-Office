@@ -1,3 +1,4 @@
+import { sectionFields } from "./folio";
 import { folioFormat, folioStart } from "./folio";
 import { hasTwoLines, inlineContent } from "./inlineFlow";
 import { addLocators } from "./referenceLists";
@@ -300,7 +301,8 @@ export function Book({ data, update, close, name, notice }) {
         let initial = Number(data.pageStart ?? 1),
           first = 1,
           format = data.pageFormat ?? "decimal",
-          sectionTitle = "";
+          sectionText = {};
+        const pageText = [];
         const numberOf = (i: number) => folioText(initial + i - first, format);
         let body,
           foot,
@@ -309,6 +311,7 @@ export function Book({ data, update, close, name, notice }) {
         const page = () => {
           const even = ++count % 2 === 0,
             block = document.createElement("section");
+          pageText[count - 1] = sectionText;
           block.dataset.folio = numberOf(count);
           block.className = "leaf " + opts.master;
           Object.assign(block.style, {
@@ -334,10 +337,9 @@ export function Book({ data, update, close, name, notice }) {
               ? ""
               : even
                 ? opts.left
-                : sectionTitle ||
-                  (opts.running && chapter ? chapter : opts.right);
-          if (sectionTitle && opts.master !== "Minimal")
-            head.textContent = sectionTitle;
+                : opts.running && chapter
+                  ? chapter
+                  : opts.right;
           body = document.createElement("div");
           body.className = "typeset";
           Object.assign(body.style, {
@@ -429,9 +431,9 @@ export function Book({ data, update, close, name, notice }) {
               format = nextFormat ?? format;
               body.parentElement.dataset.folio = numberOf(count);
             }
-            sectionTitle = n.dataset.running || "";
-            if (sectionTitle && opts.master !== "Minimal")
-              body.previousElementSibling.textContent = sectionTitle;
+            sectionText = sectionFields(sectionText, n.dataset);
+            if (kind !== "Continuous" || !body.childNodes.length)
+              pageText[count - 1] = sectionText;
             continue;
           }
           if (n.tagName === "H1") {
@@ -784,12 +786,20 @@ export function Book({ data, update, close, name, notice }) {
               return;
             }
             const even = data.evenAndOddHeaders && i % 2 === 1;
+            const section = pageText[i];
+            const running = even ? section.evenHeader : section.header;
+            if (running !== undefined && opts.master !== "Minimal")
+              leaf.querySelector(".running").textContent = running;
             const show = even
-              ? data.evenNumbers
-              : data.numbers || !data.evenAndOddHeaders;
-            const total = even ? data.evenPageCount : data.pageCount;
+              ? (section.evenNumbers ?? data.evenNumbers)
+              : (section.numbers ?? (data.numbers || !data.evenAndOddHeaders));
+            const total = even
+              ? (section.evenPageCount ?? data.evenPageCount)
+              : (section.pageCount ?? data.pageCount);
             footer.textContent = [
-              even ? data.evenFooter : data.footer,
+              even
+                ? (section.evenFooter ?? data.evenFooter)
+                : (section.footer ?? data.footer),
               show ? leaf.dataset.folio + (total ? " / " + count : "") : "",
             ]
               .filter(Boolean)

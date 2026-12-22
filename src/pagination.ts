@@ -1,3 +1,4 @@
+import { sectionFields, marginContent } from "./folio";
 import {
   hasFolios,
   folioStart,
@@ -86,6 +87,7 @@ export function usePrintSections(el, data, book) {
       let widths = tracks(data.columnTracks, data.columns);
       let physical: HTMLElement | undefined;
       let continuous = false;
+      let fields = data;
       let counter = "page",
         format = data.pageFormat;
       const seeds: string[] = [];
@@ -156,6 +158,7 @@ export function usePrintSections(el, data, book) {
         widths = tracks(node.dataset.coltracks, +node.dataset.cols);
         const { land, section } = node.dataset;
         part = document.createElement("section");
+        fields = sectionFields(fields, node.dataset);
         continuous = section === "Continuous";
         if (!continuous) {
           physical = node;
@@ -169,14 +172,15 @@ export function usePrintSections(el, data, book) {
             seeds.push(counter + " " + (restart - 1));
           }
           format = folioFormat(node.dataset.numberFormat) ?? format;
-          const numbering = hasFolios(data)
-            ? (counter === "page"
-                ? ""
-                : "counter-increment: page 1 " + counter + " 1;") +
-              "@bottom-right{content:" +
-              printNumber(data, counter, format) +
-              ";}"
-            : "";
+          const numbering =
+            hasFolios(fields) || hasFolios(data) || counter !== "page"
+              ? (counter === "page"
+                  ? ""
+                  : "counter-increment: page 1 " + counter + " 1;") +
+                "@bottom-right{content:" +
+                printNumber(fields, counter, format) +
+                ";}"
+              : "";
           style.textContent +=
             "@page " +
             last +
@@ -186,14 +190,17 @@ export function usePrintSections(el, data, book) {
             "; margin:" +
             pageInsets(data, node) +
             ";" +
+            marginContent(fields) +
             numbering +
             "}" +
             mirrorRule(data, last, node) +
             (data.evenAndOddHeaders
               ? "@page " +
                 last +
-                ":left{@bottom-right{content:" +
-                printNumber(data, counter, format, true) +
+                ":left{" +
+                marginContent(fields, true) +
+                "@bottom-right{content:" +
+                printNumber(fields, counter, format, true) +
                 ";}}"
               : "");
           part.style.breakBefore =
@@ -208,7 +215,8 @@ export function usePrintSections(el, data, book) {
         copy.append(part);
       }
       finish();
-      if (seeds.length) style.textContent += firstIncrement(data, seeds);
+      if (seeds.length)
+        style.textContent += firstIncrement({ ...data, numbers: true }, seeds);
       root.classList.add("screenManuscript");
       // Append after the default Writer @page declaration in the body.
       document.body.append(style);

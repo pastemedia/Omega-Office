@@ -1,3 +1,4 @@
+import { runningParts, sectionFields } from "./folio";
 import { columnRoom } from "./pagination";
 import { ColumnWidths } from "./columnWidths";
 import React, { useState } from "react";
@@ -41,6 +42,12 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
   const breaks = Array.from<HTMLElement>(
     el.current.querySelectorAll("hr[data-section]"),
   );
+  let inherited = data;
+  const previous = breaks.map((hr) => {
+    const before = inherited;
+    inherited = sectionFields(inherited, hr.dataset);
+    return before;
+  });
   function insert() {
     try {
       const p = paragraph();
@@ -239,6 +246,81 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
       </small>
       {breaks.map((hr, i) => (
         <React.Fragment key={i}>
+          <details>
+            <summary>Section {i + 2} headers and footers</summary>
+            {runningParts.map(([name, key, caption, numbers, total]) => {
+              if (name.startsWith("even") && !data.evenAndOddHeaders)
+                return null;
+              const title = "Section " + (i + 2) + " " + caption;
+              const ds = hr.dataset;
+              const linked = ds[key] === undefined;
+              const prior = previous[i];
+              return (
+                <div key={key}>
+                  <label>
+                    {caption} · Link to previous
+                    <input
+                      type="checkbox"
+                      aria-label={title + " link to previous"}
+                      checked={linked}
+                      onChange={(e) => {
+                        for (const prop of [key, numbers, total]) {
+                          if (!prop) continue;
+                          if (e.target.checked) delete ds[prop];
+                          else
+                            ds[prop] =
+                              prop === key
+                                ? (prior[name] ?? "")
+                                : String(!!prior[prop]);
+                        }
+                        sync();
+                      }}
+                    />
+                  </label>
+                  <input
+                    aria-label={title}
+                    disabled={linked}
+                    placeholder={caption}
+                    value={linked ? (prior[name] ?? "") : ds[key]}
+                    onChange={(e) => {
+                      ds[key] = e.target.value;
+                      sync();
+                    }}
+                  />
+                  {numbers && !linked && (
+                    <>
+                      <label>
+                        Page numbers
+                        <input
+                          type="checkbox"
+                          aria-label={title + " page numbers"}
+                          checked={ds[numbers] === "true"}
+                          onChange={(e) => {
+                            ds[numbers] = String(e.target.checked);
+                            if (!e.target.checked) ds[total] = "false";
+                            sync();
+                          }}
+                        />
+                      </label>
+                      <label>
+                        Include page count
+                        <input
+                          type="checkbox"
+                          aria-label={title + " page count"}
+                          checked={ds[total] === "true"}
+                          onChange={(e) => {
+                            ds[total] = String(e.target.checked);
+                            if (e.target.checked) ds[numbers] = "true";
+                            sync();
+                          }}
+                        />
+                      </label>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </details>
           {+hr.dataset.cols > 1 && (
             <details>
               <summary>Section {i + 2} column widths</summary>
@@ -281,7 +363,7 @@ export function SectionTools({ el, sync, paragraph, notice, data }) {
                   delete hr.dataset["twips" + side];
                 hr.dataset.twipsgutter = String(binding);
                 hr.dataset.section = kind;
-                hr.dataset.running = running;
+                if (running) hr.dataset.running = running;
                 hr.dataset.restart = restart;
                 hr.dataset.numberFormat = format;
                 sync();

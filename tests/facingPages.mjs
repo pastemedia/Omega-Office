@@ -54,12 +54,12 @@ export async function facingPages(p, dir, native) {
     },
     headers: {
       first: header("Studio handbook"),
-      default: header("Paper selection"),
-      even: header("Materials"),
+      default: header(i ? "Finishes" : "Paper selection"),
+      even: header(i ? "Production" : "Materials"),
     },
     footers: {
       first: footer("First edition", false),
-      default: footer("Field notes", true),
+      default: footer(i ? "Final checks" : "Field notes", true),
       even: footer("Working copy", false),
     },
     children: [title, intro, next, body].map(
@@ -105,6 +105,13 @@ export async function facingPages(p, dir, native) {
     assert.equal(await label("Even page header").inputValue(), "Materials");
   }
   const close = () => p.getByTitle("Close Word tools").click();
+  async function section() {
+    await p
+      .locator(".wordPanel")
+      .getByText("Sections", { exact: true })
+      .click();
+    await click("Section 2 headers and footers");
+  }
   await open(file);
   assert.equal(await label("Even page footer").inputValue(), "Working copy");
   assert.ok(!(await label("Even page numbers").isChecked()));
@@ -113,6 +120,19 @@ export async function facingPages(p, dir, native) {
   await label("Different odd and even pages").uncheck();
   await label("Different odd and even pages").check();
   assert.equal(await label("Even page footer").inputValue(), "Press room");
+  await section();
+  assert.equal(await label("Section 2 header").inputValue(), "Finishes");
+  assert.equal(await label("Section 2 footer").inputValue(), "Final checks");
+  assert.equal(await label("Section 2 even header").inputValue(), "Production");
+  assert.equal(
+    await label("Section 2 even footer").inputValue(),
+    "Working copy",
+  );
+  await label("Section 2 header").fill("Finishes & proofs");
+  await label("Section 2 even header").fill("");
+  await label("Section 2 even footer link to previous").check();
+  await label("Section 2 footer page count").uncheck();
+  assert.equal(await label("Section 2 even footer").inputValue(), "Press room");
   await close();
   const name = "Facing pages";
   await label("Project name").fill(name);
@@ -135,13 +155,13 @@ export async function facingPages(p, dir, native) {
           new RegExp("<w:" + part + 'Reference[^>]*w:type="even"', "g"),
         ) || []
       ).length,
-      2,
+      part === "header" ? 2 : 1,
     );
   const footers = await Promise.all(
     zip.file(/^word\/footer\d+.xml$/).map((x) => x.async("string")),
   );
   const even = footers.filter((x) => x.includes("Press room"));
-  assert.equal(even.length, 2);
+  assert.equal(even.length, 1);
   for (const text of even) {
     assert.match(text, />PAGE</);
     assert.doesNotMatch(text, /NUMPAGES/);
@@ -151,6 +171,17 @@ export async function facingPages(p, dir, native) {
   assert.ok(await label("Even page numbers").isChecked());
   assert.ok(!(await label("Include even page count").isChecked()));
   assert.equal(await label("Even page footer").inputValue(), "Press room");
+  await section();
+  assert.ok(await label("Section 2 even footer link to previous").isChecked());
+  assert.ok(
+    !(await label("Section 2 even header link to previous").isChecked()),
+  );
+  assert.equal(await label("Section 2 even header").inputValue(), "");
+  assert.equal(
+    await label("Section 2 header").inputValue(),
+    "Finishes & proofs",
+  );
+  assert.ok(!(await label("Section 2 footer page count").isChecked()));
   await close();
   try {
     await p.emulateMedia({ media: "print" });
@@ -189,12 +220,61 @@ export async function facingPages(p, dir, native) {
   assert.deepEqual(pages, [
     ["Studio handbook", "First edition"],
     ["Materials", "Press room · 2"],
-    ["Paper selection", "Field notes · 7 / 4"],
-    ["Materials", "Press room · 8"],
+    ["Finishes & proofs", "Final checks · 7"],
+    ["", "Press room · 8"],
   ]);
   await click("← Editor");
   await home();
+  // A header introduced in chapter two must never leak into chapter one.
+  const linked = path.join(dir, "Linked chapters.docx");
+  fs.writeFileSync(
+    linked,
+    await Packer.toBuffer(
+      new Document({
+        sections: [
+          { children: [new Paragraph("Opening")] },
+          {
+            headers: { default: header("Reference") },
+            footers: { default: footer("Appendix", true) },
+            children: [new Paragraph("Definitions")],
+          },
+          { children: [new Paragraph("Glossary")] },
+        ],
+      }),
+    ),
+  );
+  await p.locator("main>input").setInputFiles(linked);
+  await p
+    .locator(".page hr[data-section]")
+    .nth(1)
+    .waitFor({ state: "attached" });
+  await click("Dismiss");
+  await click("Word tools");
+  await section();
+  assert.equal(await label("Section 2 header").inputValue(), "Reference");
+  await click("Section 3 headers and footers");
+  assert.ok(await label("Section 3 header link to previous").isChecked());
+  assert.equal(await label("Section 3 footer").inputValue(), "Appendix");
+  await label("Section 2 header").fill("Reference guide");
+  assert.equal(await label("Section 3 header").inputValue(), "Reference guide");
+  await label("Section 3 footer link to previous").uncheck();
+  assert.ok(await label("Section 3 footer page count").isChecked());
+  await label("Section 3 footer").fill("Glossary");
+  await close();
+  await click("Book layout");
+  await p.waitForFunction(
+    () => document.querySelector(".book .primary")?.disabled === false,
+  );
+  const leaves = await p
+    .locator(".leaf")
+    .evaluateAll((nodes) => nodes.map((n) => n.textContent));
+  assert.equal(leaves.length, 3);
+  assert.doesNotMatch(leaves[0], /Reference|Appendix/);
+  assert.match(leaves[1], /Reference guide.*Appendix/);
+  assert.match(leaves[2], /Reference guide.*Glossary.*Glossary/);
+  await click("← Editor");
+  await home();
   console.log(
-    "Facing pages DOCX headers, footers, first page, independent totals, section restart and four-page PDF passed",
+    "Facing pages DOCX chapter links, blank overrides, headers, footers, first page, independent totals, section restart and four-page PDF passed",
   );
 }

@@ -1,6 +1,6 @@
 import {advanced} from "./advancedTransitions";
 import {playAdvanced} from "./slideMotion";
-import { printNumber, firstIncrement } from "./folio";
+import { cssString, printNumber, firstIncrement } from "./folio";
 import { tableEdit } from "./tableEdits";
 import { slideSize, resizeSlide } from "./slideSize";
 import {
@@ -114,10 +114,6 @@ export function Pick({
     </label>
   );
 }
-const cssString = (s) =>
-  Array.from(String(s || ""))
-    .map((v) => String.fromCharCode(92) + v.codePointAt(0).toString(16) + " ")
-    .join("");
 export function Writer({
   data,
   update,

@@ -12,7 +12,7 @@ const all = (node, name): Element[] =>
 const value = (node, name) => all(node, name)[0]?.getAttribute("w:val");
 const rgb = (s) => (/^[a-f\d]{6}$/i.test(s) ? "#" + s : undefined);
 // Temporary tokens carry Word run metadata through Mammoth's structural conversion.
-export async function richWord(zip, xml, m, layout) {
+export async function richWord(zip, xml, m, layout, sectionText = []) {
   await loadSources(zip, layout);
   const marks = [],
     token = "OO" + crypto.randomUUID().replaceAll("-", "");
@@ -53,6 +53,7 @@ export async function richWord(zip, xml, m, layout) {
     const columns = readColumns(all(next, "cols")[0]);
     t.textContent = mark({
       section,
+      ...sectionText[i],
       paper:
         Math.min(
           ...["w", "h"].map((k) =>

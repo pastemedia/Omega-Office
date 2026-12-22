@@ -93,3 +93,45 @@ export function readFooter(doc: Document) {
     footer: text.replace(numbers && pageCount ? /\s*\/\s*$/ : /\s+$/, ""),
   };
 }
+
+// Absence links a part to its predecessor. An empty string explicitly
+// suppresses inherited text. A footer owns its PAGE and NUMPAGES fields.
+export const runningParts = [
+  ["header", "running", "header"],
+  ["footer", "sectionFooter", "footer", "numbers", "pageCount"],
+  ["evenHeader", "runningEven", "even header"],
+  [
+    "evenFooter",
+    "sectionEvenFooter",
+    "even footer",
+    "evenNumbers",
+    "evenPageCount",
+  ],
+] as const;
+export function sectionFields(previous, ds: DOMStringMap) {
+  const fields = { ...previous };
+  for (const [name, key, , numbers, total] of runningParts) {
+    if (ds[key] === undefined) continue;
+    fields[name] = ds[key];
+    if (numbers) {
+      fields[numbers] = ds[numbers] === "true";
+      fields[total] = fields[numbers] && ds[total] === "true";
+    }
+  }
+  return fields;
+}
+export function marginContent(fields, even = false) {
+  const head = even ? fields.evenHeader : fields.header;
+  const foot = even ? fields.evenFooter : fields.footer;
+  return (
+    '@top-left{content:"' +
+    cssString(head) +
+    '"}@bottom-left{content:"' +
+    cssString(foot) +
+    '"}'
+  );
+}
+export const cssString = (s) =>
+  Array.from(String(s || ""))
+    .map((v) => String.fromCharCode(92) + v.codePointAt(0).toString(16) + " ")
+    .join("");
