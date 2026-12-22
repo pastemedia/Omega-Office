@@ -621,10 +621,16 @@ export async function openFile(file: File, retainModel?: (original:File)=>void) 
             (bytes.byteLength <= 64000000
               ? "For value edits use Export → Power Pivot copy while the original tab is open, or Edit a copy on the original file."
               : "The original exceeds the 64 MB limit for model-preserving copies.");
-        if (normalized.nativePivots.has(ws.name))
+        if (normalized.nativePivots.has(ws.name)) {
+          s.nativeViews = normalized.nativePivots.get(ws.name);
           s.warning =
             (s.warning ? s.warning + " " : "") +
-            "Native PivotTables open as saved cells. Keep the original workbook for refresh. Standard XLSX export omits native pivot settings.";
+            "Native PivotTables open as saved cells. " +
+            (s.nativeViews.length
+              ? "Use Copy pivot to rebuild a supported report on a new sheet. "
+              : "Keep the original workbook for refresh. ") +
+            "Standard XLSX export omits native pivot settings.";
+        }
         const config = normalized.reportData.reports.get(ws.name);
         if (config) Object.assign(s, config);
         if (!i && normalized.reportData.skipped)

@@ -1,3 +1,4 @@
+import { pivotReader } from "./readPivot";
 import { readFilter, writeFilter } from "./worksheetFilter";
 import { totalColumns } from "./tableTotals";
 import { readReports, saveReports } from "./reportPackage";
@@ -530,9 +531,10 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
   const structure = attrs(tags(book, "workbookProtection")[0]),
     filters = new Map(),
     protections = new Map();
-  const nativePivots = new Set<string>();
+  const nativePivots = new Map<string, any[]>();
   const sheets = tags(book, "sheet");
   const rels = tags(await parse("xl/_rels/workbook.xml.rels"), "Relationship");
+  const readPivot = pivotReader(zip, book, rels, sheets);
   for (const sheet of sheets) {
     const ref = rels
       .find((n) => n.getAttribute("Id") === sheet.getAttribute("r:id"))
@@ -576,7 +578,12 @@ export async function normalizeNotes(bytes: ArrayBuffer) {
     let rewrite = false;
     for (const rel of tags(xml, "Relationship")) {
       const type = rel.getAttribute("Type")?.split("/").pop();
-      if (type === "pivotTable") nativePivots.add(sheet.getAttribute("name"));
+      if (type === "pivotTable") {
+        const title = sheet.getAttribute("name");
+        if (!nativePivots.has(title)) nativePivots.set(title, []);
+        const view = await readPivot(rel);
+        if (view) nativePivots.get(title).push(view);
+      }
       if (type === "drawing" && rel.getAttribute("TargetMode") !== "External") {
         const part =
           "xl/drawings/" + rel.getAttribute("Target")?.split("/").pop();

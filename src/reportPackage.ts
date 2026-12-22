@@ -145,7 +145,7 @@ export async function saveReports(zip: JSZip, sheets: any[], types: string) {
 
 // Read only internal workbook relationships, with a cumulative inflated size
 // limit. Unknown namespaces and damaged metadata leave ordinary cells usable.
-function bounded(part: JSZip.JSZipObject, remaining: number) {
+export function bounded(part: JSZip.JSZipObject, remaining: number) {
   return new Promise<string>((resolve, reject) => {
     const stream = (
       part as JSZip.JSZipObject & {

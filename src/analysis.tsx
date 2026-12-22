@@ -1,4 +1,4 @@
-import { operations, periods, orders } from "./pivotConfig";
+import { operations, periods, orders, pivotDefinition } from "./pivotConfig";
 import { Slicers } from "./query";
 
 import {
@@ -66,6 +66,18 @@ export function summary(data, config, name, calculated = calculate(data)) {
   const slicers = Object.entries<string[]>(config.filters || {})
     .filter(([, values]) => values.length)
     .map(([field, values]) => ({ field, allowed: new Set(values) }));
+  function category(x: number, v: any) {
+    if (
+      config.dateFields?.includes(x) &&
+      typeof v === "number" &&
+      v >= 61 &&
+      v < 2958466
+    ) {
+      const stamp = new Date(Math.round((v - 25569) * 86400000)).toISOString();
+      return Number.isInteger(v) ? stamp.slice(0, 10) : stamp;
+    }
+    return String(v ?? "(blank)");
+  }
   for (const record of rows) {
     if (
       slicers.some(
@@ -74,7 +86,7 @@ export function summary(data, config, name, calculated = calculate(data)) {
     )
       continue;
     if (record?.[row] == null || record[row] === "") continue;
-    let label = String(record[row]);
+    let label = category(row, record[row]);
     if (["Year", "Month", "Quarter"].includes(config.period)) {
       const d =
         typeof record[row] === "number"
@@ -89,9 +101,9 @@ export function summary(data, config, name, calculated = calculate(data)) {
     const key =
         label +
         (config.secondary >= 0
-          ? " · " + String(record[config.secondary] ?? "(blank)")
+          ? " · " + category(config.secondary, record[config.secondary])
           : ""),
-      col = column < 0 ? op : String(record[column] ?? "(blank)");
+      col = column < 0 ? op : category(column, record[column]);
     if (!groups.has(key)) groups.set(key, new Map());
     const g = groups.get(key)!;
     columns.add(col);
@@ -217,6 +229,31 @@ export function Analysis({
   const [form, set] = useState(defaults);
   const [slicing, filter] = useState(false);
   const inputSheet = s.pivot ? data.find((a) => a.name === s.pivot.source) : s;
+  function copyPivot(view) {
+    try {
+      const source = data.find((a) => a.name === view.config.source);
+      if (
+        !source ||
+        view.headers.some(([address, name]) => source.cells[address] !== name)
+      )
+        throw Error(
+          "Source headings changed. Check the source sheet and create a new pivot.",
+        );
+      let i = 1;
+      while (data.some((a) => a.name.toLowerCase() === "pivot " + i)) i++;
+      const title = "Pivot " + i;
+      const config = pivotDefinition(
+        view.config,
+        title,
+        new Set([...data.map((a) => a.name), title]),
+      );
+      const copy = summary(data, config, title);
+      update([...data, copy]);
+      index(data.length);
+    } catch (e) {
+      notice(String(e));
+    }
+  }
   function build(
     refresh = false,
     filters = s.pivot?.filters,
@@ -261,6 +298,23 @@ export function Analysis({
           <option key={k}>{k}</option>
         ))}
       </select>
+      {Array.isArray(s.nativeViews) && s.nativeViews.length > 0 && (
+        <select
+          aria-label="Copy pivot"
+          title="Create an editable pivot on a new sheet using current source data"
+          value=""
+          onChange={(e) => copyPivot(s.nativeViews[Number(e.target.value)])}
+        >
+          <option disabled value="">
+            Copy pivot
+          </option>
+          {s.nativeViews.map((view, i) => (
+            <option key={i} value={i}>
+              {view.name} · {view.config.source} · {view.config.op}
+            </option>
+          ))}
+        </select>
+      )}
       {s.pivot ? (
         <>
           <button onClick={() => build(true)}>Refresh pivot</button>

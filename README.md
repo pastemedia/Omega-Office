@@ -1,4 +1,4 @@
-# Omega Office 0.121.0
+# Omega Office 0.122.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -28,6 +28,15 @@ Maintainers can also request the same self-signed Windows tests and seven-day do
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Copy native Excel PivotTables in 0.122
+
+Open a workbook in Sheets and select a tab containing a native PivotTable. Choose **Copy pivot** beside the formula bar and select the report by name, source and calculation. Omega reads the current source cells and builds an editable summary on a new tab. Use **Edit pivot**, **Slicers** and **Refresh pivot** there. Save an Omega project or choose **XLSX with Omega reports** to retain this editable copy.
+
+- Supported inputs use a worksheet range with headings on row 1, one row field, an optional column field and one distinct numeric value field. Sum, Average, Count, Min, Max and Product are supported. Check source headings before copying.
+- Manual item exclusions become slicer selections of up to 500 visible values per field. New categories may need to be selected manually. Date-only labels from supported date caches use YYYY-MM-DD. Layout, custom sorting, blank handling and totals may differ from Excel.
+- The original PivotTable tab remains a snapshot. Copying does not update an Excel cache in place. Named and external sources, grouped fields, page filters, calculated measures, Power Pivot models and broken links are outside this importer. Keep the original file. Standard XLSX export writes saved cells only.
+- The importer checks up to 64 tables with up to 100 source fields and 250,000 cells per range. It reads internal definition parts up to 2 MiB each and 8 MiB combined.
 
 ## Export native PivotTables in 0.121
 

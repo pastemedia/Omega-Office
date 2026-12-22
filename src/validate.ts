@@ -339,6 +339,25 @@ export function validate(p) {
                 Number.isInteger(k.col),
             ),
         );
+      if (s.nativeViews != null)
+        valid(
+          Array.isArray(s.nativeViews) &&
+            s.nativeViews.length <= 64 &&
+            s.nativeViews.every(
+              (v) =>
+                typeof v?.name === "string" &&
+                typeof v.config?.source === "string" &&
+                typeof v.config.op === "string" &&
+                Array.isArray(v.headers) &&
+                v.headers.length <= 100 &&
+                v.headers.every(
+                  (pair) =>
+                    Array.isArray(pair) &&
+                    pair.length === 2 &&
+                    pair.every((x) => typeof x === "string"),
+                ),
+            ),
+        );
       if (s.pivot?.filters)
         valid(
           Object.values(s.pivot.filters).every(

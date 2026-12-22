@@ -491,7 +491,9 @@ export function Slicers({ data, s, apply, close }) {
                 })
               }
             >
-              {v || "(blank)"}
+              {s.pivot.dateFields?.includes(field) && Number.isInteger(+v) && +v>=61 && +v<2958466
+                ? new Date((+v-25569)*86400000).toISOString().slice(0,10)
+                : v || "(blank)"}
             </button>
           ))}
         </div>

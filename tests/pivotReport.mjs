@@ -132,7 +132,10 @@ export async function pivotReport(p, dir, native = false) {
   await home();
   await open("Native-Orders.xlsx");
   await tab("Excel Pivot 1");
-  await p.getByText(/Native PivotTables open as saved cells/).first().waitFor();
+  await p
+    .getByText(/Native PivotTables open as saved cells/)
+    .first()
+    .waitFor();
   assert.equal(await label("B3").inputValue(), "350");
   assert.equal(await label("C3").inputValue(), "550");
   await tab("Excel Pivot 2");
@@ -143,6 +146,71 @@ export async function pivotReport(p, dir, native = false) {
   await home();
   console.log(
     "Two native PivotTables, cached values, slicer guard and XLSX reopen passed",
+  );
+  // Use only OOXML definitions. Hide Labels in the first pivot, and
+  // disconnect the second cache to exercise the saved-cells fallback.
+  nativeZip.remove("customXml");
+  nativeZip.file(
+    "xl/_rels/workbook.xml.rels",
+    (await part("_rels/workbook.xml.rels")).replace(
+      /<Relationship Id="rIdOmegaReports"[^>]+\/>/,
+      "",
+    ),
+  );
+  nativeZip.file(
+    "[Content_Types].xml",
+    (await nativeZip.file("[Content_Types].xml").async("string")).replace(
+      /<Override PartName="\/customXml[^>]+\/>/,
+      "",
+    ),
+  );
+  nativeZip.file(
+    "xl/pivotTables/pivotTable1.xml",
+    (await part("pivotTables/pivotTable1.xml")).replace(
+      '<item x="1"/>',
+      '<item x="1" h="1"/>',
+    ),
+  );
+  nativeZip.file(
+    "xl/pivotTables/_rels/pivotTable2.xml.rels",
+    (await part("pivotTables/_rels/pivotTable2.xml.rels")).replace(
+      "pivotCacheDefinition2.xml",
+      "pivotCacheDefinition1.xml",
+    ),
+  );
+  fs.writeFileSync(
+    path.join(dir, "ImportedViews.xlsx"),
+    await nativeZip.generateAsync({ type: "nodebuffer" }),
+  );
+  await open("ImportedViews.xlsx");
+  await tab("Excel Pivot 2");
+  assert.equal(await label("Copy pivot").count(), 0);
+  assert.equal(await label("B4").inputValue(), "2550");
+  await tab("Orders");
+  await label("B2").fill("700");
+  await label("B2").blur();
+  await tab("Excel Pivot 1");
+  await label("Copy pivot").selectOption("0");
+  await tab("Pivot 3");
+  assert.equal(await label("B2").inputValue(), "400");
+  assert.equal(await label("A3").inputValue(), "Grand Total");
+  await click("Edit pivot");
+  assert.equal(await field("Calculate").inputValue(), "Average");
+  await field("Calculate").selectOption("Sum");
+  await click("Update pivot");
+  assert.equal(await label("B2").inputValue(), "800");
+  await tab("Excel Pivot 1");
+  assert.equal(await label("B3").inputValue(), "350");
+  await save("XLSX with Omega reports", "ImportedSummary");
+  await home();
+  await open("ImportedSummary.xlsx");
+  await tab("Pivot 3");
+  await click("Refresh pivot");
+  assert.equal(await label("B2").inputValue(), "800");
+  assert.equal(await label("A3").inputValue(), "Grand Total");
+  await home();
+  console.log(
+    "Native pivot copy without custom XML, newer source values, hidden items, mismatched cache fallback, edit and reopen passed",
   );
   zip.file("customXml/item1.xml", xml.replace('"column":2', '"column":16384'));
   fs.writeFileSync(

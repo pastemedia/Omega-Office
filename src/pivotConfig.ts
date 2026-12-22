@@ -19,7 +19,7 @@ export function pivotDefinition(raw: any, target: string, names: Set<string>) {
     if (!ok) throw Error("Invalid pivot settings for " + target);
   }
   check(
-    names.has(target) &&
+    (target === null || names.has(target)) &&
       typeof raw?.source === "string" &&
       names.has(raw.source) &&
       raw.source !== target,
@@ -58,6 +58,14 @@ export function pivotDefinition(raw: any, target: string, names: Set<string>) {
     sort,
     totals,
   };
+  if (raw.dateFields != null) {
+    check(
+      Array.isArray(raw.dateFields) &&
+        raw.dateFields.length <= 100 &&
+        raw.dateFields.every((i) => Number.isInteger(i) && i >= 0 && i < 16384),
+    );
+    config.dateFields = raw.dateFields;
+  }
   if (raw.filters != null) {
     check(typeof raw.filters === "object" && !Array.isArray(raw.filters));
     config.filters = {};
