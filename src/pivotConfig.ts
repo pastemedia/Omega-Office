@@ -14,7 +14,11 @@ export const operations = [
 export const periods = ["None", "Month", "Quarter", "Year"];
 export const orders = ["Source", "Label", "Largest"];
 
-export function pivotDefinition(raw: any, target: string, names: Set<string>) {
+export function pivotDefinition(
+  raw: any,
+  target: string | null,
+  names: Set<string>,
+) {
   function check(ok: boolean) {
     if (!ok) throw Error("Invalid pivot settings for " + target);
   }
@@ -58,6 +62,27 @@ export function pivotDefinition(raw: any, target: string, names: Set<string>) {
     sort,
     totals,
   };
+  if (raw.bounds != null) {
+    const { top, left, right } = raw.bounds;
+    check(
+      [top, left, right].every(Number.isInteger) &&
+        top >= 0 &&
+        top < end - 1 &&
+        left >= 0 &&
+        right >= left &&
+        right < 16384 &&
+        right - left < 100,
+    );
+    check(
+      [row, column, value, secondary].every(
+        (x) => x === -1 || (x >= left && x <= right),
+      ),
+    );
+    check(
+      Object.keys(raw.filters ?? {}).every((k) => +k >= left && +k <= right),
+    );
+    config.bounds = { top, left, right };
+  }
   if (raw.dateFields != null) {
     check(
       Array.isArray(raw.dateFields) &&

@@ -87,6 +87,85 @@ export function pivotReader(
     );
     return el;
   }
+  // Resolve only internal worksheet tables and simple, absolute workbook names.
+  // Never evaluate a formula or dereference an external workbook.
+  type Source = { name: string; ref: string };
+  let index: Promise<Map<string, Source | null>>;
+  async function sourceIndex() {
+    const found = new Map<string, Source | null>();
+    function add(key: string, entry: Source | null) {
+      if (!key) return;
+      const lower = key.toLowerCase();
+      found.set(lower, found.has(lower) ? null : entry);
+    }
+    for (const def of Array.from(
+      book.getElementsByTagNameNS(ns, "definedName"),
+    )) {
+      const match = def.textContent
+        .trim()
+        .match(
+          /^(?:'((?:[^']|'')+)'|([^'!\[\]]+))!(\$[A-Z]{1,3}\$\d+:\$[A-Z]{1,3}\$\d+)$/i,
+        );
+      add(
+        def.getAttribute("name"),
+        match && !def.hasAttribute("localSheetId")
+          ? {
+              name: (match[1] || match[2]).replaceAll("''", "'"),
+              ref: match[3],
+            }
+          : null,
+      );
+    }
+    let count = 0;
+    for (const sheet of sheets) {
+      const id = sheet.getAttributeNS(rel, "id");
+      const link = links.find(
+        (l) =>
+          l.getAttribute("Id") === id &&
+          l.getAttribute("Type") === rel + "/worksheet" &&
+          l.getAttribute("TargetMode") !== "External",
+      );
+      const file = link
+        ?.getAttribute("Target")
+        ?.match(/^(?:\/xl\/)?worksheets\/(sheet\d+\.xml)$/)?.[1];
+      const path = "xl/worksheets/_rels/" + file + ".rels";
+      if (!file || !zip.file(path)) continue;
+      const relationships = await root(path, "Relationships");
+      for (const entry of Array.from(relationships.children)) {
+        if (
+          entry.getAttribute("Type") !== rel + "/table" ||
+          entry.getAttribute("TargetMode") === "External"
+        )
+          continue;
+        const table = entry
+          .getAttribute("Target")
+          ?.match(/^(?:\.\.\/|\/xl\/)tables\/(table\d+\.xml)$/)?.[1];
+        if (!table) continue;
+        requireValid(++count <= 256);
+        const t = await root("xl/tables/" + table, "table");
+        const area = rectangle(t.getAttribute("ref") || "");
+        const header = t.getAttribute("headerRowCount") ?? "1";
+        const totals = t.getAttribute("totalsRowCount") ?? "0";
+        const range =
+          area && header === "1" && /^[01]$/.test(totals)
+            ? {
+                name: sheet.getAttribute("name"),
+                ref:
+                  area.a +
+                  ":" +
+                  letter(area.right) +
+                  (area.bottom + 1 - Number(totals)),
+              }
+            : null;
+        for (const key of new Set([
+          t.getAttribute("name")?.toLowerCase(),
+          t.getAttribute("displayName")?.toLowerCase(),
+        ]))
+          add(key, range);
+      }
+    }
+    return found;
+  }
   return async function read(link: Element) {
     try {
       requireValid(++attempts <= 64);
@@ -117,21 +196,33 @@ export function pivotReader(
       const cache = await root(cachePath, "pivotCacheDefinition");
       const source = one(cache, "cacheSource");
       requireValid(source.getAttribute("type") === "worksheet");
-      const ref = one(source, "worksheetSource"),
-        name = ref.getAttribute("sheet");
+      const ref = one(source, "worksheetSource");
+      requireValid(!ref.hasAttributeNS(rel, "id"));
+      const key = ref.getAttribute("name");
+      const directSource = {
+        name: ref.getAttribute("sheet"),
+        ref: ref.getAttribute("ref"),
+      };
+      const resolved = key
+        ? (await (index ??= sourceIndex())).get(key.toLowerCase())
+        : directSource;
       requireValid(
-        names.has(name) &&
-          !ref.hasAttributeNS(rel, "id") &&
-          !ref.hasAttribute("name"),
+        resolved &&
+          names.has(resolved.name) &&
+          (!directSource.name || directSource.name === resolved.name),
       );
-      const area = rectangle(ref.getAttribute("ref").replaceAll("$", ""));
+      const name = resolved.name;
+      const area = rectangle(resolved.ref.replaceAll("$", ""));
       requireValid(
         area &&
-          area.y === 0 &&
-          area.bottom > 0 &&
+          area.bottom > area.y &&
           area.size <= 250000 &&
           area.right - area.x < 100,
       );
+      if (key && directSource.ref)
+        requireValid(
+          rectangle(directSource.ref.replaceAll("$", ""))?.ref === area.ref,
+        );
       const fields = nodes(one(cache, "cacheFields"), "cacheField");
       const pivots = nodes(one(t, "pivotFields"), "pivotField");
       requireValid(
@@ -147,12 +238,9 @@ export function pivotReader(
         ),
       );
       requireValid(
-        ![
-          "filters",
-          "pageFields",
-          "rowHierarchiesUsage",
-          "colHierarchiesUsage",
-        ].some((k) => nodes(t, k).length),
+        !["filters", "rowHierarchiesUsage", "colHierarchiesUsage"].some(
+          (k) => nodes(t, k).length,
+        ),
       );
       requireValid(
         !nodes(cache, "calculatedItems").length &&
@@ -175,11 +263,43 @@ export function pivotReader(
         [row, column, value].every((i) => i < fields.length) &&
           new Set([row, column, value]).size === 3,
       );
+      const pages = new Map<number, Element>();
+      if (nodes(t, "pageFields").length) {
+        for (const page of nodes(one(t, "pageFields"), "pageField")) {
+          const x = integer(page, "fld");
+          requireValid(
+            x < fields.length &&
+              ![row, column, value].includes(x) &&
+              !pages.has(x),
+          );
+          pages.set(x, page);
+        }
+      }
       const filters = {};
       for (const [i, f] of pivots.entries()) {
         requireValid(!flag(f, "autoShow") && !nodes(f, "autoSortScope").length);
-        const axis = i === row ? "axisRow" : i === column ? "axisCol" : null;
+        const axis =
+          i === row
+            ? "axisRow"
+            : i === column
+              ? "axisCol"
+              : pages.has(i)
+                ? "axisPage"
+                : null;
         requireValid(f.getAttribute("axis") === axis);
+        const page = pages.get(i);
+        // A page selection indexes pivot items, which in turn index shared cache values.
+        if (page?.hasAttribute("item")) {
+          const item = nodes(one(f, "items"), "item")[integer(page, "item")];
+          requireValid(
+            item &&
+              !flag(item, "h") &&
+              (item.getAttribute("t") ?? "data") === "data",
+          );
+          const shared = one(fields[i], "sharedItems").children;
+          filters[i + area.x] = [itemText(shared[integer(item, "x")])];
+          continue;
+        }
         if (!nodes(f, "items").length) continue;
         const items = nodes(one(f, "items"), "item");
         if (!items.some((i) => flag(i, "h"))) continue;
@@ -197,6 +317,7 @@ export function pivotReader(
       const config = pivotDefinition(
         {
           source: name,
+          bounds: { top: area.y, left: area.x, right: area.right },
           row: row + area.x,
           column: column < 0 ? -1 : column + area.x,
           value: value + area.x,
@@ -222,7 +343,7 @@ export function pivotReader(
       );
       requireValid(fields.every((f) => f.getAttribute("name")?.trim()));
       const headers = fields.map((f, x) => [
-        letter(x + area.x) + "1",
+        letter(x + area.x) + (area.y + 1),
         f.getAttribute("name"),
       ]);
       return {

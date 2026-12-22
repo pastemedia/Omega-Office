@@ -430,6 +430,8 @@ export function Query({ s, data, idx, index, update, refText, notice, close }) {
   );
 }
 export function Slicers({ data, s, apply, close }) {
+  const bounds = s.pivot.bounds,
+    header = bounds?.top ?? 0;
   const src = data.find((a) => a.name === s.pivot.source),
     [filters, set] = useState(s.pivot.filters || {}),
     [field, choose] = useState(s.pivot.row);
@@ -440,7 +442,7 @@ export function Slicers({ data, s, apply, close }) {
   const values = [
     ...new Set(
       Object.keys(source)
-        .filter((y) => +y > 0 && +y < s.pivot.end)
+        .filter((y) => +y > header && +y < s.pivot.end)
         .map((y) => String(source[y]?.[field] ?? "")),
     ),
   ].sort();
@@ -463,10 +465,14 @@ export function Slicers({ data, s, apply, close }) {
             onChange={(e) => choose(+e.target.value)}
           >
             {sheetColumns(src)
-              .filter((i) => source[0]?.[i] != null)
+              .filter(
+                (i) =>
+                  source[header]?.[i] != null &&
+                  (!bounds || (i >= bounds.left && i <= bounds.right)),
+              )
               .map((i) => (
                 <option key={i} value={i}>
-                  {letter(i)} · {source[0][i]}{" "}
+                  {letter(i)} · {source[header][i]}{" "}
                   {filters[i]?.length ? "(" + filters[i].length + ")" : ""}
                 </option>
               ))}
@@ -491,8 +497,11 @@ export function Slicers({ data, s, apply, close }) {
                 })
               }
             >
-              {s.pivot.dateFields?.includes(field) && Number.isInteger(+v) && +v>=61 && +v<2958466
-                ? new Date((+v-25569)*86400000).toISOString().slice(0,10)
+              {s.pivot.dateFields?.includes(field) &&
+              Number.isInteger(+v) &&
+              +v >= 61 &&
+              +v < 2958466
+                ? new Date((+v - 25569) * 86400000).toISOString().slice(0, 10)
                 : v || "(blank)"}
             </button>
           ))}

@@ -34,7 +34,12 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
   for (const s of sheets) {
     if (!s.pivot) continue;
     const cfg = pivotDefinition(s.pivot, s.name, names);
-    const { source, row, column, value, op, end, totals } = cfg;
+    const { source, op, end, totals } = cfg;
+    const left = cfg.bounds?.left ?? 0,
+      top = cfg.bounds?.top ?? 0;
+    const row = cfg.row - left,
+      value = cfg.value - left,
+      column = cfg.column < 0 ? -1 : cfg.column - left;
     const input = sheets.findIndex((t) => t.name === source);
     const fail = (why: string): never => {
       throw Error(
@@ -58,16 +63,19 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
       fail("Clear slicers before creating native PivotTables");
     const sourceSheet = wb.getWorksheet(source);
     const grid = values[input],
-      width = grid[0]?.length || 0;
+      width = cfg.bounds ? cfg.bounds.right - left + 1 : grid[0]?.length || 0;
     if (
       width > 100 ||
       width <= Math.max(row, column, value) ||
-      (budget -= width * end) < 0
+      (budget -= width * (end - top)) < 0
     )
       fail(
         "Check source fields and limit combined source ranges to 100 columns and 250,000 cells",
       );
-    const headers = Array.from({ length: width }, (_, x) => grid[0][x]);
+    const headers = Array.from(
+      { length: width },
+      (_, x) => grid[top]?.[x + left],
+    );
     const isText = (v: any) =>
       typeof v === "string" &&
       v.trim() !== "" &&
@@ -76,7 +84,7 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
       !headers.every((v) => isText(v) && v.length <= 180) ||
       new Set(headers.map((v) => v.trim().toLowerCase())).size !== width
     )
-      fail("Supply unique text headings in row 1");
+      fail("Supply unique text headings in the source header row");
     const shared = headers.map(() => new Map<string, number>());
     const ranges = headers.map(() => ({
       min: Infinity,
@@ -85,12 +93,12 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
       text: false,
     }));
     const records: string[] = [];
-    for (let y = 1; y < end; y++) {
+    for (let y = top + 1; y < end; y++) {
       let record = "";
       for (let x = 0; x < width; x++) {
-        const v = grid[y]?.[x],
+        const v = grid[y]?.[x + left],
           range = ranges[x],
-          key = letter(x) + (y + 1);
+          key = letter(x + left) + (y + 1);
         if (typeof v === "string" && (textBudget -= v.length) < 0)
           fail("Reduce source text to 8 million characters across all caches");
         if (
@@ -265,8 +273,11 @@ export function preparePivots(wb: Workbook, sheets: any[], values: any[][][]) {
         versions +
         ' recordCount="' +
         records.length +
-        '"><cacheSource type="worksheet"><worksheetSource ref="A1:' +
-        letter(width - 1) +
+        '"><cacheSource type="worksheet"><worksheetSource ref="' +
+        letter(left) +
+        (top + 1) +
+        ":" +
+        letter(left + width - 1) +
         end +
         '" sheet="' +
         escapeXML(source) +

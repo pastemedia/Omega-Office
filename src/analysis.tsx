@@ -59,7 +59,7 @@ export function summary(data, config, name, calculated = calculate(data)) {
   if (input < 0) throw Error("Source worksheet missing");
   const raw = calculated[input],
     rows = Object.keys(raw)
-      .filter((k) => +k > 0 && +k < end)
+      .filter((k) => +k > (config.bounds?.top ?? 0) && +k < end)
       .map((k) => raw[+k]);
   const groups = new Map<string, Map<string, number[]>>(),
     columns = new Set<string>();
@@ -127,7 +127,7 @@ export function summary(data, config, name, calculated = calculate(data)) {
         color: "#133f38",
       };
   }
-  set(0, 0, data[input].cells[addr(row, 0)] || "Group");
+  set(0, 0, data[input].cells[addr(row, config.bounds?.top ?? 0)] || "Group");
   [...columns].forEach((c, i) => set(i + 1, 0, c));
   const ordered = [...groups];
   const total = (g) =>
@@ -226,7 +226,10 @@ export function Analysis({
     sort: "Source",
     totals: true,
   };
-  const [form, set] = useState(defaults);
+  const [form, set] = useState<
+    typeof defaults & { bounds?: { top: number; left: number; right: number } }
+  >(defaults);
+  const header = form.bounds?.top ?? 0;
   const [slicing, filter] = useState(false);
   const inputSheet = s.pivot ? data.find((a) => a.name === s.pivot.source) : s;
   function copyPivot(view) {
@@ -358,19 +361,21 @@ export function Analysis({
         <div className="shade">
           <div className="dialog pivot">
             <h2>Pivot table</h2>
-            <small>{inputSheet.name} · Row 1 contains headings</small>
+            <small>
+              {inputSheet.name} · Row {header + 1} contains headings
+            </small>
             <label>
               Last row
               <input
                 type="number"
-                min="2"
+                min={header + 2}
                 max="1048576"
                 value={form.end}
                 onChange={(e) =>
                   set({
                     ...form,
                     end: Math.max(
-                      2,
+                      header + 2,
                       Math.min(1048576, Math.floor(+e.target.value)),
                     ),
                   })
@@ -387,11 +392,17 @@ export function Analysis({
                   {(k === "column" || k === "secondary") && (
                     <option value="-1">None</option>
                   )}
-                  {sheetColumns(inputSheet).map((i) => (
-                    <option key={i} value={i}>
-                      {letter(i)} · {inputSheet.cells[addr(i, 0)]}
-                    </option>
-                  ))}
+                  {sheetColumns(inputSheet)
+                    .filter(
+                      (i) =>
+                        !form.bounds ||
+                        (i >= form.bounds.left && i <= form.bounds.right),
+                    )
+                    .map((i) => (
+                      <option key={i} value={i}>
+                        {letter(i)} · {inputSheet.cells[addr(i, header)]}
+                      </option>
+                    ))}
                 </select>
               </label>
             ))}

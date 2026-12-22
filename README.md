@@ -1,4 +1,4 @@
-# Omega Office 0.122.0
+# Omega Office 0.123.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -29,13 +29,21 @@ On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run w
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
 
+## Named sources and PivotTable report filters in 0.123
+
+Choose **Copy pivot** on a sheet with a supported native PivotTable. Sheets can now resolve Excel tables and workbook names referring directly to a single absolute range. For example, a table in C3:F10 with a totals row becomes a summary over C3:F9. The copy uses row 3 as its header, and the field picker and slicers show columns C through F. The totals row stays out of the calculation.
+
+- Single and multiple report filter selections become Omega slicer selections. Use **Slicers** to inspect them. Clear a selection only if the excluded records should be counted.
+- **XLSX with Omega reports** retains the copy's range and selections. For an unfiltered summary, **XLSX + native PivotTables** uses that range for the new cache. The copy keeps fixed coordinates. If the table grows, check **Edit pivot → Last row** before refreshing.
+- Dynamic or sheet-local names, formulas as sources, external workbooks and unsupported filter types remain outside this importer. Missing or ambiguous source names leave the original saved cells available. The source lookup checks up to 256 table definitions.
+
 ## Copy native Excel PivotTables in 0.122
 
 Open a workbook in Sheets and select a tab containing a native PivotTable. Choose **Copy pivot** beside the formula bar and select the report by name, source and calculation. Omega reads the current source cells and builds an editable summary on a new tab. Use **Edit pivot**, **Slicers** and **Refresh pivot** there. Save an Omega project or choose **XLSX with Omega reports** to retain this editable copy.
 
-- Supported inputs use a worksheet range with headings on row 1, one row field, an optional column field and one distinct numeric value field. Sum, Average, Count, Min, Max and Product are supported. Check source headings before copying.
+- Supported inputs use a worksheet range with a single header row, one row field, an optional column field and one distinct numeric value field. Sum, Average, Count, Min, Max and Product are supported. Check source headings before copying.
 - Manual item exclusions become slicer selections of up to 500 visible values per field. New categories may need to be selected manually. Date-only labels from supported date caches use YYYY-MM-DD. Layout, custom sorting, blank handling and totals may differ from Excel.
-- The original PivotTable tab remains a snapshot. Copying does not update an Excel cache in place. Named and external sources, grouped fields, page filters, calculated measures, Power Pivot models and broken links are outside this importer. Keep the original file. Standard XLSX export writes saved cells only.
+- The original PivotTable tab remains a snapshot. Copying does not update an Excel cache in place. External sources, grouped fields, calculated measures, Power Pivot models and broken links are outside this importer. Keep the original file. Standard XLSX export writes saved cells only.
 - The importer checks up to 64 tables with up to 100 source fields and 250,000 cells per range. It reads internal definition parts up to 2 MiB each and 8 MiB combined.
 
 ## Export native PivotTables in 0.121
