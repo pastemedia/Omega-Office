@@ -384,6 +384,7 @@ export function validate(p) {
   if (p.type === 2) {
     valid(Array.isArray(d) && d.length);
     for (let slide of d) {
+      valid(slide.hidden == null || typeof slide.hidden === "boolean");
       valid(slide.pageSize == null || validSlideSize(slide.pageSize));
       valid(
         slideSize(slide).width === slideSize(d[0]).width &&

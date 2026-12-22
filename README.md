@@ -1,4 +1,4 @@
-# Omega Office 0.100.0
+# Omega Office 0.101.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,12 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Rehearsal and hidden slides in Omega Office 0.101
+
+In Slides, choose **Slide Show → Hide slide** to keep an appendix in the file while skipping it during forward, backward and timed playback. A crossed-out number identifies hidden slides. **From current slide** can still show a hidden slide directly. Choose **Unhide slide** to restore it to the sequence.
+
+**Rehearse** starts at the first visible slide. Advance with the right arrow or Next. Press P to pause or resume the timer. Retry restarts the current slide. Review the times at the end and choose **Save timings** or **Discard**. Escape cancels. Saving enables timed playback and leaves hidden slide timings unchanged. PPTX exports preserve visibility and advance times. Rehearsal stores slide durations from 0.1 to 3,600 seconds, rounded to tenths. Click-triggered effects still require clicks. Pausing the timer does not pause media.
 
 ## Reusable templates in Omega Office 0.100
 

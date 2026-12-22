@@ -2217,6 +2217,7 @@ export function SlideView({
     </div>
   );
 }
+import { Rehearsal, visibleSlide } from "./rehearsal";
 import { SlideRibbon, transitions } from "./slideRibbon";
 import { Film, Presentation } from "lucide-react";
 export function Slides({
@@ -2261,6 +2262,18 @@ export function Slides({
     update(data.map((a) => ({ ...a, master: { ...master, ...patch } })));
   let s = data[idx];
   const page = slideSize(s);
+  const [practice, rehearse] = useState(false);
+  const nextIndex = visibleSlide(data, idx + 1);
+  const priorIndex = visibleSlide(data, idx - 1, -1);
+  function begin(timed = false) {
+    const first = visibleSlide(data, 0);
+    if (first < 0)
+      return notice("All slides are hidden. Unhide a slide to start.");
+    if (timed) return rehearse(true);
+    jump(first);
+    play(true);
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  }
   const playback = useMemo(() => ({ ...s, items: schedule(s.items) }), [s]);
   const [n, sel] = useState(-1),
     [show, play] = useState(false),
@@ -2300,7 +2313,7 @@ export function Slides({
         idx,
         total: data.length,
         current: snapshot(s),
-        next: snapshot(data[idx + 1]),
+        next: snapshot(data[nextIndex]),
       });
     }
   }, [show, speaker, idx]);
@@ -2340,11 +2353,11 @@ export function Slides({
     )
       return;
     const timer = setTimeout(() => {
-      if (idx + 1 === data.length) play(false);
-      else jump(idx + 1);
+      if (nextIndex < 0) play(false);
+      else jump(nextIndex);
     }, s.advanceSeconds * 1000);
     return () => clearTimeout(timer);
-  }, [show, idx, s.advanceSeconds, data.length, view.manual]);
+  }, [show, idx, s.advanceSeconds, nextIndex, view.manual]);
   function nextCue(mouse = false) {
     const next = playback.items
       .flatMap((it) => [it.cue || 0, followCue(it)])
@@ -2352,8 +2365,8 @@ export function Slides({
       .sort((a, b) => a - b)[0];
     if (next) advance(next);
     else if (mouse && s.advanceClick === false) return;
-    else if (idx === data.length - 1) play(false);
-    else jump(idx + 1);
+    else if (nextIndex < 0) play(false);
+    else jump(nextIndex);
   }
   useEffect(() => {
     if (!show) advance(0);
@@ -2390,7 +2403,7 @@ export function Slides({
                 .filter((c) => c < cue),
             ),
           );
-        else jump(Math.max(0, idx - 1));
+        else if (priorIndex >= 0) jump(priorIndex);
       }
     }
     window.addEventListener("keydown", key);
@@ -2399,6 +2412,8 @@ export function Slides({
   return (
     <>
       <SlideRibbon
+        begin={() => begin()}
+        rehearse={() => begin(true)}
         timing={playback.items}
         {...{
           data,
@@ -2494,6 +2509,8 @@ export function Slides({
             <button
               key={i}
               className={i === idx ? "chosen" : ""}
+              data-hidden-slide={a.hidden || undefined}
+              title={a.hidden ? "Hidden slide " + (i + 1) : undefined}
               draggable
               onDragStart={(e) =>
                 e.dataTransfer.setData("application/omega-slide", String(i))
@@ -2971,6 +2988,19 @@ export function Slides({
           <SlideView key={i} s={a} />
         ))}
       </div>
+      {practice && (
+        <Rehearsal
+          deck={data}
+          Stage={SlideView}
+          close={() => rehearse(false)}
+          save={(slides) => {
+            update(slides);
+            setView({ ...view, manual: false });
+            rehearse(false);
+            notice("Rehearsal timings saved");
+          }}
+        />
+      )}
       {show && (
         <div className="present" onClick={() => nextCue(true)}>
           <audio ref={soundtrack} hidden />
@@ -2979,7 +3009,7 @@ export function Slides({
             s={playback}
             cue={cue}
             motion
-            previous={data[idx - 1]}
+            previous={data[priorIndex]}
           />
           <button
             onClick={(e) => {

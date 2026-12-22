@@ -265,6 +265,8 @@ async function readSlides(file: File) {
       s.items.push(item);
     }
     if (artwork.length) Object.assign(s, { artwork });
+    if (["0", "false", "off"].includes(attr(doc.documentElement, "show")))
+      Object.assign(s, { hidden: true });
     readSlideTiming(doc, targets);
     const transition = tags(doc, "transition")[0];
     Object.assign(
@@ -1930,6 +1932,7 @@ export async function output(
     deck.layout = "OMEGA";
     for (let s of d) {
       let a = deck.addSlide();
+      a.hidden = !!s.hidden;
       if (s.notes) a.addNotes(s.notes);
       a.background = s.bg.startsWith("data:")
         ? { data: s.bg }

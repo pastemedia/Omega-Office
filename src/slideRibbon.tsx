@@ -31,6 +31,7 @@ import {
   Grid2X2,
   LayoutTemplate,
   Sun,
+  EyeOff,
   Eye,
   ChevronDown,
   ChevronUp,
@@ -370,8 +371,7 @@ export function SlideRibbon(p) {
   const startShow = (
     <Group name="Start slide show">
       {title("From beginning", Presentation, () => {
-        jump(0);
-        show();
+        p.begin();
       })}
       {title("From current slide", MonitorPlay, show)}
       {presenter}
@@ -1034,7 +1034,13 @@ export function SlideRibbon(p) {
                   () => setting({ manual: !view.manual }),
                   !view.manual,
                 )}
-                {title("Rehearse", Play, preview)}
+                {title(
+                  s.hidden ? "Unhide slide" : "Hide slide",
+                  EyeOff,
+                  () => change({ hidden: !s.hidden }),
+                  !!s.hidden,
+                )}
+                {title("Rehearse", Play, p.rehearse)}
               </Group>
               {notes}
             </>
