@@ -1,0 +1,55 @@
+name: Stage verified Omega Office v1 assets
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-v1.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    if: github.repository == 'pastemedia/Omega-Office' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify the tested Windows build and attach to the v1 draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REVISION: 076b57f974c379e02c4ea70dd59ef18b02cc8069
+          BUILD_RUN: '51049985632'
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          release="$repo/releases/492733980"
+          gh api "$release" | jq -e '.draft and .tag_name == "v1.0.0" and .target_commitish == env.REVISION'
+          gh api "$repo/actions/runs/$BUILD_RUN" | jq -e '
+            .head_sha == env.REVISION and .head_branch == "main" and .event == "push"
+            and .path == ".github/workflows/windows.yml" and .conclusion == "success"'
+          gh api "$repo/actions/runs/$BUILD_RUN/artifacts" > artifacts.json
+          item=$(jq -ce '[.artifacts[] | select(.name == ("OmegaOffice-Windows-x64-"+env.BUILD_RUN+"-1") and (.expired|not))] | if length==1 then .[0] else error("Missing build") end' artifacts.json)
+          id=$(jq -r .id <<< "$item")
+          digest=$(jq -r '.digest | sub("^sha256:";"")' <<< "$item")
+          [[ "$digest" == "64c620f1e886e819ddec0ee6b652ae848c6bdffdb73db40d9b297294ea0878e9" ]]
+          gh api "$repo/actions/artifacts/$id/zip" > tested.zip
+          echo "$digest  tested.zip" | sha256sum -c -
+          mkdir assets
+          cd assets
+          unzip -q ../tested.zip OmegaOffice-Setup-x64.exe OmegaOffice-Portable-x64.zip OmegaOffice-Source.zip BUILD.txt SHA256SUMS OmegaOffice-Preview.cer
+          sha256sum -c SHA256SUMS
+          grep -F "commit/$REVISION" BUILD.txt
+          unzip -p OmegaOffice-Source.zip package.json | jq -e '.version == "1.0.0"'
+          gh release download v0.8.0 -p 'FFmpeg-ea3d24bbe3.tar.gz' -p 'HyperFormula-3.1.0.tar.gz'
+          echo "05f7aa06b7c984a41c564c23f78cafd287ce88dc2c4b9fd028f9fa34b0504029  FFmpeg-ea3d24bbe3.tar.gz" >> SHA256SUMS
+          echo "a0ee2b90137cdcd2cd961db6c4464fc5f84764a187f118e4e669ed7c1ea5b66a  HyperFormula-3.1.0.tar.gz" >> SHA256SUMS
+          sha256sum -c SHA256SUMS
+          for file in *.exe *.zip *.tar.gz BUILD.txt OmegaOffice-Preview.cer SHA256SUMS; do
+            hash=$(sha256sum "$file" | cut -d' ' -f1)
+            existing=$(gh api "$release" | jq -r --arg file "$file" '.assets[] | select(.name == $file) | .digest')
+            if [[ -z "$existing" ]]; then
+              gh release upload v1.0.0 "$file"
+            fi
+            gh api "$release" | jq -e --arg file "$file" --arg hash "sha256:$hash" '.draft and any(.assets[]; .name==$file and .state=="uploaded" and .digest==$hash)'
+          done
