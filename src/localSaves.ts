@@ -24,16 +24,18 @@ export function useLocalSaves(notice) {
       attempt = { failed: false };
     pending.current.set(id, attempt);
     changed();
-    library("put", project).then(
+    return library("put", project).then(
       () => {
         if (pending.current.get(id) !== attempt) return;
         pending.current.delete(id);
         changed();
+        return true;
       },
       () => {
         if (pending.current.get(id) !== attempt) return;
         attempt.failed = true;
         changed();
+        if (project.reusable) return false;
         notice(
           "Could not save " +
             (project.name || "Untitled") +

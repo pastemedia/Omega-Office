@@ -1,3 +1,5 @@
+import { starters } from "./templates";
+import { TemplateDialog } from "./templateDialog";
 import { checkpoint, useLocalSaves } from "./localSaves";
 import { PdfPages } from "./pdfPages";
 import { Reader } from "./reading";
@@ -6,7 +8,7 @@ import { Preserve } from "./preserve";
 import { Versions } from "./versions";
 import { History, AlertTriangle, RotateCw } from "lucide-react";
 import { Chart, series } from "./charts";
-import { grid } from "./files";
+import { grid, calculate } from "./files";
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -47,7 +49,6 @@ import {
   scene,
   renderSlide,
   textBox,
-  landscape,
   sheet,
   clean,
 } from "./model";
@@ -65,64 +66,7 @@ const Icon = ({ i = -1, size = 24 }) => (
 );
 const sample = examples();
 const templates = [
-  ...["Letter", "Report", "Résumé", "Certificate", "Newsletter"].map(
-    (title, i) =>
-      project(0, title, {
-        margin: 70,
-        html:
-          '<div style="color:#306a9b;letter-spacing:4px">STUDIO &nbsp;  / &nbsp; 0' +
-          (i + 1) +
-          '</div><h1 style="font:54px Georgia">' +
-          title +
-          "</h1><hr><h2>" +
-          [
-            "Dear colleague,",
-            "Executive summary",
-            "Experience",
-            "Presented to",
-            "This month",
-          ][i] +
-          "</h2><p>Start writing here.</p>",
-      }),
-  ),
-  ...["Invoice", "Budget", "Attendance", "Inventory", "Expenses"].map(
-    (title, i) =>
-      project(1, title, [
-        {
-          ...sheet(),
-          cells: {
-            A1: ["Item", "Category", "Name", "Product", "Category"][i],
-            B1: ["Quantity", "Planned", "Present", "Stock", "Amount"][i],
-            C1: ["Rate", "Actual", "Date", "Price", "Date"][i],
-            A2: "First entry",
-            B2: 1,
-            C2: 10,
-          },
-        },
-      ]),
-  ),
-  ...["Business", "Education", "Portfolio", "Product", "Marketing"].map(
-    (title, i) =>
-      project(2, title, [
-        {
-          bg: ["#1b3756", "#e8a740", "#136856", "#84395f", "#5152ba"][i],
-          items: [
-            textBox("0" + (i + 1) + "   /   PRESENTATION", 55, 57, 18, "white"),
-            textBox(title, 50, 205, 86, "white"),
-          ],
-        },
-      ]),
-  ),
-  ...["Wedding", "Travel", "Birthday", "Memories", "Promotional"].map(
-    (title, i) =>
-      project(3, title, {
-        ratio: "16:9",
-        scenes: [
-          { ...scene(landscape(i % 3)), caption: title },
-          scene(landscape((i + 1) % 3), "Pan right"),
-        ],
-      }),
-  ),
+  ...starters,
   project(0, "Project brief", {
     margin: 80,
     html: '<p style="color:#11695e;letter-spacing:3px">PLANNING  /  01</p><h1 style="font:48px Georgia">Project brief</h1><hr><h2>Objective</h2><p>Describe the result and who will use it.</p><h2>Scope and milestones</h2><ol><li>Discovery</li><li>Production</li><li>Delivery</li></ol><h2>Approval</h2><p>Owner ____________________  Date __________</p>',
@@ -130,7 +74,7 @@ const templates = [
   project(1, "Cash flow forecast", [
     {
       ...sheet("Forecast"),
-      widths: { 0: 22, 1: 18, 2: 18, 3: 18, 4: 18 },
+      widths: [22, 18, 18, 18, 18],
       cells: {
         ...Object.fromEntries(
           ["Month", "Opening", "Receipts", "Payments", "Closing"].map(
@@ -198,6 +142,10 @@ function Preview({ p }) {
   const d = p.data;
   const [hover, setHover] = useState(false),
     [page, flip] = useState(0);
+  const rows = useMemo(
+    () => (p.type === 1 && templates.includes(p) ? calculate(d)[0] : null),
+    [p],
+  );
   const count = p.type === 2 ? d.length : p.type === 3 ? d.scenes.length : 0;
   useEffect(() => {
     if (!hover || count < 2) return;
@@ -222,14 +170,21 @@ function Preview({ p }) {
           dangerouslySetInnerHTML={{ __html: clean(d.html) }}
         />
       ) : p.type === 1 ? (
-        <div className="sheetpreview">
+        <div className={rows ? "sheetpreview sampleSheet" : "sheetpreview"}>
           <h3>{p.name}</h3>
           <table>
             <tbody>
               {Array.from({ length: 6 }, (_, r) => (
                 <tr key={r}>
-                  {["A", "B", "C"].map((c) => (
-                    <td key={c}>{d[0].cells[c + (r + 1)]}</td>
+                  {(rows
+                    ? Array.from("ABCDE".slice(0, d[0].widths.length))
+                    : ["A", "B", "C"]
+                  ).map((c, i) => (
+                    <td key={c}>
+                      {rows
+                        ? String(rows[r]?.[i] ?? "")
+                        : d[0].cells[c + (r + 1)]}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -293,6 +248,9 @@ function App() {
   const past = useRef<any[]>([]),
     future = useRef<any[]>([]),
     file = useRef<HTMLInputElement>(null);
+  const [personal, setPersonal] = useState<any[]>([]);
+  const [naming, setNaming] = useState(false);
+  const [category, chooseCategory] = useState(-1);
   const p = docs.find((d) => d.id === active);
   const [release, setRelease] = useState("");
   const [staged, stage] = useState("");
@@ -339,7 +297,10 @@ function App() {
           all.forEach((d) => save(d));
           localStorage.initialized = "1";
         }
-        setDocs(all);
+        setPersonal(
+          all.filter((d) => d.reusable).sort((a, b) => b.time - a.time),
+        );
+        setDocs(all.filter((d) => !d.reusable));
       })
       .catch((e) => notice(String(e)));
   }, []);
@@ -427,6 +388,7 @@ function App() {
     }
   }
   function go(name) {
+    chooseCategory(-1);
     nav(name);
     select();
     query("");
@@ -494,6 +456,7 @@ function App() {
   }
   useEffect(() => {
     function keys(e) {
+      if (naming) return;
       if (e.key === "Escape") {
         historyMode(false);
         show(false);
@@ -526,7 +489,9 @@ function App() {
     kind = apps.indexOf(section);
   const list = (
     isTemplate
-      ? templates
+      ? [...personal, ...templates].filter((t) =>
+          category === 4 ? t.reusable : category < 0 || t.type === category,
+        )
       : docs
           .filter((d) =>
             kind >= 0 ? kind === d.type : section !== "Favourites" || d.star,
@@ -560,6 +525,11 @@ function App() {
                   <b>{d.name || "Untitled"}</b>
                   <small>
                     {apps[d.type]}
+                    {temp && d.reusable && " · Personal"}
+                    {temp && d.type === 2 && " · " + d.data.length + " slides"}
+                    {temp &&
+                      d.type === 3 &&
+                      " · " + d.data.scenes.length + " scenes"}
                     {!temp &&
                       " · " +
                         (Date.now() - d.time < 60000
@@ -569,6 +539,31 @@ function App() {
                 </div>
               </div>
             </button>
+            {temp && d.reusable && (
+              <div className="actions">
+                <button
+                  title="Delete template"
+                  onClick={async () => {
+                    if (
+                      !confirm(
+                        "Delete the template “" +
+                          d.name +
+                          "”? Projects made from it will stay unchanged.",
+                      )
+                    )
+                      return;
+                    try {
+                      await library("delete", d.id);
+                      setPersonal((old) => old.filter((t) => t.id !== d.id));
+                    } catch {
+                      notice("Could not delete the template.");
+                    }
+                  }}
+                >
+                  <Trash2 />
+                </button>
+              </div>
+            )}
             {!temp && (
               <div className="actions">
                 <button
@@ -749,7 +744,9 @@ function App() {
               <div className="search">
                 <Search />
                 <input
-                  placeholder="Search projects"
+                  placeholder={
+                    isTemplate ? "Search templates" : "Search projects"
+                  }
                   value={q}
                   onChange={(e) => query(e.target.value)}
                 />
@@ -840,13 +837,37 @@ function App() {
                 </button>
               </div>
             </div>
+            {isTemplate && (
+              <div
+                className="templateFilters"
+                role="group"
+                aria-label="Template filters"
+              >
+                {["All", ...apps, "Personal"].map((name, i) => (
+                  <button
+                    key={name}
+                    aria-pressed={category === i - 1}
+                    onClick={() => chooseCategory(i - 1)}
+                  >
+                    {i > 0 && i < 5 && <Icon i={i - 1} size={19} />}
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )}
             {list.length ? (
               cards(
                 section === "Home" && !q ? list.slice(0, 8) : list,
                 isTemplate,
               )
             ) : (
-              <div className="empty">No matching projects</div>
+              <div className="empty">
+                {isTemplate
+                  ? category === 4 && !personal.length
+                    ? "Choose Export → Save as template in any editor to add a personal template."
+                    : "No matching templates"
+                  : "No matching projects"}
+              </div>
             )}
             {section === "Home" && !q && (
               <>
@@ -941,6 +962,14 @@ function App() {
               </button>
               {exporting && (
                 <div className="menu">
+                  <button
+                    onClick={() => {
+                      menu(false);
+                      setNaming(true);
+                    }}
+                  >
+                    Save as template
+                  </button>
                   {[
                     "omega",
                     ...[
@@ -994,6 +1023,22 @@ function App() {
           </>
         )}
       </section>
+      {naming && p && (
+        <TemplateDialog
+          p={p}
+          items={personal}
+          close={() => setNaming(false)}
+          commit={async (item) => {
+            const ok = await save(item);
+            if (!ok) {
+              forget(item.id);
+              throw Error("Template save failed");
+            }
+            setPersonal((old) => [item, ...old]);
+            notice("Saved in Templates → Personal");
+          }}
+        />
+      )}
       {historyOpen && p && (
         <Versions
           key={p.id}
@@ -1020,7 +1065,7 @@ function App() {
                 );
               })}
             </div>
-            <p>Omega Office 0.99 · GPL v3 or later</p>
+            <p>Omega Office 0.100 · GPL v3 or later</p>
             {window.office && (
               <>
                 <label>

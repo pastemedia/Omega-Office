@@ -2923,3 +2923,25 @@ body:has(.quiet) .dochead {
 }
 .saveFailures button { color: inherit; max-width: 70%; overflow-wrap:anywhere; }
 .saveFailures button:hover, .dochead .retrySave:hover { background: #ffe4ad; }
+
+.templateFilters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 0 20px;
+}
+.templateFilters button {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 6px 15px;
+  background: var(--panel);
+}
+.templateFilters button[aria-pressed="true"] { background:#195ecf; color:white; }
+.templateDialog { width: 420px; border:1px solid var(--line); color:var(--fg); }
+.templateDialog::backdrop { background: #0b182f59; }
+.templateDialog p { color:var(--sub); line-height:1.5; margin:14px 0; }
+.templateDialog input { display:block; width:100%; margin-top:6px; }
+.templateDialog .row { margin-bottom:0; }
+.sampleSheet table { width:100%; }
+.sampleSheet td { font-size:2.5cqw; padding:1.25cqw; }
+.sampleSheet td:not(:first-child) { text-align:right; }

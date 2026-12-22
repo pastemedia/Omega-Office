@@ -1,4 +1,4 @@
-# Omega Office 0.99.0
+# Omega Office 0.100.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,12 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Reusable templates in Omega Office 0.100
+
+Open **Templates** in the sidebar. Search by name or filter the 23 starters by editor. Every starter opens as a separate project. For example, open **Sheets → Invoice** and change B2 from 250 to 300. The total in D12 changes from 11,330 to 12,930. The five new presentation starters include speaker notes and the five video starters have editable motion and timing.
+
+To reuse your own work, choose **Export → Save as template**, give the copy a name and open it later from **Templates → Personal**. The snapshot includes the current content, including personal data and embedded media. Remove sensitive details before saving a blank form. Editing a project leaves the template unchanged. Deleting a template leaves its projects intact. Personal templates live in local app storage. Export an Omega project separately for backup or transfer.
 
 ## Autosave and recovery in Omega Office 0.99
 
