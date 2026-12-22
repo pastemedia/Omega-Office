@@ -2,6 +2,13 @@ import { parseVbaDate } from "./vbaCalendar";
 import { logical, vbaInteger } from "./vbaStatements";
 // Compile the shared grammar to closures. Only each editor's resolver can
 // access data. Deferred arguments allow row iterators and lazy IF branches.
+// A one-date DAX table retains its column lineage as a filter but supplies
+// the date serial when used as an arithmetic operand.
+export const dateScalar = Symbol("DAX single date");
+export const scalarDate = (value: any) =>
+  value && typeof value === "object" && dateScalar in value
+    ? value[dateScalar]
+    : value;
 type Resolve = (name: string, args: Eval[] | null) => any;
 type Eval = ((resolve: Resolve) => any) & {
   label?: string;
@@ -28,7 +35,7 @@ export function compileExpression(
         ? t.split(/(\.)/)
         : [t],
     );
-  const unwrap = scalar || ((v) => v);
+  const unwrap = scalar || scalarDate;
   let i = 0;
   function term(depth: number): Eval {
     let result: Eval;
@@ -164,7 +171,14 @@ export function compileExpression(
     const userCall = scalar && procedure?.(t.toLowerCase());
     if (tokens[i] !== ")")
       while (true) {
-        if (userCall && tokens[i + 1] === ":" && tokens[i + 2] === "=") {
+        if (
+          !scalar &&
+          /^(?:OPENING|CLOSING)BALANCEYEAR$/i.test(t) &&
+          args.length === 2 &&
+          tokens[i] === ","
+        )
+          args.push(() => null);
+        else if (userCall && tokens[i + 1] === ":" && tokens[i + 2] === "=") {
           const label = tokens[i].toLowerCase();
           i += 3;
           const item = parse(0, depth + 1);
@@ -248,8 +262,9 @@ export function compileExpression(
             ? logical(a) && logical(right(f))
             : logical(a) || logical(right(f));
         }
-        const b = unwrap(right(f));
-        if (op === "in") return f("@in", [() => a, () => b]);
+        const rawRight = right(f);
+        if (op === "in") return f("@in", [() => a, () => rawRight]);
+        const b = unwrap(rawRight);
         if (
           !scalar &&
           priority.get(op) === 1 &&

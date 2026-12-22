@@ -4,7 +4,7 @@ import { periodNames, periodBounds, dateIndex } from "./daxPeriods";
 import { calendar, calendarNames, dayNumber } from "./daxCalendar";
 import { setOperation } from "./daxSets";
 import { orderedTable } from "./daxOrder";
-import { compileExpression } from "./expressions";
+import { compileExpression, dateScalar, scalarDate } from "./expressions";
 import { rectangle } from "./ranges";
 export const norm = (v) => (typeof v === "string" ? v.trim().toLowerCase() : v);
 export function table(data, values, name, ref) {
@@ -557,31 +557,86 @@ export function report(data, values, cfg) {
             };
           }
           if (params && periodNames.has(fn)) {
-            const total = fn.startsWith("TOTAL");
+            const balance = /^(OPENING|CLOSING)BALANCE/.test(fn);
+            const total = fn.startsWith("TOTAL") || balance;
+            const single = /^(FIRSTDATE|LASTDATE|STARTOF|ENDOF)/.test(fn);
             const col = params[total ? 1 : 0]?.(resolve)?.col;
             if (row || !Number.isInteger(col))
               throw Error(fn + " expects a source date column");
-            if (scope !== rows)
+            const outerScope = directScopes.get(scope);
+            if (scope !== rows && !outerScope)
               throw Error("Apply the date window first in CALCULATE");
             const dates = new Set<number>();
             spend(scope.length);
             for (const item of scope)
               if (item[col] != null && item[col] !== "")
                 dates.add(dayNumber(item[col]));
-            const args = params.slice(total ? 2 : 1).map((arg, i) => {
-              const interval =
-                (fn === "DATESINPERIOD" && i === 2) ||
-                (["DATEADD", "PARALLELPERIOD"].includes(fn) && i === 1);
-              return interval && arg.variable ? arg.variable : arg(resolve);
-            });
+            const comparison =
+              balance && (params[2]?.predicate || params[2]?.keep)
+                ? params[2]
+                : undefined;
+            const args = params
+              .slice(comparison ? 3 : total ? 2 : 1)
+              .map((arg, i) => {
+                const interval =
+                  (fn === "DATESINPERIOD" && i === 2) ||
+                  (["DATEADD", "PARALLELPERIOD"].includes(fn) && i === 1);
+                return interval && arg.variable
+                  ? arg.variable
+                  : scalarDate(arg(resolve));
+              });
             const filter =
-              total && Array.isArray(args[0]?.rows) ? args.shift() : undefined;
+              total && !comparison && Array.isArray(args[0]?.rows)
+                ? args.shift()
+                : undefined;
+            if (
+              balance &&
+              !filter &&
+              !comparison &&
+              args.length > 1 &&
+              args[0] == null
+            )
+              args.shift();
             const bounds = periodBounds(
               total ? fn.replace("TOTAL", "DATES") : fn,
               dates,
               args,
             );
-            let expanded = windowRows(peers(col, false), col, bounds);
+            const replace = new Set<number>([col]);
+            if (comparison && !comparison.keep) {
+              for (const field of comparison.predicate) {
+                const index = resolve(field, null)?.col;
+                if (!Number.isInteger(index))
+                  throw Error("Use source columns in balance filters");
+                replace.add(index);
+              }
+            }
+            const source = peers(
+              new Set([...replace, ...(outerScope?.replaced ?? [])]),
+              false,
+            );
+            let expanded = windowRows(source, col, bounds);
+            for (const predicate of outerScope?.predicates ?? []) {
+              if (predicate.fields.every((field) => replace.has(field)))
+                continue;
+              spend(expanded.length);
+              expanded = expanded.filter(predicate.matches);
+            }
+            if (single)
+              return {
+                ...project(expanded, col),
+                expanded,
+                [dateScalar]: expanded.length ? bounds.low : null,
+              };
+            if (comparison) {
+              spend(expanded.length);
+              expanded = expanded.filter((item) => {
+                const ok = (comparison.keep ?? comparison)(forRow(item));
+                if (typeof ok !== "boolean")
+                  throw Error("Use a Boolean balance filter");
+                return ok;
+              });
+            }
             if (!total) return { ...project(expanded, col), expanded };
             if (filter) {
               spend(filter.rows.length + expanded.length);
@@ -776,8 +831,8 @@ export function report(data, values, cfg) {
             return calendar(
               fn,
               [
-                start(resolve),
-                end(resolve),
+                scalarDate(start(resolve)),
+                scalarDate(end(resolve)),
                 interval.variable ?? interval(resolve),
               ],
               spend,
@@ -814,11 +869,13 @@ export function report(data, values, cfg) {
               );
             return row ? row[col] : { col };
           }
-          if (calendarNames.has(name)) return calendar(name, args, spend);
+          if (calendarNames.has(name))
+            return calendar(name, args.map(scalarDate), spend);
           if (["TRUE", "FALSE"].includes(name) && !args.length)
             return name === "TRUE";
           if (name === "BLANK" && !args.length) return null;
-          if (name === "ISBLANK" && args.length === 1) return args[0] == null;
+          if (name === "ISBLANK" && args.length === 1)
+            return scalarDate(args[0]) == null;
           if (["AND", "OR"].includes(name) && args.length === 2)
             return name === "AND"
               ? Boolean(args[0] && args[1])
@@ -927,7 +984,7 @@ export function report(data, values, cfg) {
         }
         return resolve;
       }
-      const v = programs[index](evaluate());
+      const v = scalarDate(programs[index](evaluate()));
       if (
         v !== null &&
         !Number.isFinite(v) &&

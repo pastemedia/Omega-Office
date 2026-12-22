@@ -1,6 +1,14 @@
 import { dayNumber } from "./daxCalendar";
 
 export const periodNames = new Set([
+  "FIRSTDATE",
+  "LASTDATE",
+  ...["MONTH", "QUARTER", "YEAR"].flatMap((unit) => [
+    "STARTOF" + unit,
+    "ENDOF" + unit,
+    "OPENINGBALANCE" + unit,
+    "CLOSINGBALANCE" + unit,
+  ]),
   "DATESMTD",
   "DATESQTD",
   "DATESYTD",
@@ -45,7 +53,7 @@ function width(unit: string) {
       throw Error("Use DAY, MONTH, QUARTER or YEAR");
   }
 }
-function fiscalStart(last: number, end: unknown) {
+function fiscalYear(last: number, end: unknown, offset = 0) {
   const match =
     typeof end === "string" && end.trim().match(/^(\d{1,2})\/(\d{1,2})$/);
   if (!match) throw Error("Use a fiscal year end such as 6/30");
@@ -54,7 +62,8 @@ function fiscalStart(last: number, end: unknown) {
     year = date(last).getUTCFullYear();
   if (m < 0 || m > 11 || d < 1 || d > date(day(2001, m + 1, 0)).getUTCDate())
     throw Error("Invalid fiscal year end");
-  return day(year - Number(last <= day(year, m, d)), m, d) + 1;
+  const prior = year - Number(last <= day(year, m, d)) + offset;
+  return { low: day(prior, m, d) + 1, high: day(prior + 1, m, d) };
 }
 
 // Work on the distinct visible dates, but apply the selected dates back to
@@ -68,7 +77,11 @@ export function periodBounds(name: string, visible: Set<number>, args: any[]) {
         : ["DATEADD", "PARALLELPERIOD"].includes(name)
           ? 2
           : 0;
-  if (args.length !== argc && !(name === "DATESYTD" && args.length === 1))
+  const fiscal =
+    /^(DATESYTD|(?:OPENINGBALANCE|CLOSINGBALANCE|STARTOF|ENDOF|PREVIOUS|NEXT)YEAR)$/.test(
+      name,
+    ) && args.length === 1;
+  if (args.length !== argc && !fiscal)
     throw Error("Check arguments for " + name);
   let low = -Infinity,
     high = Infinity;
@@ -90,10 +103,29 @@ export function periodBounds(name: string, visible: Set<number>, args: any[]) {
     if (!visible.size) return { low: 1, high: 0 };
     const first = Math.min(...visible),
       last = Math.max(...visible);
-    if (name.startsWith("DATES")) {
+    if (name === "FIRSTDATE" || name === "LASTDATE") {
+      low = high = name === "FIRSTDATE" ? first : last;
+    } else if (/^(STARTOF|ENDOF|OPENINGBALANCE|CLOSINGBALANCE)/.test(name)) {
+      // An opening balance is the close immediately before the first
+      // visible period. A closing balance uses the last visible period.
+      const opening = name.startsWith("OPENING");
+      const start = opening || name.startsWith("START");
+      const anchor = start ? first : last;
+      const size = width(
+        name.replace(/^(STARTOF|ENDOF|OPENINGBALANCE|CLOSINGBALANCE)/, ""),
+      );
+      const m = Math.floor(month(anchor) / size) * size;
+      const bounds = fiscal
+        ? fiscalYear(anchor, args[0])
+        : { low: monthDay(m, 1), high: monthDay(m + size, 0) };
+      low = high = start ? bounds.low - Number(opening) : bounds.high;
+    } else if (fiscal && (name === "PREVIOUSYEAR" || name === "NEXTYEAR")) {
+      const previous = name === "PREVIOUSYEAR";
+      return fiscalYear(previous ? first : last, args[0], previous ? -1 : 1);
+    } else if (name.startsWith("DATES")) {
       const size = name === "DATESMTD" ? 1 : name === "DATESQTD" ? 3 : 12;
       low = args.length
-        ? fiscalStart(last, args[0])
+        ? fiscalYear(last, args[0]).low
         : monthDay(Math.floor(month(last) / size) * size, 1);
       high = last;
     } else if (name.startsWith("PREVIOUS") || name.startsWith("NEXT")) {

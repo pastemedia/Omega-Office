@@ -1,4 +1,4 @@
-# Omega Office 0.111.0
+# Omega Office 0.112.0
 
 Omega Office brings documents, spreadsheets, presentations and slideshow videos together in one offline Windows app. No Microsoft Office installation or cloud account is required.
 
@@ -26,6 +26,22 @@ Under GitHub Actions, choose **Windows stability → Run workflow** and enable *
 On Windows with the Windows 10 or 11 SDK signing tools installed, run `npm run win:selfsigned` after installing dependencies. This signs the app before packaging and then signs the installer with the same one-use code signing certificate. The build prints SHA-256 hashes and exports only the public certificate under release. It removes the temporary non-exportable key on completion. Each run creates a different identity.
 
 A self-signed preview has no trusted timestamp or independently verified publisher. Do not install its certificate in a Windows trust store. These builds cannot authorize automatic updates. Use `npm run win:signed` with a trusted signing identity for production. The normal `npm run win` does not create a temporary certificate.
+
+## Inventory and financial snapshots in Omega Office 0.112
+
+In Sheets, open **Data → Data model** and choose a source with snapshot dates, warehouse names and quantities. Group by warehouse and filter to a reporting date. For a table named Stock with Day and Reams columns, try these measures.
+
+```text
+Stock level = SUM(Stock[Reams])
+Month open = OPENINGBALANCEMONTH([Stock level], Stock[Day])
+Month close = CLOSINGBALANCEMONTH([Stock level], Stock[Day])
+Change = [Month close] - [Month open]
+Fiscal close = CLOSINGBALANCEYEAR([Stock level], Stock[Day],, "3/31")
+```
+
+Opening balances use the last day before the first visible period. Closing balances use the last day of the last visible period. Month, quarter and year variants are available. Use a date column with ISO dates or Excel serial numbers. If several rows share a boundary date, SUM counts all matching rows. A missing snapshot gives a blank SUM. For a transaction ledger, calculate the running balance separately before treating the figures as snapshots.
+
+FIRSTDATE and LASTDATE select visible dates. STARTOFMONTH, ENDOFMONTH, STARTOFQUARTER, ENDOFQUARTER, STARTOFYEAR and ENDOFYEAR select calendar boundaries. Use them as CALCULATE filters or as single dates. The yearly functions, PREVIOUSYEAR and NEXTYEAR accept a fiscal year end in month/day form. Report export stores editable definitions in **XLSX with Omega reports** and writes the results as ordinary cells. These definitions are specific to Omega and do not create a native Power Pivot model.
 
 ## VBA procedure arguments in Omega Office 0.111
 

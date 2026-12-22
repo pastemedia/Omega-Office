@@ -382,7 +382,9 @@ export function Model({ s, data, idx, index, refText, update, close, notice }) {
           DATEDIFF(MIN([Date]), MAX([Date]), DAY) or NETWORKDAYS(MIN([Date]),
           MAX([Date])). Use date serials or ISO text. Group by Date to compare
           TOTALYTD(SUM([Amount]), [Date]) with CALCULATE(SUM([Amount]),
-          PREVIOUSMONTH([Date])).
+          PREVIOUSMONTH([Date])). For snapshots, use
+          OPENINGBALANCEMONTH([Stock], [Date]) or CLOSINGBALANCEYEAR([Stock],
+          [Date],, "3/31"). Missing boundary dates return blank for SUM.
         </small>
         {selected && (
           <div>
