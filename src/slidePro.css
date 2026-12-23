@@ -81,7 +81,7 @@
 }
 .slRotateHandle {
   position: absolute;
-  top: -26px;
+  bottom: -26px;
   left: 50%;
   transform: translateX(-50%);
   width: 14px;
@@ -91,13 +91,14 @@
   border: 2px solid #1972ec;
   cursor: grab;
   pointer-events: auto;
+  z-index: 510;
   box-shadow: 0 1px 4px #0004;
 }
 .slRotateHandle::after {
   content: "";
   position: absolute;
   left: 50%;
-  top: 12px;
+  bottom: 12px;
   width: 1.5px;
   height: 12px;
   background: #1972ec;

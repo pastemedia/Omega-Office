@@ -455,6 +455,7 @@ function FormatDialog({ src, apply, close }) {
   const [busy, working] = useState(false);
   const [imgMeta, setImgMeta] = useState<{ img: HTMLImageElement; w: number; h: number } | null>(null);
   const previewCanvas = useRef<HTMLCanvasElement>(null);
+  const sourceCanvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{
     x: number;
     y: number;
@@ -505,6 +506,27 @@ function FormatDialog({ src, apply, close }) {
     const ctx = target.getContext("2d");
     ctx.clearRect(0, 0, target.width, target.height);
     ctx.drawImage(rendered, 0, 0);
+
+    const sc = sourceCanvas.current;
+    if (!sc) return;
+    if (!v.wandClicks.length && !v.annotations.length) {
+      sc.width = 0;
+      sc.height = 0;
+      return;
+    }
+    const maxS = 520;
+    const k = Math.min(1, maxS / Math.max(imgMeta.w, imgMeta.h));
+    sc.width = Math.max(1, Math.round(imgMeta.w * k));
+    sc.height = Math.max(1, Math.round(imgMeta.h * k));
+    const sCtx = sc.getContext("2d");
+    sCtx.clearRect(0, 0, sc.width, sc.height);
+    sCtx.drawImage(imgMeta.img, 0, 0, sc.width, sc.height);
+    if (v.wandClicks.length) {
+      applyMagicWand(sCtx, sc.width, sc.height, v.wandClicks);
+    }
+    if (v.annotations.length) {
+      drawAnnotations(sCtx, sc.width, sc.height, v.annotations);
+    }
   }, [imgMeta, v]);
 
   const pushHistory = (snapshot: FormatState) => {
@@ -883,7 +905,31 @@ function FormatDialog({ src, apply, close }) {
               alt="Crop source"
               draggable={false}
               src={src}
-              style={{ filter, opacity: v.opacity / 100 }}
+              style={{
+                filter,
+                opacity: v.opacity / 100,
+                visibility:
+                  v.wandClicks.length || v.annotations.length
+                    ? "hidden"
+                    : "visible",
+              }}
+            />
+            <canvas
+              ref={sourceCanvas}
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                pointerEvents: "none",
+                filter,
+                opacity: v.opacity / 100,
+                display:
+                  v.wandClicks.length || v.annotations.length
+                    ? "block"
+                    : "none",
+              }}
             />
             {tool === "crop" && (
             <div

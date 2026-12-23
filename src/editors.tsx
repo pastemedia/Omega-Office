@@ -2076,6 +2076,8 @@ export function Sheets({
                               colSpan={span}
                               className={
                                 (s.extras?.[k]?.note ? "hasNote " : "") +
+                                (pageBreakMode && (y + 1) % 30 === 0 ? "slPageBreakRow " : "") +
+                                (pageBreakMode && (x + 1) % 8 === 0 ? "slPageBreakCol " : "") +
                                 (inside(selected, x, y) ? "inRange " : "") +
                                 (cell === k ? "activeCell " : "") +
                                 (locked(k)
@@ -2676,6 +2678,53 @@ export function SlideView({
             <img draggable={false} alt={it.alt || ""} src={it.src} />
           ) : (
             it.text
+          )}
+          {move && !outgoing && selected === i && (
+            <span
+              className="slRotateHandle"
+              role="slider"
+              aria-label="Rotate object"
+              title="Drag to rotate (Shift snaps to 15°)"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const itemEl = e.currentTarget.parentElement!;
+                const box = itemEl.getBoundingClientRect();
+                const cx = box.left + box.width / 2;
+                const cy = box.top + box.height / 2;
+                const chip = document.createElement("div");
+                chip.className = "pfDropChip";
+                document.body.append(chip);
+                const handle = e.currentTarget;
+                handle.setPointerCapture(e.pointerId);
+                let first = true;
+                const onMove = (ev: PointerEvent) => {
+                  let deg = Math.round(
+                    (Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) /
+                      Math.PI -
+                      90,
+                  );
+                  deg = ((deg % 360) + 360) % 360;
+                  if (ev.shiftKey) deg = Math.round(deg / 15) * 15;
+                  chip.textContent = deg + "°";
+                  chip.style.left = ev.clientX + 16 + "px";
+                  chip.style.top = ev.clientY - 24 + "px";
+                  move(i, { rotate: deg }, first);
+                  first = false;
+                };
+                const cleanup = () => {
+                  chip.remove();
+                  handle.removeEventListener("pointermove", onMove);
+                  handle.removeEventListener("pointerup", cleanup);
+                  handle.removeEventListener("pointercancel", cleanup);
+                  handle.removeEventListener("lostpointercapture", cleanup);
+                };
+                handle.addEventListener("pointermove", onMove);
+                handle.addEventListener("pointerup", cleanup);
+                handle.addEventListener("pointercancel", cleanup);
+                handle.addEventListener("lostpointercapture", cleanup);
+              }}
+            />
           )}
         </div>
       ))}

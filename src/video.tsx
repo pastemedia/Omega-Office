@@ -21,6 +21,8 @@ import {
   PanelRight,
   ArrowLeft,
   ArrowRight,
+  Undo2,
+  Redo2,
 } from "lucide-react";
 import { scene, bitmap, canvas, dataURL, presets, renderSlide } from "./model";
 import { openFile } from "./files";
@@ -630,6 +632,28 @@ export default function Video({ data, update, idx, index, notice, name }) {
           }}
         >
           + Title
+        </button>
+        <button
+          title="Undo timeline change (Ctrl+Z)"
+          aria-label="Undo timeline change"
+          onClick={() =>
+            window.dispatchEvent(
+              new KeyboardEvent("keydown", { key: "z", ctrlKey: true }),
+            )
+          }
+        >
+          <Undo2 size={15} />
+        </button>
+        <button
+          title="Redo timeline change (Ctrl+Y)"
+          aria-label="Redo timeline change"
+          onClick={() =>
+            window.dispatchEvent(
+              new KeyboardEvent("keydown", { key: "y", ctrlKey: true }),
+            )
+          }
+        >
+          <Redo2 size={15} />
         </button>
         <select
           value={ratio}
