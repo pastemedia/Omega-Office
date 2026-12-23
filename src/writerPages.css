@@ -1,0 +1,62 @@
+.wrPageBreaks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.wrPageBand {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.wrPageGap {
+  height: 16px;
+  margin-left: -4px;
+  margin-right: -4px;
+  background: var(--stage-bg, #dde4ee);
+  border-top: 1px solid #9aa9be66;
+  border-bottom: 1px solid #9aa9be66;
+  box-shadow: inset 0 2px 4px #10203814;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wrPageGap span {
+  font: 600 10px/1 system-ui;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #53647a;
+  background: var(--stage-bg, #dde4ee);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.wrLiveHF {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 24px;
+  font: 11px/1.2 system-ui;
+  color: #64748b;
+  pointer-events: none;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.wrLiveMarginLine {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  border-top: 1px dashed #3b82f638;
+  pointer-events: none;
+}
+@media print {
+  .wrPageBreaks {
+    display: none !important;
+  }
+}

@@ -14,6 +14,12 @@ import {
   Upload,
 } from "lucide-react";
 import { bitmap, canvas, dataURL } from "./model";
+import {
+  applyMagicWand,
+  drawAnnotations,
+  WandClick,
+  Annotation,
+} from "./pictureEffects";
 import "./pictureFormat.css";
 
 export const isPhoto = (f: File) => /^image\/(png|jpeg|webp)$/.test(f.type);
@@ -170,6 +176,9 @@ interface FormatState {
   straighten: number;
   flip: boolean;
   flipV: boolean;
+  shadow: number;
+  wandClicks: WandClick[];
+  annotations: Annotation[];
 }
 
 const original: FormatState = {
@@ -189,6 +198,9 @@ const original: FormatState = {
   straighten: 0,
   flip: false,
   flipV: false,
+  shadow: 0,
+  wandClicks: [],
+  annotations: [],
 };
 
 const COLOR_PRESETS: Array<{ label: string; patch: Partial<FormatState> }> = [
@@ -378,11 +390,26 @@ function drawFormatted(
   const outW = Math.max(1, Math.round(baseW * scaleFactor));
   const outH = Math.max(1, Math.round(baseH * scaleFactor));
 
+  const srcWork = canvas(Math.max(1, Math.round(img.width * (maxEdge > 0 ? Math.min(1, maxEdge / Math.max(img.width, img.height)) : 1))), Math.max(1, Math.round(img.height * (maxEdge > 0 ? Math.min(1, maxEdge / Math.max(img.width, img.height)) : 1))));
+  const sCtx = srcWork.getContext("2d");
+  sCtx.drawImage(img, 0, 0, srcWork.width, srcWork.height);
+  if (v.wandClicks.length) {
+    applyMagicWand(sCtx, srcWork.width, srcWork.height, v.wandClicks);
+  }
+  if (v.annotations.length) {
+    drawAnnotations(sCtx, srcWork.width, srcWork.height, v.annotations);
+  }
+
   const out = canvas(outW, outH);
   const ctx = out.getContext("2d");
   ctx.clearRect(0, 0, outW, outH);
   ctx.save();
   ctx.globalAlpha = clamp(v.opacity / 100, 0.05, 1);
+  if (v.shadow > 0) {
+    ctx.shadowColor = "rgba(15, 23, 42, 0.42)";
+    ctx.shadowBlur = v.shadow * (maxEdge > 0 ? 0.6 : 1.4);
+    ctx.shadowOffsetY = Math.round(v.shadow * (maxEdge > 0 ? 0.25 : 0.6));
+  }
   ctx.translate(outW / 2, outH / 2);
   ctx.rotate(((v.angle + v.straighten) * Math.PI) / 180);
   ctx.scale(v.flip ? -1 : 1, v.flipV ? -1 : 1);
@@ -397,7 +424,19 @@ function drawFormatted(
   ctx.filter = buildFilter(v);
   const dw = sw * scaleFactor;
   const dh = sh * scaleFactor;
-  ctx.drawImage(img, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+  const wScale = srcWork.width / img.width;
+  const hScale = srcWork.height / img.height;
+  ctx.drawImage(
+    srcWork,
+    sx * wScale,
+    sy * hScale,
+    sw * wScale,
+    sh * hScale,
+    -dw / 2,
+    -dh / 2,
+    dw,
+    dh,
+  );
   ctx.restore();
   return out;
 }
@@ -407,6 +446,10 @@ function FormatDialog({ src, apply, close }) {
   const [past, setPast] = useState<FormatState[]>([]);
   const [future, setFuture] = useState<FormatState[]>([]);
   const [aspect, setAspect] = useState<number | null>(null);
+  const [tool, setTool] = useState<"crop" | "wand" | "arrow" | "rect" | "ellipse" | "redact">("crop");
+  const [wandTolerance, setWandTolerance] = useState(28);
+  const [wandContiguous, setWandContiguous] = useState(true);
+  const [strokeColor, setStrokeColor] = useState("#ef4444");
   const [activeTab, setActiveTab] = useState<"crop" | "color" | "transform">("crop");
   const [err, error] = useState("");
   const [busy, working] = useState(false);
@@ -608,13 +651,133 @@ function FormatDialog({ src, apply, close }) {
     <Modal title="Picture Format" close={close}>
       <div className="pfBody">
         <div className="pfPreview">
+          <div className="pfChips" aria-label="Picture edit tool" style={{ justifyContent: "center", marginBottom: 4 }}>
+            {(
+              [
+                ["crop", "Crop"],
+                ["wand", "Magic Wand"],
+                ["arrow", "Arrow"],
+                ["rect", "Rect"],
+                ["ellipse", "Ellipse"],
+                ["redact", "Redact"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={tool === id}
+                className={tool === id ? "active" : ""}
+                onClick={() => setTool(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {tool === "wand" && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                Tol
+                <input
+                  type="range"
+                  aria-label="Magic wand tolerance"
+                  min={4}
+                  max={100}
+                  value={wandTolerance}
+                  onChange={(e) => setWandTolerance(+e.target.value)}
+                  style={{ width: 90 }}
+                />
+                {wandTolerance}
+              </label>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <input
+                  type="checkbox"
+                  checked={wandContiguous}
+                  onChange={(e) => setWandContiguous(e.target.checked)}
+                />
+                Contiguous
+              </label>
+              {v.wandClicks.length > 0 && (
+                <button
+                  type="button"
+                  style={{ fontSize: 11, padding: "2px 7px", minHeight: 0 }}
+                  onClick={() => patch({ wandClicks: [] }, true)}
+                >
+                  Clear cutout
+                </button>
+              )}
+            </div>
+          )}
+          {tool !== "crop" && tool !== "wand" && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+              {tool !== "redact" && (
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  Color
+                  <input
+                    type="color"
+                    aria-label="Annotation color"
+                    value={strokeColor}
+                    onChange={(e) => setStrokeColor(e.target.value)}
+                    style={{ width: 28, height: 22, padding: 0, border: 0 }}
+                  />
+                </label>
+              )}
+              <span>Drag on image to draw {tool}</span>
+              {v.annotations.length > 0 && (
+                <button
+                  type="button"
+                  style={{ fontSize: 11, padding: "2px 7px", minHeight: 0 }}
+                  onClick={() => patch({ annotations: [] }, true)}
+                >
+                  Clear marks
+                </button>
+              )}
+            </div>
+          )}
           <div
             className="pfSource"
             onPointerDown={(e) => {
               const box = e.currentTarget.getBoundingClientRect();
+              const nx = clamp((e.clientX - box.left) / box.width, 0, 1);
+              const ny = clamp((e.clientY - box.top) / box.height, 0, 1);
+              if (tool === "wand") {
+                e.preventDefault();
+                patch(
+                  {
+                    wandClicks: [
+                      ...v.wandClicks,
+                      { x: nx, y: ny, tolerance: wandTolerance, contiguous: wandContiguous },
+                    ],
+                  },
+                  true,
+                );
+                return;
+              }
+              if (tool !== "crop") {
+                e.preventDefault();
+                const startAnn: Annotation = {
+                  kind: tool,
+                  x1: nx,
+                  y1: ny,
+                  x2: nx,
+                  y2: ny,
+                  color: strokeColor,
+                  size: 4,
+                };
+                drag.current = {
+                  x: nx,
+                  y: ny,
+                  box,
+                  v,
+                  mode: "annotate",
+                  moved: false,
+                };
+                patch({ annotations: [...v.annotations, startAnn] }, true);
+                e.currentTarget.setPointerCapture(e.pointerId);
+                return;
+              }
               const point = {
-                x: (100 * (e.clientX - box.left)) / box.width,
-                y: (100 * (e.clientY - box.top)) / box.height,
+                x: nx * 100,
+                y: ny * 100,
               };
               drag.current = {
                 ...point,
@@ -628,6 +791,21 @@ function FormatDialog({ src, apply, close }) {
             onPointerMove={(e) => {
               const d = drag.current;
               if (!d) return;
+              if (d.mode === "annotate") {
+                const nx = clamp((e.clientX - d.box.left) / d.box.width, 0, 1);
+                const ny = clamp((e.clientY - d.box.top) / d.box.height, 0, 1);
+                set((old) => {
+                  const list = old.annotations.slice();
+                  if (!list.length) return old;
+                  list[list.length - 1] = {
+                    ...list[list.length - 1],
+                    x2: nx,
+                    y2: ny,
+                  };
+                  return { ...old, annotations: list };
+                });
+                return;
+              }
               if (!d.moved) {
                 pushHistory(d.v);
                 d.moved = true;
@@ -707,6 +885,7 @@ function FormatDialog({ src, apply, close }) {
               src={src}
               style={{ filter, opacity: v.opacity / 100 }}
             />
+            {tool === "crop" && (
             <div
               className="pfCrop"
               data-handle={width === 100 && height === 100 ? "draw" : "move"}
@@ -722,6 +901,7 @@ function FormatDialog({ src, apply, close }) {
                 <i key={k} data-handle={k} />
               ))}
             </div>
+            )}
           </div>
           <small>
             Drag to crop, move the box, or drag corners and edges. Shortcuts: R rotate, H/V flip, Enter apply.
@@ -813,6 +993,7 @@ function FormatDialog({ src, apply, close }) {
             {slider("sepia", "Sepia")}
             {slider("blur", "Blur", 0, 12, "px")}
             {slider("opacity", "Opacity", 10, 100)}
+            {slider("shadow", "Drop shadow", 0, 30, "px")}
 
             <b>Transform</b>
             {slider("straighten", "Straighten", -45, 45, "°")}

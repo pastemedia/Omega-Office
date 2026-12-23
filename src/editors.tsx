@@ -1,5 +1,14 @@
 import {PictureTools,readPhoto,usePhotoDrop,useEditorKeys} from "./pictureFormat";
 import { ContextMenu, ContextState } from "./contextMenu";
+import { LivePageOverlay } from "./writerPages";
+import { FormulaDebugger, SheetProBar, detectFlashFillValue } from "./sheetPro";
+import {
+  SlideThemesStrip,
+  AnimationTimeline,
+  applyThemeToDeck,
+  computeSnapGuides,
+} from "./slidePro";
+import "./slidePro.css";
 import {morph} from "./morph";
 import {advanced} from "./advancedTransitions";
 import {playAdvanced} from "./slideMotion";
@@ -448,6 +457,7 @@ export function Writer({
               }}
             />
           )}
+          <div style={{ position: "relative", margin: "0 auto", width: "fit-content" }}>
           <div
             className={[
               "page",
@@ -635,6 +645,19 @@ export function Writer({
             style={{ ...layout, ...pageArt(data), zoom }}
             spellCheck
           />
+          {view === "Print" && (
+            <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zoom }}>
+              <LivePageOverlay
+                pages={pages}
+                pageHeight={height}
+                header={data.header}
+                footer={data.footer}
+                numbered={!!data.numbers}
+                margin={Math.round((data.margins?.top ?? 18) * 2.5)}
+              />
+            </div>
+          )}
+          </div>
           {!!annotations.children.length && (
             <div
               className="pageextras"
@@ -1446,6 +1469,8 @@ export function Sheets({
 
   const [picIndex,pickPicture]=useState(-1);
   const [ctxMenu, setCtxMenu] = useState<ContextState | null>(null);
+  const [debugFormula, setDebugFormula] = useState(false);
+  const [pageBreakMode, setPageBreakMode] = useState(false);
   const pics=s.pictures||[], pic=pics[picIndex];
   const movingSheetPic=useRef<{i:number,img:HTMLImageElement,x:number,y:number,ghost?:HTMLImageElement,chip?:HTMLDivElement,td?:HTMLElement}|null>(null);
   function stopSheetPicMove(){
@@ -1507,6 +1532,19 @@ export function Sheets({
       )}
       {photoPicker}
       <ContextMenu menu={ctxMenu} close={() => setCtxMenu(null)} />
+      {debugFormula && (
+        <FormulaDebugger
+          cell={cell}
+          raw={String(s.cells[cell] ?? "")}
+          value={String(calculated[idx]?.[cell] ?? s.cells[cell] ?? "")}
+          cells={s.cells}
+          close={() => setDebugFormula(false)}
+          jump={(ref) => {
+            focus(ref);
+            setEnd(ref);
+          }}
+        />
+      )}
       {pic&&!protectedSheet(s)&&<PictureTools src={pic.src} target={()=>box.current?.querySelector('[data-picture="'+picIndex+'"]')}
         dismiss={()=>pickPicture(-1)} remove={()=>{change({pictures:pics.filter((_,i)=>i!==picIndex)});pickPicture(-1)}}
         resize={k=>patchPicture(picSize(pic.width*k,pic.width/pic.height))}
@@ -1711,6 +1749,36 @@ export function Sheets({
           )}
           <Analysis
             {...{ s, cell, write, change, data, idx, index, update, notice }}
+          />
+          <SheetProBar
+            debugging={debugFormula}
+            onDebug={() => setDebugFormula((v) => !v)}
+            pageBreakMode={pageBreakMode}
+            onTogglePageBreak={() => setPageBreakMode((v) => !v)}
+            onFlashFill={() => {
+              if (protectedSheet(s)) return notice("Unprotect this sheet first");
+              const col = colNum(cell);
+              const r = rowNum(cell); // 1-based
+              if (col < 1 || r < 2) return notice("Enter an example value next to a source column first");
+              const srcCol = col - 1;
+              const sampleSrc = String(s.cells[addr(srcCol, r - 2)] ?? "");
+              const sampleDst = String(s.cells[addr(col, r - 2)] ?? "");
+              if (!sampleSrc || !sampleDst) return notice("Put an example in the row above (" + addr(col, r - 2) + ")");
+              const nextCells: Record<string, any> = { ...s.cells };
+              let filled = 0;
+              for (let y = r - 1; y < r + 500; y++) {
+                const sv = String(s.cells[addr(srcCol, y)] ?? "");
+                if (!sv) break;
+                const val = detectFlashFillValue(sv, sampleSrc, sampleDst);
+                if (val !== null) {
+                  nextCells[addr(col, y)] = val;
+                  filled++;
+                }
+              }
+              if (!filled) return notice("Could not detect a Flash Fill pattern from " + addr(col, r - 2));
+              change({ cells: nextCells });
+              notice("Flash Fill completed " + filled + " cells");
+            }}
           />
         </div>
       )}
@@ -2547,18 +2615,21 @@ export function SlideView({
             const snap = 7;
             let showV: number | null = null, showH: number | null = null;
             if (!e.altKey) {
-              const vTargets = [0, width / 2, width];
-              for (const t of vTargets) {
-                if (Math.abs(nx + it.w / 2 - t) <= snap) { nx = Math.round(t - it.w / 2); showV = t; break; }
-                if (Math.abs(nx - t) <= snap) { nx = Math.round(t); showV = t; break; }
-                if (Math.abs(nx + it.w - t) <= snap) { nx = Math.round(t - it.w); showV = t; break; }
-              }
-              const hTargets = [0, height / 2, height];
-              for (const t of hTargets) {
-                if (Math.abs(ny + it.h / 2 - t) <= snap) { ny = Math.round(t - it.h / 2); showH = t; break; }
-                if (Math.abs(ny - t) <= snap) { ny = Math.round(t); showH = t; break; }
-                if (Math.abs(ny + it.h - t) <= snap) { ny = Math.round(t - it.h); showH = t; break; }
-              }
+              const siblings = s.items.filter((_, j) => j !== i);
+              const snapped = computeSnapGuides({
+                nx,
+                ny,
+                w: it.w,
+                h: it.h,
+                width,
+                height,
+                siblings,
+                threshold: 7,
+              });
+              nx = snapped.x;
+              ny = snapped.y;
+              showV = snapped.showV;
+              showH = snapped.showH;
             }
             // Keep at least 24 units visible on canvas so items can't get lost off-slide.
             nx = Math.max(24 - it.w, Math.min(width - 24, nx));
@@ -3196,6 +3267,17 @@ export function Slides({
               placeholder="Speaker notes"
               value={s.notes ?? ""}
               onChange={(e) => change({ notes: e.target.value })}
+            />
+            <AnimationTimeline
+              items={s.items}
+              selected={n}
+              onSelect={(i) => sel(i)}
+            />
+            <SlideThemesStrip
+              onApply={(theme) => {
+                update(applyThemeToDeck(data, theme));
+                notice(`Applied ${theme.name} theme to all slides`);
+              }}
             />
             <label>
               Background

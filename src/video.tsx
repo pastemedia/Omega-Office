@@ -825,6 +825,22 @@ export default function Video({ data, update, idx, index, notice, name }) {
                     <option>Cut</option>
                   </select>
                 </label>
+                {s.transition !== "Cut" && (
+                  <label>
+                    Transition duration ({(s.transitionDuration ?? 0.6).toFixed(1)}s)
+                    <input
+                      type="range"
+                      aria-label="Transition duration"
+                      min="0.2"
+                      max="3"
+                      step="0.1"
+                      value={s.transitionDuration ?? 0.6}
+                      onChange={(e) =>
+                        change({ transitionDuration: Number(e.target.value) })
+                      }
+                    />
+                  </label>
+                )}
                 {s.transition !== "Cut" && idx < scenes.length - 1 && (
                   <>
                     <label>
@@ -909,8 +925,26 @@ export default function Video({ data, update, idx, index, notice, name }) {
                 className={idx === i ? "chosen" : ""}
                 draggable
                 onDragStart={() => (drag.current = i)}
-                onDragOver={(e) => e.preventDefault()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.currentTarget.style.outline = "2.5px solid #1972ec";
+                  e.currentTarget.style.outlineOffset = "-2px";
+                }}
+                onDragLeave={(e) => {
+                  e.currentTarget.style.outline = "";
+                  e.currentTarget.style.outlineOffset = "";
+                }}
+                onDragEnd={(e) => {
+                  e.currentTarget.parentElement
+                    ?.querySelectorAll("button")
+                    .forEach((b) => {
+                      b.style.outline = "";
+                      b.style.outlineOffset = "";
+                    });
+                }}
                 onDrop={(e) => {
+                  e.currentTarget.style.outline = "";
+                  e.currentTarget.style.outlineOffset = "";
                   if (!e.dataTransfer.files.length) reorder(drag.current, i);
                 }}
                 onClick={() => jump(i)}
