@@ -1,0 +1,87 @@
+name: Publish verified Omega Office 1.5.0 release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-v1.5.0.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'pastemedia/Omega-Office' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify tested Windows build and publish v1.5.0 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REVISION: 77afc298ac09bc03bd38dff94724ba211ddb66d9
+          BUILD_RUN: '51378669955'
+          EXPECTED_DIGEST: '60b86624fd9b68c109d2a45dcced700ad6db6c50228f501d8eee7799f485ad01'
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          gh api "$repo/actions/runs/$BUILD_RUN" | jq -e '
+            .head_sha == env.REVISION and .head_branch == "main" and .event == "push"
+            and .path == ".github/workflows/windows.yml" and .conclusion == "success"'
+          gh api "$repo/actions/runs/$BUILD_RUN/artifacts" > artifacts.json
+          item=$(jq -ce '[.artifacts[] | select(.name == ("OmegaOffice-Windows-x64-"+env.BUILD_RUN+"-1") and (.expired|not))] | if length==1 then .[0] else error("Missing build") end' artifacts.json)
+          id=$(jq -r .id <<< "$item")
+          digest=$(jq -r '.digest | sub("^sha256:";"")' <<< "$item")
+          [[ "$digest" == "$EXPECTED_DIGEST" ]]
+          gh api "$repo/actions/artifacts/$id/zip" > tested.zip
+          echo "$digest  tested.zip" | sha256sum -c -
+          mkdir assets
+          cd assets
+          unzip -q ../tested.zip OmegaOffice-Setup-x64.exe OmegaOffice-Portable-x64.zip OmegaOffice-Source.zip BUILD.txt SHA256SUMS OmegaOffice-Preview.cer
+          sha256sum -c SHA256SUMS
+          grep -F "commit/$REVISION" BUILD.txt
+          unzip -p OmegaOffice-Source.zip package.json | jq -e '.version == "1.5.0"'
+          {
+            cat <<'EOF'
+          ## Omega Office 1.5.0
+
+          Massive upgrade combining **1.2.3 → 1.5.0** — all verified on both Linux CI and the full Windows packaged desktop test suite!
+
+          ### New in 1.5.0
+          - **Windows "Open with" right-click menu & direct file opening**: Per-user HKCU registration in `installer.nsi` for `.docx`, `.docm`, `.odt`, `.rtf`, `.xlsx`, `.xlsm`, `.ods`, `.csv`, `.pptx`, `.pptm`, `.omega`, and `.omegabackup`, plus single-instance lock and validated `takePendingFile` / `second-instance` IPC file opening. *(Preserves your existing Microsoft Office defaults.)*
+          - **System Fonts Support**: Curated desktop fonts + all 10 bundled Indian-script **Noto Sans** fonts + live OS font enumeration via `window.queryLocalFonts()` in **Sheets** and **Slides** (with `local-fonts` permission enabled safely for trusted main frame only).
+          - **Inbuilt Indian Language Phonetic Keyboard** (`Ctrl+Shift+L` or Writer right-click → **Indian keyboard…**): 100% offline phonetic transliteration (e.g. `namaste` → `नमस्ते`) + clickable quick-key character bar for **Hindi/Marathi**, **Bengali/Assamese**, **Punjabi**, **Gujarati**, **Odia**, **Tamil**, **Telugu**, **Kannada**, **Malayalam**, and **Manipuri (Meetei Mayek)**.
+
+          ### Also Included (1.2.3 → 1.4.1)
+          - **Accessible right-click context menus** across Writer, Sheets, and Slides.
+          - **Writer**: Live WYSIWYG multi-page canvas overlay with page gaps, margin guides, headers/footers, and page numbers (with `SideView` synchronized scrolling fixed).
+          - **Sheets**: Step-by-step **Formula Debugger** with precedent jumps, case-aware **Flash Fill**, and visible dashed blue **Page breaks** overlay.
+          - **Slides**: Object-to-object smart snap guides, 7 one-click **Deck Themes**, visual **Animation Timeline** strip, and direct on-canvas **Rotation handle** (positioned cleanly on the right-middle edge).
+          - **Video**: **Transition duration slider** (`0.2s–3.0s`), visual timeline drag-to-reorder highlight, and toolbar **Undo / Redo** buttons.
+          - **Picture Format**: Offline **Magic Wand** background removal (Instant Alpha) with live transparent checkerboard overlay, **Arrow / Rect / Ellipse / Redact** annotation tools, and **Drop Shadow** slider.
+
+          ### Verification
+          - Windows build & full packaged suite: [Windows stability #51378669955](https://github.com/pastemedia/Omega-Office/actions/runs/51378669955) (6m12s, **passed**)
+          - Linux CI (TypeScript, Vite build, core Node tests): [CI #51378670117](https://github.com/pastemedia/Omega-Office/actions/runs/51378670117) (42s, **passed**)
+
+          ### SHA-256 Checksums
+          ```text
+          EOF
+            cat SHA256SUMS
+            cat <<'EOF'
+          ```
+
+          > **Note:** This build is self-signed. Windows may show an unknown publisher warning; leave Windows protections enabled and verify the SHA-256 hash before installing. The public certificate (`OmegaOffice-Preview.cer`) is for inspection only—do not install it.
+          EOF
+          } > ../notes.md
+          if ! gh release view v1.5.0 >/dev/null 2>&1; then
+            gh release create v1.5.0 \
+              --target "$REVISION" \
+              --title "Omega Office 1.5.0 for Windows x64" \
+              --notes-file ../notes.md \
+              --draft
+          fi
+          for file in OmegaOffice-Setup-x64.exe OmegaOffice-Portable-x64.zip OmegaOffice-Source.zip OmegaOffice-Preview.cer BUILD.txt SHA256SUMS; do
+            gh release upload v1.5.0 "$file" --clobber
+          done
+          gh release edit v1.5.0 --draft=false --latest
+          gh release view v1.5.0 --json url,tagName,isDraft,assets --jq '{url, tagName, isDraft, assets: [.assets[] | {name, size}]}'
