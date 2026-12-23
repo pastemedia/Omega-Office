@@ -227,6 +227,8 @@ function editorCommand(channel, run) {
     return run(event, ...args);
   });
 }
+const { listSystemFonts } = require("./systemFonts.cjs");
+editorCommand("listSystemFonts", () => listSystemFonts());
 editorCommand("takePendingFile", async () => {
   const filePath = pendingFile;
   pendingFile = null;

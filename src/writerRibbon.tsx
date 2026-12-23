@@ -1,3 +1,4 @@
+import { BASE_FONTS, querySystemFonts } from "./systemFonts";
 import {Proofing} from "./proofing";
 import { ReadingTools } from "./reading";
 import { NewDiagram } from "./drawingTools";
@@ -321,20 +322,32 @@ export function WriterRibbon(props) {
                   <div>
                     <select
                       aria-label="Font family"
+                      onFocus={() => {
+                        querySystemFonts().then((list) => {
+                          const sel = document.querySelector<HTMLSelectElement>('select[aria-label="Font family"]');
+                          if (!sel) return;
+                          const existing = new Set(Array.from(sel.options).map((o) => o.value));
+                          for (const name of list) {
+                            if (!existing.has(name)) {
+                              const opt = document.createElement("option");
+                              opt.value = name;
+                              opt.textContent = name;
+                              opt.style.fontFamily = name;
+                              sel.appendChild(opt);
+                            }
+                          }
+                        });
+                      }}
                       onChange={(e) => cmd("fontName", e.target.value)}
                     >
-                      {[
-                        "Arial",
-                        "Georgia",
-                        "Tinos",
-                        "Arimo",
-                        "Calibri",
-                        "Times New Roman",
-                        "Courier New",
-                        "Cambria",
-                        "Verdana",
-                        ...scripts,
-                      ].map((v) => (
+                      {Array.from(
+                        new Set([
+                          ...BASE_FONTS,
+                          "Tinos",
+                          "Arimo",
+                          ...scripts,
+                        ]),
+                      ).map((v) => (
                         <option key={v} style={{ fontFamily: v }}>
                           {v}
                         </option>

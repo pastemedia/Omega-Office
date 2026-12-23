@@ -1,4 +1,4 @@
-# Omega Office 1.5.0
+# Omega Office 1.5.1
 
 Omega Office brings **documents, spreadsheets, presentations, and slideshow videos** together in one fast, offline desktop app. No Microsoft Office installation or cloud account is required.
 

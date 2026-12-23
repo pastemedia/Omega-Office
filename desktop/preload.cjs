@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld(
       "prepareRelease",
       "showRelease",
       "officeOriginal",
+      "listSystemFonts",
       "takePendingFile",
       "writerCapture",
       "writerView",
