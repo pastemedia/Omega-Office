@@ -72,7 +72,7 @@
     "@types/papaparse": "^5.5.3",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "cfb": "^1.2.3",
+    "cfb": "^1.2.2",
     "dictionary-en": "^4.0.0",
     "dictionary-es": "^4.0.0",
     "dictionary-fr": "^3.0.0",
