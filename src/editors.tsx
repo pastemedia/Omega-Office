@@ -1,4 +1,5 @@
 import {PictureTools,readPhoto,usePhotoDrop,useEditorKeys} from "./pictureFormat";
+import { ContextMenu, ContextState } from "./contextMenu";
 import {morph} from "./morph";
 import {advanced} from "./advancedTransitions";
 import {playAdvanced} from "./slideMotion";
@@ -285,10 +286,12 @@ export function Writer({
       e.preventDefault();remember();cmd("insertHTML",'<hr data-break="1"><p><br></p>');
     }
   });
+  const [ctxMenu, setCtxMenu] = useState<ContextState | null>(null);
   useLayoutEffect(()=>{if(picture&&!el.current?.contains(picture))choose(null)},[data,picture]);
   return (
     <>
       {photoPicker}
+      <ContextMenu menu={ctxMenu} close={() => setCtxMenu(null)} />
       {picture&&!book&&view!=="Read"&&<PictureTools src={picture.src} target={()=>picture}
         dismiss={()=>choose(null)} remove={()=>{picture.remove();choose(null);sync()}}
         resize={factor=>{
@@ -502,6 +505,41 @@ export function Writer({
                 h ? "insertHTML" : "insertText",
                 h ? clean(h) : e.clipboardData.getData("text/plain"),
               );
+            }}
+            onContextMenu={e=>{
+              if(view==="Read"||book)return;
+              const img=e.target instanceof HTMLImageElement?e.target:null;
+              if(img){
+                e.preventDefault();
+                choose(img);
+                setCtxMenu({x:e.clientX,y:e.clientY,items:[
+                  {label:"Picture Format…",shortcut:"Ctrl+Alt+F",run:()=>{choose(img);setTimeout(()=>window.dispatchEvent(new KeyboardEvent("keydown",{ctrlKey:true,altKey:true,code:"KeyF",key:"f"})),0)}},
+                  {separator:true},
+                  {label:"Rotate right 90°",run:()=>{img.dataset.rotation=String(((Number(img.dataset.rotation)||0)+90)%360);img.style.rotate=(Number(img.dataset.rotation)||0)+"deg";sync()}},
+                  {label:"Flip horizontally",run:()=>{img.dataset.flipH=img.dataset.flipH==="1"?"0":"1";img.style.scale=(img.dataset.flipH==="1"?"-1":"1")+" "+(img.dataset.flipV==="1"?"-1":"1");sync()}},
+                  {separator:true},
+                  {label:"Align left",run:()=>{place(img,"left",img.dataset.flow||"square");sync()}},
+                  {label:"Center",run:()=>{place(img,"center",img.dataset.flow||"top");sync()}},
+                  {label:"Align right",run:()=>{place(img,"right",img.dataset.flow||"square");sync()}},
+                  {separator:true},
+                  {label:"Delete picture",danger:true,run:()=>{img.remove();choose(null);sync()}},
+                ]});
+                return;
+              }
+              remember();
+              e.preventDefault();
+              setCtxMenu({x:e.clientX,y:e.clientY,items:[
+                {label:"Cut",shortcut:"Ctrl+X",run:()=>cmd("cut")},
+                {label:"Copy",shortcut:"Ctrl+C",run:()=>cmd("copy")},
+                {label:"Paste",shortcut:"Ctrl+V",run:()=>navigator.clipboard?.readText?.().then(t=>t&&cmd("insertText",t)).catch(()=>notice("Use Ctrl+V to paste"))},
+                {separator:true},
+                {label:"Bold",shortcut:"Ctrl+B",run:()=>cmd("bold")},
+                {label:"Italic",shortcut:"Ctrl+I",run:()=>cmd("italic")},
+                {label:"Underline",shortcut:"Ctrl+U",run:()=>cmd("underline")},
+                {separator:true},
+                {label:"Insert picture…",shortcut:"Ctrl+Alt+I",run:()=>window.dispatchEvent(new KeyboardEvent("keydown",{ctrlKey:true,altKey:true,code:"KeyI",key:"i"}))},
+                {label:"Insert page break",shortcut:"Ctrl+Enter",run:()=>cmd("insertHTML",'<hr data-break="1"><p><br></p>')},
+              ]});
             }}
             onPointerDown={e=>{
               if(view==="Read"||e.button!==0||!(e.target instanceof HTMLImageElement))return;
@@ -1407,6 +1445,7 @@ export function Sheets({
     ?.toUpperCase();
 
   const [picIndex,pickPicture]=useState(-1);
+  const [ctxMenu, setCtxMenu] = useState<ContextState | null>(null);
   const pics=s.pictures||[], pic=pics[picIndex];
   const movingSheetPic=useRef<{i:number,img:HTMLImageElement,x:number,y:number,ghost?:HTMLImageElement,chip?:HTMLDivElement,td?:HTMLElement}|null>(null);
   function stopSheetPicMove(){
@@ -1467,6 +1506,7 @@ export function Sheets({
         />
       )}
       {photoPicker}
+      <ContextMenu menu={ctxMenu} close={() => setCtxMenu(null)} />
       {pic&&!protectedSheet(s)&&<PictureTools src={pic.src} target={()=>box.current?.querySelector('[data-picture="'+picIndex+'"]')}
         dismiss={()=>pickPicture(-1)} remove={()=>{change({pictures:pics.filter((_,i)=>i!==picIndex)});pickPicture(-1)}}
         resize={k=>patchPicture(picSize(pic.width*k,pic.width/pic.height))}
@@ -1931,9 +1971,29 @@ export function Sheets({
                               data-cell={k}
                               onContextMenu={(e) => {
                                 e.preventDefault();
+                                const picNode = (e.target as HTMLElement).closest<HTMLElement>("[data-picture]");
+                                if (picNode && !protectedSheet(s)) {
+                                  const pi = +picNode.dataset.picture;
+                                  pickPicture(pi);
+                                  setCtxMenu({x:e.clientX,y:e.clientY,items:[
+                                    {label:"Picture Format…",shortcut:"Ctrl+Alt+F",run:()=>{pickPicture(pi);setTimeout(()=>window.dispatchEvent(new KeyboardEvent("keydown",{ctrlKey:true,altKey:true,code:"KeyF",key:"f"})),0)}},
+                                    {separator:true},
+                                    {label:"Delete picture",danger:true,run:()=>{change({pictures:pics.filter((_,i)=>i!==pi)});pickPicture(-1)}},
+                                  ]});
+                                  return;
+                                }
                                 focus(k);
                                 setEnd(k);
-                                setTool("Cells");
+                                setCtxMenu({x:e.clientX,y:e.clientY,items:[
+                                  {label:"Copy",shortcut:"Ctrl+C",run:()=>navigator.clipboard?.writeText?.(String(s.cells[k]??"")).catch(()=>{})},
+                                  {label:"Cut",shortcut:"Ctrl+X",disabled:protectedSheet(s),run:()=>{navigator.clipboard?.writeText?.(String(s.cells[k]??"")).catch(()=>{});write(k,"")}},
+                                  {label:"Paste",shortcut:"Ctrl+V",disabled:protectedSheet(s),run:()=>navigator.clipboard?.readText?.().then(t=>t!==undefined&&write(k,t)).catch(()=>notice("Use Ctrl+V to paste"))},
+                                  {label:"Clear contents",disabled:protectedSheet(s),run:()=>write(k,"")},
+                                  {separator:true},
+                                  {label:"Insert picture…",shortcut:"Ctrl+Alt+I",disabled:protectedSheet(s),run:()=>window.dispatchEvent(new KeyboardEvent("keydown",{ctrlKey:true,altKey:true,code:"KeyI",key:"i"}))},
+                                  {label:"Cell tools…",run:()=>setTool("Cells")},
+                                  {label:"Find & replace…",shortcut:"Ctrl+F",run:()=>find("find")},
+                                ]});
                               }}
                               onPointerDown={(e) => {
                                 if (e.button !== 0 || e.target instanceof HTMLImageElement) return;
@@ -2773,9 +2833,11 @@ export function Slides({
       edit(n,{x:item.x+step*((key==="arrowright"?1:0)-(key==="arrowleft"?1:0)),y:item.y+step*((key==="arrowdown"?1:0)-(key==="arrowup"?1:0))});
     }
   });
+  const [ctxMenu, setCtxMenu] = useState<ContextState | null>(null);
   return (
     <>
       {photoPicker}
+      <ContextMenu menu={ctxMenu} close={() => setCtxMenu(null)} />
       {item?.src&&!item.video&&!show&&!practice&&<PictureTools src={item.src}
         target={()=>document.querySelector(".stage.slides .item.marked img")}
         dismiss={()=>sel(-1)} remove={()=>{change({items:s.items.filter((_,i)=>i!==n)});sel(-1)}}
@@ -2914,6 +2976,125 @@ export function Slides({
           ))}
         </aside>
         <div
+          onContextMenu={(e) => {
+            if (show || practice) return;
+            e.preventDefault();
+            const elItem = (e.target as HTMLElement).closest(".item");
+            const idxItem = elItem
+              ? Array.from(
+                  e.currentTarget.querySelectorAll(".slide > .item"),
+                ).indexOf(elItem)
+              : -1;
+            const targetItem = idxItem >= 0 ? s.items[idxItem] : null;
+            if (targetItem) {
+              sel(idxItem);
+              const isPic = !!targetItem.src && !targetItem.video;
+              setCtxMenu({
+                x: e.clientX,
+                y: e.clientY,
+                items: [
+                  ...(isPic
+                    ? [
+                        {
+                          label: "Picture Format…",
+                          shortcut: "Ctrl+Alt+F",
+                          run: () => {
+                            sel(idxItem);
+                            setTimeout(
+                              () =>
+                                window.dispatchEvent(
+                                  new KeyboardEvent("keydown", {
+                                    ctrlKey: true,
+                                    altKey: true,
+                                    code: "KeyF",
+                                    key: "f",
+                                  }),
+                                ),
+                              0,
+                            );
+                          },
+                        },
+                        { separator: true },
+                      ]
+                    : []),
+                  {
+                    label: "Duplicate",
+                    shortcut: "Ctrl+D",
+                    run: () =>
+                      add({
+                        ...structuredClone(targetItem),
+                        x: targetItem.x + 16,
+                        y: targetItem.y + 16,
+                        groups: undefined,
+                      }),
+                  },
+                  {
+                    label: "Bring to front",
+                    run: () => {
+                      const next = s.items.slice();
+                      const [moved] = next.splice(idxItem, 1);
+                      next.push(moved);
+                      change({ items: next });
+                      sel(next.length - 1);
+                    },
+                  },
+                  {
+                    label: "Send to back",
+                    run: () => {
+                      const next = s.items.slice();
+                      const [moved] = next.splice(idxItem, 1);
+                      next.unshift(moved);
+                      change({ items: next });
+                      sel(0);
+                    },
+                  },
+                  { separator: true },
+                  {
+                    label: "Delete",
+                    shortcut: "Del",
+                    danger: true,
+                    run: () => {
+                      change({
+                        items: s.items.filter((_, i) => i !== idxItem),
+                      });
+                      sel(-1);
+                    },
+                  },
+                ],
+              });
+              return;
+            }
+            setCtxMenu({
+              x: e.clientX,
+              y: e.clientY,
+              items: [
+                {
+                  label: "New slide",
+                  shortcut: "Ctrl+M",
+                  run: () => insert(slide()),
+                },
+                {
+                  label: "Insert picture…",
+                  shortcut: "Ctrl+Alt+I",
+                  run: () =>
+                    window.dispatchEvent(
+                      new KeyboardEvent("keydown", {
+                        ctrlKey: true,
+                        altKey: true,
+                        code: "KeyI",
+                        key: "i",
+                      }),
+                    ),
+                },
+                { separator: true },
+                {
+                  label: "Present from start",
+                  shortcut: "F5",
+                  run: () => begin(),
+                },
+              ],
+            });
+          }}
           className={
             "stage slides" +
             (view.grid ? " prGrid" : "") +

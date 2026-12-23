@@ -1,0 +1,67 @@
+.ctxMenu {
+  position: fixed;
+  z-index: 900;
+  min-width: 210px;
+  max-width: 280px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--panel, #ffffff);
+  color: var(--ink, #172033);
+  border: 1px solid #8090a844;
+  box-shadow: 0 12px 32px #0f1e3633, 0 2px 6px #0f1e361a;
+  font: 13px/1.35 system-ui, -apple-system, sans-serif;
+  user-select: none;
+  outline: none;
+}
+.ctxMenu button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  min-height: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ctxMenu button:hover:not(:disabled),
+.ctxMenu button:focus-visible:not(:disabled) {
+  background: #176bda18;
+  color: #1558b8;
+  outline: none;
+}
+.ctxMenu button.danger:hover:not(:disabled),
+.ctxMenu button.danger:focus-visible:not(:disabled) {
+  background: #dc262618;
+  color: #b91c1c;
+}
+.ctxMenu button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ctxMenu .ctxLabel {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ctxMenu .ctxShortcut {
+  font-size: 11px;
+  opacity: 0.6;
+  margin-left: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ctxMenu hr {
+  margin: 4px 6px;
+  border: 0;
+  border-top: 1px solid #8090a830;
+}
+@media print {
+  .ctxMenu {
+    display: none !important;
+  }
+}

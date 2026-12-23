@@ -1,4 +1,4 @@
-# Omega Office 1.2.2
+# Omega Office 1.2.3
 
 Omega Office brings **documents, spreadsheets, presentations, and slideshow videos** together in one fast, offline desktop app. No Microsoft Office installation or cloud account is required.
 
@@ -70,7 +70,7 @@ npm start            # Launch Electron desktop app
 
 ## Documentation & History
 
-- **[CHANGELOG.md](CHANGELOG.md)** — Full version-by-version release notes (1.2.2 back to early previews).
+- **[CHANGELOG.md](CHANGELOG.md)** — Full version-by-version release notes (1.2.3 back to early previews).
 - **[docs/Release-1.0.md](docs/Release-1.0.md)** — Security, bundle size, and release verification notes.
 - **[docs/Comparison.md](docs/Comparison.md)** — Feature comparison against Microsoft 365, LibreOffice, and Google Workspace.
 - **[docs/Progress-0.145.md](docs/Progress-0.145.md)** — 15-area review and 25,000-row Sheets benchmark.
