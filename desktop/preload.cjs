@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld(
       "prepareRelease",
       "showRelease",
       "officeOriginal",
+      "takePendingFile",
       "writerCapture",
       "writerView",
       "writerPaste",
@@ -27,4 +28,7 @@ ipcRenderer.on("advance", (_, key) =>
 );
 ipcRenderer.on("readerClosed", () =>
   window.dispatchEvent(new Event("readerClosed")),
+);
+ipcRenderer.on("openExternalFile", (_, payload) =>
+  window.dispatchEvent(new CustomEvent("omegaOpenFile", { detail: payload })),
 );

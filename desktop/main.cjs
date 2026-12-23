@@ -4,6 +4,46 @@ const path = require("node:path"),
   { spawn } = require("node:child_process");
 require("./updates.cjs");
 let win, job;
+const OPEN_EXT_RE = /\.(docx|docm|odt|rtf|epub|txt|xlsx|xlsm|ods|csv|pptx|pptm|omega|omegabackup)$/i;
+function extractFileArg(argv) {
+  for (const arg of (argv || []).slice(1)) {
+    if (typeof arg !== "string" || arg.startsWith("-")) continue;
+    if (OPEN_EXT_RE.test(arg)) return arg;
+  }
+  return null;
+}
+let pendingFile = extractFileArg(process.argv);
+async function readLaunchFile(filePath) {
+  if (!filePath || !OPEN_EXT_RE.test(filePath)) return null;
+  try {
+    const st = await fs.stat(filePath);
+    if (!st.isFile() || st.size > 150 * 1024 * 1024) return null;
+    const bytes = await fs.readFile(filePath);
+    return { name: path.basename(filePath), bytes: new Uint8Array(bytes) };
+  } catch {
+    return null;
+  }
+}
+const hasLock =
+  typeof app.requestSingleInstanceLock === "function"
+    ? app.requestSingleInstanceLock()
+    : true;
+if (!hasLock) {
+  app.quit();
+} else {
+  app.on("second-instance", async (_, argv) => {
+    const filePath = extractFileArg(argv);
+    if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+      if (filePath) {
+        const payload = await readLaunchFile(filePath);
+        if (payload && !win.isDestroyed())
+          win.webContents.send("openExternalFile", payload);
+      }
+    }
+  });
+}
 app.whenReady().then(() => {
   // Restrict recording to the primary editor. Each take requires native confirmation.
   const trusted = (w) =>
@@ -11,6 +51,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler(
     async (w, permission, cb, details) => {
       if (!trusted(w) || !details.isMainFrame) return cb(false);
+      if (permission === "local-fonts") return cb(true);
       if (permission === "display-capture") return cb(true); // handled by the display picker below
       if (
         permission !== "media" ||
@@ -186,6 +227,11 @@ function editorCommand(channel, run) {
     return run(event, ...args);
   });
 }
+editorCommand("takePendingFile", async () => {
+  const filePath = pendingFile;
+  pendingFile = null;
+  return filePath ? readLaunchFile(filePath) : null;
+});
 editorCommand("printBytes", () =>
   win.webContents.printToPDF({
     printBackground: true,

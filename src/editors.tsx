@@ -1,5 +1,6 @@
 import {PictureTools,readPhoto,usePhotoDrop,useEditorKeys} from "./pictureFormat";
 import { ContextMenu, ContextState } from "./contextMenu";
+import { IndianKeyboard } from "./indianIme";
 import { LivePageOverlay } from "./writerPages";
 import { FormulaDebugger, SheetProBar, detectFlashFillValue } from "./sheetPro";
 import {
@@ -294,13 +295,30 @@ export function Writer({
     if(e.ctrlKey&&e.key==="Enter"){
       e.preventDefault();remember();cmd("insertHTML",'<hr data-break="1"><p><br></p>');
     }
+    if(e.ctrlKey&&e.shiftKey&&e.code==="KeyL"){
+      e.preventDefault();setIndicOpen(v=>!v);
+    }
   });
   const [ctxMenu, setCtxMenu] = useState<ContextState | null>(null);
+  const [indicOpen, setIndicOpen] = useState(false);
   useLayoutEffect(()=>{if(picture&&!el.current?.contains(picture))choose(null)},[data,picture]);
   return (
     <>
       {photoPicker}
       <ContextMenu menu={ctxMenu} close={() => setCtxMenu(null)} />
+      <IndianKeyboard
+        open={indicOpen && !book && view !== "Read"}
+        close={() => setIndicOpen(false)}
+        insert={(text, font) => {
+          el.current?.focus();
+          if (range.current && el.current?.contains(range.current.startContainer)) {
+            const sel = getSelection();
+            sel?.removeAllRanges();
+            sel?.addRange(range.current);
+          }
+          cmd("insertHTML", `<span style="font-family:'${font}',sans-serif">${text.replace(/&/g,"&amp;").replace(/</g,"&lt;")}</span>`);
+        }}
+      />
       {picture&&!book&&view!=="Read"&&<PictureTools src={picture.src} target={()=>picture}
         dismiss={()=>choose(null)} remove={()=>{picture.remove();choose(null);sync()}}
         resize={factor=>{
@@ -549,6 +567,7 @@ export function Writer({
                 {separator:true},
                 {label:"Insert picture…",shortcut:"Ctrl+Alt+I",run:()=>window.dispatchEvent(new KeyboardEvent("keydown",{ctrlKey:true,altKey:true,code:"KeyI",key:"i"}))},
                 {label:"Insert page break",shortcut:"Ctrl+Enter",run:()=>cmd("insertHTML",'<hr data-break="1"><p><br></p>')},
+                {label:"Indian keyboard…",shortcut:"Ctrl+Shift+L",run:()=>setIndicOpen(true)},
               ]});
             }}
             onPointerDown={e=>{
@@ -2701,8 +2720,7 @@ export function SlideView({
                 const onMove = (ev: PointerEvent) => {
                   let deg = Math.round(
                     (Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) /
-                      Math.PI -
-                      90,
+                      Math.PI,
                   );
                   deg = ((deg % 360) + 360) % 360;
                   if (ev.shiftKey) deg = Math.round(deg / 15) * 15;

@@ -409,6 +409,17 @@ function App() {
       notice(String(e));
     }
   }
+  useEffect(() => {
+    const handlePayload = (payload: any) => {
+      if (!payload?.name || !payload?.bytes) return;
+      load([new File([payload.bytes], payload.name)]);
+    };
+    window.office?.takePendingFile?.().then(handlePayload).catch(() => {});
+    const onExternal = (e: Event) =>
+      handlePayload((e as CustomEvent).detail);
+    window.addEventListener("omegaOpenFile", onExternal);
+    return () => window.removeEventListener("omegaOpenFile", onExternal);
+  }, []);
   function go(name) {
     chooseCategory(-1);
     nav(name);
