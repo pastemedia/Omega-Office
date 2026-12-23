@@ -102,12 +102,12 @@ export function SideView({ docs, data, el }) {
   const pane = useRef<HTMLDivElement>(null);
   const other = docs.find((d) => d.id === id);
   function reset() {
-    for (const node of [el.current.parentElement, pane.current])
+    for (const node of [el.current.closest(".manuscriptStage") || el.current.parentElement, pane.current])
       node.scrollTo(0, 0);
   }
   useEffect(() => {
     if (!linked) return;
-    const left = el.current.parentElement,
+    const left = el.current.closest(".manuscriptStage") || el.current.parentElement,
       right = pane.current;
     const target = new Map();
     function follow(e) {
