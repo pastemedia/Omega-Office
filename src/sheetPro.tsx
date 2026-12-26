@@ -98,11 +98,14 @@ export function FormulaDebugger({
   jump: (ref: string) => void;
 }) {
   const [step, setStep] = useState(0);
+  const stripQuoted = (formula: string) =>
+    formula.replace(/"(?:""|[^"])*"/g, (m) => " ".repeat(m.length));
+
   const refs = useMemo(() => {
     if (!raw.startsWith("=")) return [];
     const seen = new Set<string>();
     const out: string[] = [];
-    for (const m of raw.matchAll(CELL_RE)) {
+    for (const m of stripQuoted(raw).matchAll(CELL_RE)) {
       const tok = m[0];
       if (!seen.has(tok)) {
         seen.add(tok);
@@ -114,12 +117,27 @@ export function FormulaDebugger({
 
   const substituted = useMemo(() => {
     if (!raw.startsWith("=")) return raw;
-    return raw.replace(CELL_RE, (tok) => {
+    const masked = stripQuoted(raw);
+    let out = "";
+    let last = 0;
+    for (const m of masked.matchAll(CELL_RE)) {
+      const idx = m.index ?? 0;
+      const tok = m[0];
+      out += raw.slice(last, idx);
       const clean = tok.replace(/\$/g, "");
-      if (clean.includes(":") || clean.includes("!")) return tok;
-      const val = cells[clean];
-      return val !== undefined && val !== "" ? String(val) : "0";
-    });
+      if (clean.includes(":") || clean.includes("!")) {
+        out += tok;
+      } else {
+        const val = cells[clean];
+        if (typeof val === "string" && val.startsWith("=")) {
+          out += `[${clean}]`;
+        } else {
+          out += val !== undefined && val !== "" ? String(val) : "0";
+        }
+      }
+      last = idx + tok.length;
+    }
+    return out + raw.slice(last);
   }, [raw, cells]);
 
   const steps = [

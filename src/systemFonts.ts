@@ -1,3 +1,5 @@
+import { useCallback, useState } from "react";
+
 export const BASE_FONTS = [
   "Arial",
   "Calibri",
@@ -60,6 +62,20 @@ export async function querySystemFonts(): Promise<string[]> {
       // Permission denied or unsupported in this browser context; keep merged list.
     }
   }
-  cachedFonts = Array.from(set).sort((a, b) => a.localeCompare(b));
-  return cachedFonts;
+  const result = Array.from(set).sort((a, b) => a.localeCompare(b));
+  if (result.length > BASE_FONTS.length) cachedFonts = result;
+  return result;
+}
+
+export function useSystemFonts(extras: Array<string | undefined | null> = []) {
+  const [loaded, setLoaded] = useState<string[]>(() => cachedFonts ?? BASE_FONTS);
+  const load = useCallback(() => {
+    querySystemFonts().then((list) => {
+      setLoaded((prev) => (list.length !== prev.length || list.some((f, i) => f !== prev[i]) ? list : prev));
+    });
+  }, []);
+  const fonts = Array.from(
+    new Set([...loaded, ...extras.filter((f): f is string => typeof f === "string" && !!f.trim())]),
+  ).sort((a, b) => a.localeCompare(b));
+  return { fonts, load };
 }

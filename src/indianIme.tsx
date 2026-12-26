@@ -29,12 +29,44 @@ export const INDIC_SCRIPTS: IndicScript[] = [
     base: 0xabc0,
     custom: true,
     quickChars: [
-      "ꯀ","ꯁ","ꯂ","ꯃ","ꯄ","ꯅ","ꯆ","ꯇ","ꯈ","ꯉ","ꯊ","ꯋ","ꯌ","ꯍ","ꯎ","ꯏ","ꯐ","ꯑ","ꯒ","ꯓ","ꯔ","ꯕ","ꯖ","ꯗ","ꯘ","ꯙ","ꯚ","ꯥ","ꯤ","ু","ꯦ","ꯧ","ꯩ","ꯣ","ꯪ","꯭","꯫"
+      "ꯀ","ꯁ","ꯂ","ꯃ","ꯄ","ꯅ","ꯆ","ꯇ","ꯈ","ꯉ","ꯊ","ꯋ","ꯌ","ꯍ","ꯎ","ꯏ","ꯐ","ꯑ","ꯒ","ꯓ","ꯔ","ꯕ","ꯖ","ꯗ","ꯘ","ꯙ","ꯚ","ꯥ","ꯤ","ꯨ","ꯦ","ꯧ","ꯩ","ꯣ","ꯪ","꯭","꯫"
     ],
   },
 ];
 
-// Devanagari offsets relative to 0x0900 (shared across all 9 Brahmic Indic blocks!)
+// Per-script fallbacks for Devanagari offsets that are unassigned in specific Brahmic blocks.
+// Prevents emitting invalid/tofu Unicode code points in Tamil, Bengali, and Gurmukhi.
+const OFFSET_FALLBACK: Record<string, Record<number, number[]>> = {
+  bn: {
+    0x33: [0x32], // L -> ল
+    0x35: [0x2c], // v/w -> ব
+  },
+  pa: {
+    0x0b: [0x30, 0x3f], // ri -> ਰਿ
+    0x37: [0x36], // Sh -> ਸ਼/ਸ਼
+    0x43: [0x4d, 0x30, 0x3f], // matra ri -> ੍ਰਿ
+  },
+  ta: {
+    0x0b: [0x30, 0x3f], // ri -> ரி
+    0x16: [0x15], // kh -> க
+    0x17: [0x15], // g -> க
+    0x18: [0x15], // gh -> க
+    0x1b: [0x1a], // chh -> ச
+    0x1d: [0x1c], // jh -> ஜ
+    0x20: [0x1f], // Th -> ட
+    0x21: [0x1f], // D -> ட
+    0x22: [0x1f], // Dh -> ட
+    0x25: [0x24], // th -> த
+    0x26: [0x24], // d -> த
+    0x27: [0x24], // dh -> த
+    0x2b: [0x2a], // ph/f -> ப
+    0x2c: [0x2a], // b -> ப
+    0x2d: [0x2a], // bh -> ப
+    0x43: [0x4d, 0x30, 0x3f], // matra ri -> ்ரி
+  },
+};
+
+// Devanagari offsets relative to 0x0900 (shared across all 9 Brahmic Indic blocks with OFFSET_FALLBACK)
 const VOWELS: Array<[string, number]> = [
   ["aa", 0x06], ["ii", 0x08], ["uu", 0x0a], ["ee", 0x0f], ["ai", 0x10],
   ["oo", 0x13], ["au", 0x14], ["ri", 0x0b],
@@ -57,12 +89,15 @@ const CONSONANTS: Array<[string, number]> = [
   ["v", 0x35], ["w", 0x35], ["s", 0x38], ["h", 0x39], ["z", 0x1c], ["q", 0x15],
 ];
 
-const mapCode = (base: number, offset: number) => String.fromCharCode(base + offset);
+const mapCode = (script: IndicScript, offset: number): string => {
+  const fb = OFFSET_FALLBACK[script.id]?.[offset];
+  const list = fb ?? [offset];
+  return list.map((o) => String.fromCharCode(script.base + o)).join("");
+};
 
 export function transliterateIndic(input: string, script: IndicScript): string {
   if (script.custom) return input;
-  const b = script.base;
-  const halant = mapCode(b, 0x4d);
+  const halant = mapCode(script, 0x4d);
   let out = "";
   let i = 0;
 
@@ -71,12 +106,12 @@ export function transliterateIndic(input: string, script: IndicScript): string {
 
     // Special conjuncts
     if (rest.startsWith("M")) {
-      out += mapCode(b, 0x02); // anusvara
+      out += mapCode(script, 0x02); // anusvara
       i++;
       continue;
     }
     if (rest.startsWith("H")) {
-      out += mapCode(b, 0x03); // visarga
+      out += mapCode(script, 0x03); // visarga
       i++;
       continue;
     }
@@ -94,9 +129,9 @@ export function transliterateIndic(input: string, script: IndicScript): string {
       i += key.length;
       if (off === -1) {
         // ksh -> k + halant + sh(retroflex)
-        out += mapCode(b, 0x15) + halant + mapCode(b, 0x37);
+        out += mapCode(script, 0x15) + halant + mapCode(script, 0x37);
       } else {
-        out += mapCode(b, off);
+        out += mapCode(script, off);
       }
       const after = input.slice(i);
       if (after.startsWith("a") && !after.startsWith("aa") && !after.startsWith("ai") && !after.startsWith("au")) {
@@ -106,7 +141,7 @@ export function transliterateIndic(input: string, script: IndicScript): string {
       let matraMatched = false;
       for (const [mk, moff] of MATRAS) {
         if (after.startsWith(mk)) {
-          out += mapCode(b, moff);
+          out += mapCode(script, moff);
           i += mk.length;
           matraMatched = true;
           break;
@@ -130,7 +165,7 @@ export function transliterateIndic(input: string, script: IndicScript): string {
       }
     }
     if (matchedV) {
-      out += mapCode(b, matchedV[1]);
+      out += mapCode(script, matchedV[1]);
       i += matchedV[0].length;
       continue;
     }
@@ -173,7 +208,20 @@ export function IndianKeyboard({
     () => transliterateIndic(roman, script),
     [roman, script],
   );
-  const quick = script.quickChars || DEFAULT_QUICK.map((o) => mapCode(script.base, o));
+  const quick = useMemo(() => {
+    if (script.quickChars) return script.quickChars;
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const o of DEFAULT_QUICK) {
+      if (OFFSET_FALLBACK[script.id]?.[o]) continue;
+      const ch = mapCode(script, o);
+      if (ch && !seen.has(ch)) {
+        seen.add(ch);
+        out.push(ch);
+      }
+    }
+    return out;
+  }, [script]);
 
   if (!open) return null;
 
@@ -266,6 +314,9 @@ export function IndianKeyboard({
             }}
           >
             {converted || "…"}
+          </div>
+          <div style={{ fontSize: 11, opacity: 0.7, marginBottom: 6 }}>
+            Tip: <code>aa</code>=आ · <code>ii</code>=ई · <code>uu</code>=ऊ · <code>bhaarat</code>=भारत · <code>|</code>=। · Enter to insert
           </div>
         </>
       )}

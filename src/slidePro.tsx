@@ -62,39 +62,35 @@ export function computeSnapGuides({
   let showH: number | null = null;
   let outX = nx;
   let outY = ny;
+  let bestDX = threshold + 1;
+  let bestDY = threshold + 1;
 
   for (const t of vTargets) {
-    if (Math.abs(outX + w / 2 - t) <= threshold) {
-      outX = Math.round(t - w / 2);
-      showV = t;
-      break;
-    }
-    if (Math.abs(outX - t) <= threshold) {
-      outX = Math.round(t);
-      showV = t;
-      break;
-    }
-    if (Math.abs(outX + w - t) <= threshold) {
-      outX = Math.round(t - w);
-      showV = t;
-      break;
+    const candidates: Array<[number, number]> = [
+      [Math.abs(nx + w / 2 - t), Math.round(t - w / 2)],
+      [Math.abs(nx - t), Math.round(t)],
+      [Math.abs(nx + w - t), Math.round(t - w)],
+    ];
+    for (const [d, snapped] of candidates) {
+      if (d <= threshold && d < bestDX) {
+        bestDX = d;
+        outX = snapped;
+        showV = t;
+      }
     }
   }
   for (const t of hTargets) {
-    if (Math.abs(outY + h / 2 - t) <= threshold) {
-      outY = Math.round(t - h / 2);
-      showH = t;
-      break;
-    }
-    if (Math.abs(outY - t) <= threshold) {
-      outY = Math.round(t);
-      showH = t;
-      break;
-    }
-    if (Math.abs(outY + h - t) <= threshold) {
-      outY = Math.round(t - h);
-      showH = t;
-      break;
+    const candidates: Array<[number, number]> = [
+      [Math.abs(ny + h / 2 - t), Math.round(t - h / 2)],
+      [Math.abs(ny - t), Math.round(t)],
+      [Math.abs(ny + h - t), Math.round(t - h)],
+    ];
+    for (const [d, snapped] of candidates) {
+      if (d <= threshold && d < bestDY) {
+        bestDY = d;
+        outY = snapped;
+        showH = t;
+      }
     }
   }
   return { x: outX, y: outY, showV, showH };

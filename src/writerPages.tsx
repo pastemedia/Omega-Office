@@ -32,13 +32,13 @@ export function LivePageOverlay({
                 <span>Page {i + 1}</span>
               </div>
             )}
-            {(header || i === 0) && (
+            {header && (
               <div
                 className="wrLiveHF"
                 style={{ top: top + Math.max(10, margin * 0.35) }}
               >
-                <span>{header || ""}</span>
-                {i === 0 && pages > 1 && <span>Page 1 of {pages}</span>}
+                <span>{header}</span>
+                {numbered && pages > 1 && <span>Page {i + 1} of {pages}</span>}
               </div>
             )}
             <div
@@ -55,7 +55,7 @@ export function LivePageOverlay({
                 style={{ top: top + pageHeight - Math.max(22, margin * 0.65) }}
               >
                 <span>{footer || ""}</span>
-                <span>{numbered ? i + 1 : ""}</span>
+                <span>{numbered ? (header ? i + 1 : `Page ${i + 1} of ${pages}`) : ""}</span>
               </div>
             )}
           </React.Fragment>

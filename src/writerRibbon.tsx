@@ -1,4 +1,4 @@
-import { BASE_FONTS, querySystemFonts } from "./systemFonts";
+import { useSystemFonts } from "./systemFonts";
 import {Proofing} from "./proofing";
 import { ReadingTools } from "./reading";
 import { NewDiagram } from "./drawingTools";
@@ -134,6 +134,7 @@ export function WriterRibbon(props) {
     [fold, collapse] = useState(false),
     [mode, set] = useState("");
   const strip = useRef<HTMLDivElement>(null);
+  const { fonts: fontList, load: loadFonts } = useSystemFonts(["Tinos", "Arimo", ...scripts]);
   const patch = (values) => update({ ...data, ...values });
   const tool = (name) => set(mode === name ? "" : name);
   const inspect = (type = "", target = "") => {
@@ -322,32 +323,10 @@ export function WriterRibbon(props) {
                   <div>
                     <select
                       aria-label="Font family"
-                      onFocus={() => {
-                        querySystemFonts().then((list) => {
-                          const sel = document.querySelector<HTMLSelectElement>('select[aria-label="Font family"]');
-                          if (!sel) return;
-                          const existing = new Set(Array.from(sel.options).map((o) => o.value));
-                          for (const name of list) {
-                            if (!existing.has(name)) {
-                              const opt = document.createElement("option");
-                              opt.value = name;
-                              opt.textContent = name;
-                              opt.style.fontFamily = name;
-                              sel.appendChild(opt);
-                            }
-                          }
-                        });
-                      }}
+                      onFocus={loadFonts}
                       onChange={(e) => cmd("fontName", e.target.value)}
                     >
-                      {Array.from(
-                        new Set([
-                          ...BASE_FONTS,
-                          "Tinos",
-                          "Arimo",
-                          ...scripts,
-                        ]),
-                      ).map((v) => (
+                      {fontList.map((v) => (
                         <option key={v} style={{ fontFamily: v }}>
                           {v}
                         </option>

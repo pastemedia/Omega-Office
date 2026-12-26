@@ -1,4 +1,4 @@
-import { BASE_FONTS, querySystemFonts } from "./systemFonts";
+import { useSystemFonts } from "./systemFonts";
 import {SpellCheck} from "lucide-react";
 import {Proofing} from "./proofing";
 import { soundNames, encodeWave, wavPrefix, wavLimit } from "./transitionSound";
@@ -182,6 +182,7 @@ export function SlideRibbon(p) {
     notice,
     movie,
   } = p;
+  const { fonts: fontList, load: loadFonts } = useSystemFonts([item?.font]);
   const [proof,proofMode]=useState(false);
   const [tab, choose] = useState("Home"),
     [fold, collapse] = useState(false),
@@ -491,28 +492,12 @@ export function SlideRibbon(p) {
                       aria-label="Slide font"
                       disabled={!text}
                       value={item?.font || "Arial"}
-                      onFocus={() => {
-                        querySystemFonts().then((list) => {
-                          const sel = document.querySelector<HTMLSelectElement>('select[aria-label="Slide font"]');
-                          if (!sel) return;
-                          const existing = new Set(Array.from(sel.options).map((o) => o.value));
-                          for (const name of list) {
-                            if (!existing.has(name)) {
-                              const opt = document.createElement("option");
-                              opt.value = name;
-                              opt.textContent = name;
-                              sel.appendChild(opt);
-                            }
-                          }
-                        });
-                      }}
+                      onFocus={loadFonts}
                       onChange={(e) => patch({ font: e.target.value })}
                     >
-                      {Array.from(new Set([...BASE_FONTS, item?.font]))
-                        .filter(Boolean)
-                        .map((f) => (
-                          <option key={f}>{f}</option>
-                        ))}
+                      {fontList.map((f) => (
+                        <option key={f}>{f}</option>
+                      ))}
                     </select>
                     <input
                       aria-label="Font size"

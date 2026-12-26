@@ -310,6 +310,7 @@ export function Writer({
         open={indicOpen && !book && view !== "Read"}
         close={() => setIndicOpen(false)}
         insert={(text, font) => {
+          remember();
           el.current?.focus();
           if (range.current && el.current?.contains(range.current.startContainer)) {
             const sel = getSelection();
@@ -1785,18 +1786,24 @@ export function Sheets({
               if (!sampleSrc || !sampleDst) return notice("Put an example in the row above (" + addr(col, r - 2) + ")");
               const nextCells: Record<string, any> = { ...s.cells };
               let filled = 0;
-              for (let y = r - 1; y < r + 500; y++) {
+              let skipped = 0;
+              for (let y = r - 1; y < r + 2000; y++) {
                 const sv = String(s.cells[addr(srcCol, y)] ?? "");
                 if (!sv) break;
+                const dstKey = addr(col, y);
+                if (nextCells[dstKey] !== undefined && String(nextCells[dstKey]).trim() !== "") {
+                  skipped++;
+                  continue;
+                }
                 const val = detectFlashFillValue(sv, sampleSrc, sampleDst);
                 if (val !== null) {
-                  nextCells[addr(col, y)] = val;
+                  nextCells[dstKey] = val;
                   filled++;
                 }
               }
-              if (!filled) return notice("Could not detect a Flash Fill pattern from " + addr(col, r - 2));
+              if (!filled) return notice(skipped ? "All target cells already contain data" : "Could not detect a Flash Fill pattern from " + addr(col, r - 2));
               change({ cells: nextCells });
-              notice("Flash Fill completed " + filled + " cells");
+              notice("Flash Fill completed " + filled + " cells" + (skipped ? ` (${skipped} kept)` : ""));
             }}
           />
         </div>

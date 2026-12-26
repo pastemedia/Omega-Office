@@ -3,7 +3,9 @@ const { promisify } = require("node:util");
 const execFileAsync = promisify(execFile);
 
 const SUFFIX_RE = /\s*\((?:TrueType|OpenType|All res|VGA res|8514a res|EGA res)\)\s*$/i;
-const STYLE_RE = /\s+(?:Regular|Bold|Italic|Bold Italic|Light|Medium|Semibold|SemiBold|Black|Thin|Narrow|Condensed|Extended|Oblique|Demi|Heavy|ExtraLight|ExtraBold|Semilight|SemiLight|Book|Roman)(?:\s+(?:Italic|Oblique|Bold|Light))?$/i;
+// Only strip unambiguous style/weight suffixes that are never part of a distinct base family name.
+// Preserves names like "Times New Roman", "Arial Narrow", "Arial Black", "Calibri Light", "Roboto Condensed".
+const STYLE_RE = /\s+(?:Regular|Bold|Italic|Bold Italic|Oblique|Bold Oblique|Semibold|SemiBold|ExtraBold|ExtraLight|Demibold|DemiBold|Semilight|SemiLight)(?:\s+(?:Italic|Oblique|Bold))?$/i;
 
 function normalizeFamily(raw) {
   let name = raw.replace(SUFFIX_RE, "").trim();
@@ -16,7 +18,7 @@ function normalizeFamily(raw) {
 function parseWindowsRegistryOutput(output) {
   const families = new Set();
   for (const line of String(output || "").split(/\r?\n/)) {
-    const m = line.match(/^\s{2,}(.+?)\s{2,}REG_SZ\s+/);
+    const m = line.match(/^\s{2,}(.+?)\s+(?:REG_SZ|REG_EXPAND_SZ)\s+/);
     if (!m) continue;
     for (const part of m[1].split("&")) {
       const fam = normalizeFamily(part);
@@ -29,7 +31,7 @@ function parseWindowsRegistryOutput(output) {
 let cached = null;
 
 async function listSystemFonts() {
-  if (cached) return cached;
+  if (cached && cached.length > 0) return cached;
   const set = new Set();
   if (process.platform === "win32") {
     const keys = [
@@ -64,8 +66,9 @@ async function listSystemFonts() {
       // fc-list not installed; renderer falls back to queryLocalFonts() + BASE_FONTS.
     }
   }
-  cached = Array.from(set).sort((a, b) => a.localeCompare(b));
-  return cached;
+  const result = Array.from(set).sort((a, b) => a.localeCompare(b));
+  if (result.length > 0) cached = result;
+  return result;
 }
 
 module.exports = { listSystemFonts, parseWindowsRegistryOutput };

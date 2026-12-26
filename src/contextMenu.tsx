@@ -26,6 +26,7 @@ export function ContextMenu({
   close: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const prevFocus = useRef<HTMLElement | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({
     left: menu?.x ?? 0,
     top: menu?.y ?? 0,
@@ -33,6 +34,10 @@ export function ContextMenu({
 
   useLayoutEffect(() => {
     if (!menu || !ref.current) return;
+    prevFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     const rect = ref.current.getBoundingClientRect();
     const left = Math.max(
       8,
@@ -55,6 +60,7 @@ export function ContextMenu({
       if (e.key === "Escape") {
         e.preventDefault();
         close();
+        prevFocus.current?.focus({ preventScroll: true });
         return;
       }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {

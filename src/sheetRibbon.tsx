@@ -1,5 +1,5 @@
 import {useEditorKeys} from "./pictureFormat";
-import { BASE_FONTS, querySystemFonts } from "./systemFonts";
+import { useSystemFonts } from "./systemFonts";
 import {SpellCheck} from "lucide-react";
 import {Proofing} from "./proofing";
 import { FilterDialog } from "./FilterDialog";
@@ -364,6 +364,7 @@ export function SheetRibbon(p) {
     change(applyFilter(s, s.autoFilter, rules, (y, x) => values[y]?.[x]));
   }
   const font = st.fontFamily || "Calibri";
+  const { fonts: fontList, load: loadFonts } = useSystemFonts(["Aptos", font]);
   return (
     <div className="srShell">
       {filterOpen && (
@@ -477,30 +478,14 @@ export function SheetRibbon(p) {
                     <select
                       aria-label="Cell font"
                       value={font}
-                      onFocus={() => {
-                        querySystemFonts().then((list) => {
-                          const sel = document.querySelector<HTMLSelectElement>('select[aria-label="Cell font"]');
-                          if (!sel) return;
-                          const existing = new Set(Array.from(sel.options).map((o) => o.value));
-                          for (const name of list) {
-                            if (!existing.has(name)) {
-                              const opt = document.createElement("option");
-                              opt.value = name;
-                              opt.textContent = name;
-                              sel.appendChild(opt);
-                            }
-                          }
-                        });
-                      }}
+                      onFocus={loadFonts}
                       onChange={(e) =>
                         run(() => style({ fontFamily: e.target.value }))()
                       }
                     >
-                      {Array.from(new Set([...BASE_FONTS, "Aptos", font])).map(
-                        (f: string) => (
-                          <option key={f}>{f}</option>
-                        ),
-                      )}
+                      {fontList.map((f: string) => (
+                        <option key={f}>{f}</option>
+                      ))}
                     </select>
                     <select
                       aria-label="Cell font size"
