@@ -6,6 +6,7 @@ import { FormulaDebugger, SheetProBar, detectFlashFillValue } from "./sheetPro";
 import {
   SlideThemesStrip,
   AnimationTimeline,
+  AlignDistributePanel,
   applyThemeToDeck,
   computeSnapGuides,
 } from "./slidePro";
@@ -3341,6 +3342,16 @@ export function Slides({
               placeholder="Speaker notes"
               value={s.notes ?? ""}
               onChange={(e) => change({ notes: e.target.value })}
+            />
+            <AlignDistributePanel
+              items={s.items}
+              selected={n}
+              pageW={page.width}
+              pageH={page.height}
+              onApply={(items, summary) => {
+                change({ items });
+                notice(summary);
+              }}
             />
             <AnimationTimeline
               items={s.items}

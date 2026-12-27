@@ -127,3 +127,55 @@
 .slPageBreakCol {
   border-right: 2px dashed #2563eb !important;
 }
+.slAlignPanel {
+  margin-top: 8px;
+  border: 1px solid #8090a833;
+  border-radius: 10px;
+  background: var(--panel, #fff);
+  font-size: 11px;
+  padding: 6px 8px;
+}
+.slAlignPanel summary {
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.slAlignBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.slAlignRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.slAlignRow button,
+.slAlignGrid button,
+.slAlignPick button {
+  font-size: 11px;
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+.slAlignRow button[aria-pressed="true"],
+.slAlignPick button.on {
+  background: #2563eb;
+  color: #fff;
+  border-color: #2563eb;
+}
+.slAlignGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.slAlignPick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #8090a826;
+}
+

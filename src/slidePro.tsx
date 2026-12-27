@@ -170,3 +170,274 @@ export function AnimationTimeline({
     </div>
   );
 }
+
+export type AlignScope = "slide" | "selection";
+export type AlignAction =
+  | "left"
+  | "hcenter"
+  | "right"
+  | "top"
+  | "vcenter"
+  | "bottom"
+  | "distH"
+  | "distV"
+  | "matchW"
+  | "matchH"
+  | "snap"
+  | "row"
+  | "col";
+
+export function applyAlignment<T extends { x: number; y: number; w: number; h: number }>(
+  items: T[],
+  indices: number[],
+  action: AlignAction,
+  scope: AlignScope,
+  pageW: number,
+  pageH: number,
+  anchorIdx?: number,
+  grid = 16,
+  gap = 16,
+): T[] {
+  const valid = Array.from(new Set(indices)).filter((i) => i >= 0 && i < items.length);
+  if (!valid.length) return items;
+
+  const out = items.map((it) => ({ ...it }));
+  const sel = valid.map((i) => out[i]);
+
+  const minX = scope === "slide" ? 0 : Math.min(...sel.map((it) => it.x));
+  const maxX = scope === "slide" ? pageW : Math.max(...sel.map((it) => it.x + it.w));
+  const minY = scope === "slide" ? 0 : Math.min(...sel.map((it) => it.y));
+  const maxY = scope === "slide" ? pageH : Math.max(...sel.map((it) => it.y + it.h));
+  const midX = (minX + maxX) / 2;
+  const midY = (minY + maxY) / 2;
+
+  const anchor =
+    anchorIdx !== undefined && anchorIdx >= 0 && anchorIdx < out.length
+      ? out[anchorIdx]
+      : sel[0];
+
+  if (action === "left") {
+    for (const i of valid) out[i].x = Math.round(minX);
+  } else if (action === "hcenter") {
+    for (const i of valid) out[i].x = Math.round(midX - out[i].w / 2);
+  } else if (action === "right") {
+    for (const i of valid) out[i].x = Math.round(maxX - out[i].w);
+  } else if (action === "top") {
+    for (const i of valid) out[i].y = Math.round(minY);
+  } else if (action === "vcenter") {
+    for (const i of valid) out[i].y = Math.round(midY - out[i].h / 2);
+  } else if (action === "bottom") {
+    for (const i of valid) out[i].y = Math.round(maxY - out[i].h);
+  } else if (action === "matchW") {
+    const w = Math.max(12, Math.round(anchor.w));
+    for (const i of valid) out[i].w = w;
+  } else if (action === "matchH") {
+    const h = Math.max(12, Math.round(anchor.h));
+    for (const i of valid) out[i].h = h;
+  } else if (action === "snap") {
+    const g = Math.max(2, grid);
+    for (const i of valid) {
+      out[i].x = Math.round(out[i].x / g) * g;
+      out[i].y = Math.round(out[i].y / g) * g;
+      out[i].w = Math.max(g, Math.round(out[i].w / g) * g);
+      out[i].h = Math.max(g, Math.round(out[i].h / g) * g);
+    }
+  } else if (action === "distH" && valid.length >= 3) {
+    const sorted = [...valid].sort((a, b) => out[a].x - out[b].x);
+    const startX = scope === "slide" ? gap : out[sorted[0]].x;
+    const endX =
+      scope === "slide"
+        ? pageW - gap
+        : Math.max(...sorted.map((i) => out[i].x + out[i].w));
+    const totalW = sorted.reduce((acc, i) => acc + out[i].w, 0);
+    const space = (endX - startX - totalW) / (sorted.length - 1);
+    let cursor = startX;
+    for (const i of sorted) {
+      out[i].x = Math.round(cursor);
+      cursor += out[i].w + space;
+    }
+  } else if (action === "distV" && valid.length >= 3) {
+    const sorted = [...valid].sort((a, b) => out[a].y - out[b].y);
+    const startY = scope === "slide" ? gap : out[sorted[0]].y;
+    const endY =
+      scope === "slide"
+        ? pageH - gap
+        : Math.max(...sorted.map((i) => out[i].y + out[i].h));
+    const totalH = sorted.reduce((acc, i) => acc + out[i].h, 0);
+    const space = (endY - startY - totalH) / (sorted.length - 1);
+    let cursor = startY;
+    for (const i of sorted) {
+      out[i].y = Math.round(cursor);
+      cursor += out[i].h + space;
+    }
+  } else if (action === "row") {
+    const sorted = [...valid].sort((a, b) => out[a].x - out[b].x);
+    const totalW = sorted.reduce((acc, i) => acc + out[i].w, 0) + gap * (sorted.length - 1);
+    let cursor = scope === "slide" ? Math.max(0, (pageW - totalW) / 2) : out[sorted[0]].x;
+    const baseY = scope === "slide" ? pageH / 2 : midY;
+    for (const i of sorted) {
+      out[i].x = Math.round(cursor);
+      out[i].y = Math.round(baseY - out[i].h / 2);
+      cursor += out[i].w + gap;
+    }
+  } else if (action === "col") {
+    const sorted = [...valid].sort((a, b) => out[a].y - out[b].y);
+    const totalH = sorted.reduce((acc, i) => acc + out[i].h, 0) + gap * (sorted.length - 1);
+    let cursor = scope === "slide" ? Math.max(0, (pageH - totalH) / 2) : out[sorted[0]].y;
+    const baseX = scope === "slide" ? pageW / 2 : midX;
+    for (const i of sorted) {
+      out[i].x = Math.round(baseX - out[i].w / 2);
+      out[i].y = Math.round(cursor);
+      cursor += out[i].h + gap;
+    }
+  }
+
+  return out;
+}
+
+export function AlignDistributePanel({
+  items,
+  selected,
+  pageW,
+  pageH,
+  onApply,
+}: {
+  items: any[];
+  selected: number;
+  pageW: number;
+  pageH: number;
+  onApply: (nextItems: any[], summary: string) => void;
+}) {
+  const [scope, setScope] = React.useState<AlignScope>("slide");
+  const [picked, setPicked] = React.useState<number[]>([]);
+  const [grid, setGrid] = React.useState(16);
+
+  if (!items.length) return null;
+
+  const validPicked = picked.filter((i) => i >= 0 && i < items.length);
+  const targets =
+    validPicked.length > 0
+      ? validPicked
+      : selected >= 0 && selected < items.length
+        ? [selected]
+        : items.map((_, i) => i);
+
+  const toggleIdx = (i: number) => {
+    setPicked((prev) =>
+      prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i],
+    );
+  };
+
+  const run = (action: AlignAction, label: string) => {
+    const next = applyAlignment(
+      items,
+      targets,
+      action,
+      scope,
+      pageW,
+      pageH,
+      selected >= 0 ? selected : undefined,
+      grid,
+      16,
+    );
+    onApply(next, `${label} (${targets.length} item${targets.length === 1 ? "" : "s"})`);
+  };
+
+  const itemLabel = (it: any, i: number) =>
+    it.src ? `Pic ${i + 1}` : it.text?.trim().slice(0, 10) || it.shape || `Obj ${i + 1}`;
+
+  return (
+    <details className="slAlignPanel">
+      <summary>Align &amp; distribute</summary>
+      <div className="slAlignBody">
+        <div className="slAlignRow">
+          <small>Align to:</small>
+          <button
+            type="button"
+            aria-pressed={scope === "slide"}
+            onClick={() => setScope("slide")}
+          >
+            Slide
+          </button>
+          <button
+            type="button"
+            aria-pressed={scope === "selection"}
+            onClick={() => setScope("selection")}
+          >
+            Selection
+          </button>
+          <div style={{ flex: 1 }} />
+          <select
+            aria-label="Grid snap size"
+            value={grid}
+            onChange={(e) => setGrid(Number(e.target.value))}
+          >
+            {[8, 12, 16, 24].map((g) => (
+              <option key={g} value={g}>{g}px</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="slAlignGrid" role="group" aria-label="Alignment actions">
+          <button type="button" title="Align left" onClick={() => run("left", "Aligned left")}>Left</button>
+          <button type="button" title="Align horizontal center" onClick={() => run("hcenter", "Centered horizontally")}>Center</button>
+          <button type="button" title="Align right" onClick={() => run("right", "Aligned right")}>Right</button>
+          <button type="button" title="Align top" onClick={() => run("top", "Aligned top")}>Top</button>
+          <button type="button" title="Align vertical middle" onClick={() => run("vcenter", "Centered vertically")}>Middle</button>
+          <button type="button" title="Align bottom" onClick={() => run("bottom", "Aligned bottom")}>Bottom</button>
+        </div>
+
+        <div className="slAlignGrid" role="group" aria-label="Distribution and sizing actions">
+          <button
+            type="button"
+            disabled={targets.length < 3}
+            title="Equal horizontal spacing (3+ items)"
+            onClick={() => run("distH", "Distributed horizontally")}
+          >
+            Dist H
+          </button>
+          <button
+            type="button"
+            disabled={targets.length < 3}
+            title="Equal vertical spacing (3+ items)"
+            onClick={() => run("distV", "Distributed vertically")}
+          >
+            Dist V
+          </button>
+          <button type="button" title="Snap position and size to grid" onClick={() => run("snap", `Snapped to ${grid}px grid`)}>Snap</button>
+          <button type="button" disabled={targets.length < 2} title="Match width to active object" onClick={() => run("matchW", "Matched width")}>Match W</button>
+          <button type="button" disabled={targets.length < 2} title="Match height to active object" onClick={() => run("matchH", "Matched height")}>Match H</button>
+          <button type="button" disabled={targets.length < 2} title="Arrange evenly in a horizontal row" onClick={() => run("row", "Arranged in row")}>Row</button>
+        </div>
+
+        <div className="slAlignRow">
+          <button type="button" disabled={targets.length < 2} title="Arrange evenly in a vertical column" onClick={() => run("col", "Arranged in column")}>
+            Stack Column
+          </button>
+          <button
+            type="button"
+            onClick={() => setPicked(validPicked.length === items.length ? [] : items.map((_, i) => i))}
+          >
+            {validPicked.length === items.length ? "Clear pick" : "All items"}
+          </button>
+        </div>
+
+        {items.length > 1 && (
+          <div className="slAlignPick" aria-label="Target objects for alignment">
+            {items.map((it, i) => (
+              <button
+                key={i}
+                type="button"
+                className={validPicked.includes(i) ? "on" : undefined}
+                aria-pressed={validPicked.includes(i)}
+                onClick={() => toggleIdx(i)}
+              >
+                {itemLabel(it, i)}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}
