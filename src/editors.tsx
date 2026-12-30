@@ -7,6 +7,7 @@ import {
   SlideThemesStrip,
   AnimationTimeline,
   AlignDistributePanel,
+  applyAlignment,
   applyThemeToDeck,
   computeSnapGuides,
 } from "./slidePro";
@@ -538,7 +539,8 @@ export function Writer({
             }}
             onContextMenu={e=>{
               if(view==="Read"||book)return;
-              const img=e.target instanceof HTMLImageElement?e.target:null;
+              const target=e.target as HTMLElement;
+              const img=target instanceof HTMLImageElement?target:null;
               if(img){
                 e.preventDefault();
                 choose(img);
@@ -558,19 +560,55 @@ export function Writer({
               }
               remember();
               e.preventDefault();
-              setCtxMenu({x:e.clientX,y:e.clientY,items:[
-                {label:"Cut",shortcut:"Ctrl+X",run:()=>cmd("cut")},
-                {label:"Copy",shortcut:"Ctrl+C",run:()=>cmd("copy")},
+              const sel=getSelection();
+              const hasSelection=!!sel&&!sel.isCollapsed&&sel.toString().length>0;
+              const link=target.closest?.("a[href]") as HTMLAnchorElement|null;
+              const cell=target.closest?.("td,th") as HTMLTableCellElement|null;
+              const table=cell?.closest("table") as HTMLTableElement|null;
+              const items:ContextState["items"]=[];
+              if(link){
+                const href=link.getAttribute("href")||"";
+                items.push(
+                  {label:"Open link",run:()=>{if(/^https?:/i.test(href))window.open(href,"_blank","noopener,noreferrer")}},
+                  {label:"Copy link address",run:()=>{navigator.clipboard?.writeText?.(href).catch(()=>{});notice("Link copied")}},
+                  {label:"Remove link",danger:true,run:()=>{const text=document.createTextNode(link.textContent||href);link.replaceWith(text);sync()}},
+                  {separator:true},
+                );
+              }
+              if(cell&&table){
+                const row=cell.parentElement as HTMLTableRowElement;
+                const colIdx=cell.cellIndex;
+                items.push(
+                  {label:"Insert row above",run:()=>{const nr=table.insertRow(row.rowIndex);for(let i=0;i<row.cells.length;i++)nr.insertCell(i).innerHTML="<br>";sync()}},
+                  {label:"Insert row below",run:()=>{const nr=table.insertRow(row.rowIndex+1);for(let i=0;i<row.cells.length;i++)nr.insertCell(i).innerHTML="<br>";sync()}},
+                  {label:"Insert column left",run:()=>{for(const r of Array.from(table.rows))r.insertCell(Math.min(colIdx,r.cells.length)).innerHTML="<br>";sync()}},
+                  {label:"Insert column right",run:()=>{for(const r of Array.from(table.rows))r.insertCell(Math.min(colIdx+1,r.cells.length)).innerHTML="<br>";sync()}},
+                  {label:"Delete row",danger:true,run:()=>{if(table.rows.length>1)table.deleteRow(row.rowIndex);else table.remove();sync()}},
+                  {label:"Delete column",danger:true,run:()=>{for(const r of Array.from(table.rows)){if(r.cells.length>1&&colIdx<r.cells.length)r.deleteCell(colIdx);}if(!table.rows[0]?.cells.length)table.remove();sync()}},
+                  {label:"Delete table",danger:true,run:()=>{table.remove();sync()}},
+                  {separator:true},
+                );
+              }
+              items.push(
+                {label:"Cut",shortcut:"Ctrl+X",disabled:!hasSelection,run:()=>cmd("cut")},
+                {label:"Copy",shortcut:"Ctrl+C",disabled:!hasSelection,run:()=>cmd("copy")},
                 {label:"Paste",shortcut:"Ctrl+V",run:()=>navigator.clipboard?.readText?.().then(t=>t&&cmd("insertText",t)).catch(()=>notice("Use Ctrl+V to paste"))},
                 {separator:true},
-                {label:"Bold",shortcut:"Ctrl+B",run:()=>cmd("bold")},
-                {label:"Italic",shortcut:"Ctrl+I",run:()=>cmd("italic")},
-                {label:"Underline",shortcut:"Ctrl+U",run:()=>cmd("underline")},
-                {separator:true},
+                ...(hasSelection
+                  ?[
+                      {label:"Bold",shortcut:"Ctrl+B",run:()=>cmd("bold")},
+                      {label:"Italic",shortcut:"Ctrl+I",run:()=>cmd("italic")},
+                      {label:"Underline",shortcut:"Ctrl+U",run:()=>cmd("underline")},
+                      {label:"Clear formatting",run:()=>cmd("removeFormat")},
+                      {separator:true as const},
+                    ]
+                  :[]),
                 {label:"Insert picture…",shortcut:"Ctrl+Alt+I",run:()=>window.dispatchEvent(new KeyboardEvent("keydown",{ctrlKey:true,altKey:true,code:"KeyI",key:"i"}))},
+                {label:"Insert table",run:()=>cmd("insertHTML",'<table border="1" width="100%">'+"<tr><td>Cell</td><td>Cell</td><td>Cell</td></tr>".repeat(3)+"</table><p><br></p>")},
                 {label:"Insert page break",shortcut:"Ctrl+Enter",run:()=>cmd("insertHTML",'<hr data-break="1"><p><br></p>')},
                 {label:"Indian keyboard…",shortcut:"Ctrl+Shift+L",run:()=>setIndicOpen(true)},
-              ]});
+              );
+              setCtxMenu({x:e.clientX,y:e.clientY,items});
             }}
             onPointerDown={e=>{
               if(view==="Read"||e.button!==0||!(e.target instanceof HTMLImageElement))return;
@@ -2079,14 +2117,33 @@ export function Sheets({
                                 }
                                 focus(k);
                                 setEnd(k);
+                                const rawVal = String(s.cells[k] ?? "");
+                                const hasVal = rawVal !== "";
+                                const isFormula = rawVal.startsWith("=");
+                                const isRange = selected.a !== selected.b;
+                                const isProt = protectedSheet(s);
                                 setCtxMenu({x:e.clientX,y:e.clientY,items:[
-                                  {label:"Copy",shortcut:"Ctrl+C",run:()=>navigator.clipboard?.writeText?.(String(s.cells[k]??"")).catch(()=>{})},
-                                  {label:"Cut",shortcut:"Ctrl+X",disabled:protectedSheet(s),run:()=>{navigator.clipboard?.writeText?.(String(s.cells[k]??"")).catch(()=>{});write(k,"")}},
-                                  {label:"Paste",shortcut:"Ctrl+V",disabled:protectedSheet(s),run:()=>navigator.clipboard?.readText?.().then(t=>t!==undefined&&write(k,t)).catch(()=>notice("Use Ctrl+V to paste"))},
-                                  {label:"Clear contents",disabled:protectedSheet(s),run:()=>write(k,"")},
+                                  ...(isFormula
+                                    ? [
+                                        {label:"Debug formula…",run:()=>setDebugFormula(true)},
+                                        {label:"Copy formula",run:()=>{navigator.clipboard?.writeText?.(rawVal).catch(()=>{});notice("Formula copied")}},
+                                        {label:"Copy evaluated value",run:()=>{const v=String(values[y]?.[x]??"");navigator.clipboard?.writeText?.(v).catch(()=>{});notice("Value copied")}},
+                                        {separator:true as const},
+                                      ]
+                                    : []),
+                                  {label:"Copy",shortcut:"Ctrl+C",disabled:!hasVal,run:()=>navigator.clipboard?.writeText?.(rawVal).catch(()=>{})},
+                                  {label:"Cut",shortcut:"Ctrl+X",disabled:isProt||!hasVal,run:()=>{navigator.clipboard?.writeText?.(rawVal).catch(()=>{});write(k,"")}},
+                                  {label:"Paste",shortcut:"Ctrl+V",disabled:isProt,run:()=>navigator.clipboard?.readText?.().then(t=>t!==undefined&&write(k,t)).catch(()=>notice("Use Ctrl+V to paste"))},
+                                  {label:"Clear contents",disabled:isProt||!hasVal,run:()=>write(k,"")},
                                   {separator:true},
-                                  {label:"Insert picture…",shortcut:"Ctrl+Alt+I",disabled:protectedSheet(s),run:()=>window.dispatchEvent(new KeyboardEvent("keydown",{ctrlKey:true,altKey:true,code:"KeyI",key:"i"}))},
-                                  {label:"Cell tools…",run:()=>setTool("Cells")},
+                                  ...(isRange
+                                    ? [
+                                        {label:"Merge / range tools…",disabled:isProt,run:()=>setTool("Cells")},
+                                      ]
+                                    : [
+                                        {label:"Cell tools…",run:()=>setTool("Cells")},
+                                      ]),
+                                  {label:"Insert picture…",shortcut:"Ctrl+Alt+I",disabled:isProt,run:()=>window.dispatchEvent(new KeyboardEvent("keydown",{ctrlKey:true,altKey:true,code:"KeyI",key:"i"}))},
                                   {label:"Find & replace…",shortcut:"Ctrl+F",run:()=>find("find")},
                                 ]});
                               }}
@@ -3135,6 +3192,8 @@ export function Slides({
             if (targetItem) {
               sel(idxItem);
               const isPic = !!targetItem.src && !targetItem.video;
+              const isShape = !!targetItem.shape;
+              const isText = !targetItem.src && !targetItem.video && !isShape;
               setCtxMenu({
                 x: e.clientX,
                 y: e.clientY,
@@ -3160,9 +3219,65 @@ export function Slides({
                             );
                           },
                         },
-                        { separator: true },
+                        { separator: true as const },
                       ]
                     : []),
+                  ...(isText
+                    ? [
+                        {
+                          label: targetItem.bold ? "Remove bold" : "Bold",
+                          run: () => edit(idxItem, { bold: !targetItem.bold }),
+                        },
+                        {
+                          label: "Align text center",
+                          run: () => edit(idxItem, { align: "center" }),
+                        },
+                        { separator: true as const },
+                      ]
+                    : []),
+                  {
+                    label: "Center horizontally on slide",
+                    run: () =>
+                      change({
+                        items: applyAlignment(
+                          s.items,
+                          [idxItem],
+                          "hcenter",
+                          "slide",
+                          page.width,
+                          page.height,
+                        ),
+                      }),
+                  },
+                  {
+                    label: "Center vertically on slide",
+                    run: () =>
+                      change({
+                        items: applyAlignment(
+                          s.items,
+                          [idxItem],
+                          "vcenter",
+                          "slide",
+                          page.width,
+                          page.height,
+                        ),
+                      }),
+                  },
+                  {
+                    label: "Snap to 16px grid",
+                    run: () =>
+                      change({
+                        items: applyAlignment(
+                          s.items,
+                          [idxItem],
+                          "snap",
+                          "slide",
+                          page.width,
+                          page.height,
+                        ),
+                      }),
+                  },
+                  { separator: true },
                   {
                     label: "Duplicate",
                     shortcut: "Ctrl+D",
@@ -3176,6 +3291,7 @@ export function Slides({
                   },
                   {
                     label: "Bring to front",
+                    disabled: idxItem === s.items.length - 1,
                     run: () => {
                       const next = s.items.slice();
                       const [moved] = next.splice(idxItem, 1);
@@ -3186,6 +3302,7 @@ export function Slides({
                   },
                   {
                     label: "Send to back",
+                    disabled: idxItem === 0,
                     run: () => {
                       const next = s.items.slice();
                       const [moved] = next.splice(idxItem, 1);
@@ -3210,6 +3327,7 @@ export function Slides({
               });
               return;
             }
+            const allIdx = s.items.map((_, i) => i);
             setCtxMenu({
               x: e.clientX,
               y: e.clientY,
@@ -3218,6 +3336,20 @@ export function Slides({
                   label: "New slide",
                   shortcut: "Ctrl+M",
                   run: () => insert(slide()),
+                },
+                {
+                  label: "Add text box",
+                  run: () =>
+                    add({
+                      text: "Text",
+                      x: 120,
+                      y: 120,
+                      w: 280,
+                      h: 64,
+                      size: 24,
+                      color: "#111827",
+                      align: "left",
+                    }),
                 },
                 {
                   label: "Insert picture…",
@@ -3232,6 +3364,43 @@ export function Slides({
                       }),
                     ),
                 },
+                ...(allIdx.length >= 2
+                  ? [
+                      { separator: true as const },
+                      {
+                        label: "Snap all to 16px grid",
+                        run: () =>
+                          change({
+                            items: applyAlignment(
+                              s.items,
+                              allIdx,
+                              "snap",
+                              "slide",
+                              page.width,
+                              page.height,
+                            ),
+                          }),
+                      },
+                    ]
+                  : []),
+                ...(allIdx.length >= 3
+                  ? [
+                      {
+                        label: "Distribute all horizontally",
+                        run: () =>
+                          change({
+                            items: applyAlignment(
+                              s.items,
+                              allIdx,
+                              "distH",
+                              "slide",
+                              page.width,
+                              page.height,
+                            ),
+                          }),
+                      },
+                    ]
+                  : []),
                 { separator: true },
                 {
                   label: "Present from start",
